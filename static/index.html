@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0a0d12">
+<meta name="description" content="스타크래프트1 감성 개인 성큰디펜스 — 30스테이지 솔로 방어, 실시간 TOP10 랭킹">
+<title>개인 성큰디펜스 · SUNKEN DEFENSE</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div id="app">
+
+  <header id="topbar">
+    <div class="brand">
+      <span class="b1">개인 성큰디펜스</span>
+      <span class="b2">SUNKEN DEFENSE</span>
+    </div>
+    <div id="annTicker" class="hidden"></div>
+    <div class="topbtns">
+      <button id="btnRank" class="tbtn wide" title="TOP 10 랭킹">TOP10</button>
+      <button id="btnHelp" class="tbtn" title="도움말">?</button>
+      <button id="btnSound" class="tbtn" title="소리">🔊</button>
+    </div>
+  </header>
+
+  <div id="onlineBar" title="실시간 접속자 현황">
+    <span class="obLive"><i></i>접속 <b id="onlineCount">0</b>명</span>
+    <div id="onlineList"><span class="obEmpty">접속자 정보를 불러오는 중…</span></div>
+  </div>
+
+  <div id="midRow">
+    <main id="stage">
+      <canvas id="game"></canvas>
+
+      <div id="stageBadge">
+        <span class="sbLabel">STAGE</span>
+        <b id="stageNum">1</b><span class="sbMax">/30</span>
+        <span id="stageName">첫 습격</span>
+      </div>
+
+      <div id="resHud" class="panel">
+        <div class="res-row">
+          <div class="res"><i class="ico-min"></i><b id="hudMin">0</b></div>
+          <div class="res"><i class="ico-gas"></i><b id="hudGas">0</b></div>
+        </div>
+        <div class="res-row">
+          <div class="res life"><span class="heart">❤</span><b id="hudLife">20</b></div>
+          <div class="res"><span class="wlabel">킬</span><b id="hudKills">0</b></div>
+        </div>
+        <div class="res-row">
+          <div class="res civ"><span class="civico">👷</span><b id="hudCiv">0</b><span class="wlabel">시민</span></div>
+        </div>
+        <div class="res-row small">
+          <div id="hudTimer">건설 시간 12.0s</div>
+        </div>
+        <div class="res-row small">
+          <div id="hudUpg">공격 <b id="hudWp">0</b> · 공속 <b id="hudAd">0</b></div>
+        </div>
+      </div>
+
+      <div id="annBanner"></div>
+      <div id="banner"></div>
+      <button id="btnStart" class="hidden">▶ <b id="startNum">STAGE 1</b> 시작</button>
+      <button id="btnAuto" class="hidden">자동진행 OFF</button>
+      <div id="toasts"></div>
+      <div id="buildHint"></div>
+      <div id="debugPanel" class="hidden"></div>
+    </main>
+
+    <aside id="rankPanel">
+      <div class="rankHead">
+        <span class="rhTitle">TOP 10</span>
+        <span class="rhLive"><i></i>LIVE</span>
+        <button id="rankClose" class="rankClose" title="닫기">✕</button>
+      </div>
+      <ol id="rankList"></ol>
+      <div id="rankMe"></div>
+      <div class="annHead">돌파 소식</div>
+      <div id="annList"></div>
+    </aside>
+  </div>
+
+  <footer id="console">
+    <div id="miniWrap">
+      <canvas id="minimap" width="220" height="165"></canvas>
+      <div id="miniTip">미니맵 · 탭해서 이동</div>
+    </div>
+
+    <div id="selPanel">
+      <div class="wireBox">
+        <canvas id="wire" width="112" height="84"></canvas>
+        <div class="hpbar"><i id="selHp"></i></div>
+      </div>
+      <div id="selText">
+        <div class="selName" id="selName">타워를 선택하세요</div>
+        <div class="selGrid">
+          <div><span id="lbl1">공격력</span><b id="selDmg">-</b></div>
+          <div><span id="lbl2">사거리</span><b id="selRng">-</b></div>
+          <div><span id="lbl3">킬 수</span><b id="selKills">-</b></div>
+          <div><span id="lbl4">진화</span><b id="selUp">-</b></div>
+        </div>
+        <div class="selHint" id="selHint">타워를 탭하면 상세 정보가 표시됩니다</div>
+      </div>
+    </div>
+
+    <div id="cmdWrap">
+      <div id="cmdTabs">
+        <button class="ctab on" data-tab="build">타워</button>
+        <button class="ctab" data-tab="shop">유닛</button>
+        <button class="ctab" data-tab="gacha">뽑기</button>
+        <button class="ctab" data-tab="upg">업글</button>
+      </div>
+      <div id="cmdCard"></div>
+    </div>
+  </footer>
+</div>
+
+<!-- ===================== 로비 ===================== -->
+<div id="lobbyOverlay" class="overlay">
+  <div class="panel bigPanel">
+    <div class="logo">
+      <div class="logoTitle">개인 성큰디펜스</div>
+      <div class="logoSub">30 STAGE SOLO DEFENSE · 실시간 TOP10</div>
+    </div>
+    <div class="lobbyBody">
+      <div class="field">
+        <label>닉네임</label>
+        <input id="nickInput" maxlength="12" placeholder="닉네임 입력" autocomplete="off">
+      </div>
+      <div class="field">
+        <label>종족 <span class="tiny">(건설 비용 할인)</span></label>
+        <div class="raceRow" id="raceRow"></div>
+      </div>
+      <div class="field">
+        <label>색상</label>
+        <div class="colorRow" id="colorRow"></div>
+      </div>
+      <div id="continueBox" class="continueBox hidden">
+        <button id="continueBtn" class="bigBtn alt">이어하기</button>
+        <button id="newRunBtn" class="bigBtn ghost">처음부터 새로 시작</button>
+      </div>
+      <button id="joinBtn" class="bigBtn">게임 입장</button>
+      <button id="lobbyRankBtn" class="helpLink">TOP 10 랭킹 보기</button>
+      <div class="lobbyInfo" id="lobbyInfo">혼자서 30 스테이지를 막아내세요 · 접속 중인 모두에게 돌파 소식이 공지됩니다</div>
+      <div class="lobbyHelp">
+        <p>· 소용돌이 절벽 미로 위에 <b>성큰 콜로니 → 강화 성큰 → 킹 성큰</b>을 쌓아 길을 꼬고 미로를 만드세요.</p>
+        <p>· <b>유닛 상점</b>에서 미네랄/가스로 마린·히드라·탱크·리버·하이템플러·아콘·배틀크루저 등 스타1 유닛을 사서 배치하고, <b>뽑기</b>로 영웅 대박을 노리세요.</p>
+        <p>· 은신 유닛(고스트·다크 템플러)은 <b>포토 캐논·탐지탑</b> 탐지 범위 또는 <b>전술 스캔(F)</b>으로만 타격할 수 있습니다.</p>
+        <p>· 스테이지는 클리어 후 <b>정비 시간</b>에 멈춥니다. 준비되면 <b>[▶ 스테이지 시작]</b>을 누르세요 (자동진행 토글 가능).</p>
+        <p>· 앱을 꺼도 진행 상황이 저장되어 <b>이어하기</b>로 돌아옵니다.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== 결과 ===================== -->
+<div id="resultOverlay" class="overlay hidden">
+  <div class="panel bigPanel">
+    <div id="resultTitle" class="logoTitle small">게임 종료</div>
+    <div id="resultSub" class="logoSub"></div>
+    <div id="resultStats" class="resultStats"></div>
+    <div id="resultRank" class="resultRank"></div>
+    <div class="waitBtns">
+      <button id="retryBtn" class="bigBtn">같은 스테이지 재도전</button>
+      <button id="restartBtn" class="bigBtn alt">처음부터</button>
+      <button id="lobbyBtn" class="bigBtn ghost">로비로</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== 도움말 ===================== -->
+<div id="helpOverlay" class="overlay hidden">
+  <div class="panel bigPanel">
+    <div class="logoTitle small">조작법 · 도움말</div>
+    <div class="helpGrid">
+      <div>
+        <h4>PC</h4>
+        <p>클릭 — 타워/유닛 선택 · 건설 위치 지정</p>
+        <p>드래그 — 화면 이동 · 휠 — 확대/축소</p>
+        <p>Q W E R D — 성큰 / 캐논 / 탱크 / 러커 / 탐지탑</p>
+        <p>A — 선택 타워 진화, S — 판매</p>
+        <p>Z — 공격력 업글, X — 공격속도 업글, F — 전술 스캔</p>
+        <p>C — 유닛 뽑기(90), V — 영웅 뽑기(250), G — 시민 뽑기(2)</p>
+        <p>1~9 — 유닛 상점 빠른 구매</p>
+        <p>Space / Enter — 정비 후 스테이지 시작 · T — TOP10</p>
+      </div>
+      <div>
+        <h4>모바일 (세로)</h4>
+        <p>탭 — 타워/유닛 선택 · 건설/배치</p>
+        <p>한 손가락 드래그 — 화면 이동</p>
+        <p>두 손가락 — 확대/축소 (기본은 맵 전체 보기)</p>
+        <p>오른쪽 위 TOP10 — 랭킹 열고 닫기</p>
+        <p>하단 커맨드 탭 — 타워 / 유닛 / 뽑기 / 업글</p>
+        <p>[▶ 스테이지 시작] — 정비가 끝나면 눌러서 웨이브 시작</p>
+        <h4>팁</h4>
+        <p>성큰은 지상만, 포토 캐논·대부분의 유닛은 공중까지 공격합니다.</p>
+        <p>은신 유닛 웨이브에서는 탐지탑·포토 캐논을 배치하거나 스캔(F)을 쓰세요.</p>
+        <p>탱크·리버·하이템플러의 광역으로 몰려오는 물량을 쓸어버리세요.</p>
+      </div>
+    </div>
+    <button id="helpClose" class="bigBtn">닫기</button>
+  </div>
+</div>
+
+<script src="/static/js/audio.js"></script>
+<script src="/static/js/art.js"></script>
+<script src="/static/js/net.js"></script>
+<script src="/static/js/save.js"></script>
+<script src="/static/js/render.js"></script>
+<script src="/static/js/hud.js"></script>
+<script src="/static/js/main.js"></script>
+</body>
+</html>
