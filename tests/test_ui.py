@@ -5,13 +5,13 @@
 
 검증 항목 (사각 소용돌이 4섹터 오픈 전장 · Round 1~Final 15 · 인구수 · 섹터별 배치 한도 · RTS 조작 · 관전)
   - 로비 → 입장(정비 대기) · 상단 HUD(Round 1 / Final 15 · 남은 적 · 킬 · 미네랄 · 인구수 0/17 · HP 1000 · 배속)
-  - 사각 소용돌이 4섹터: 왼쪽 위 끝 입구 → 1섹터 상단 가로 → 2섹터 오른쪽 세로 → 3섹터 하단 가로 → 4섹터 왼쪽 세로 → 안쪽 중앙 코어(12,6)
-  - 회색 자갈 바닥 + 회색 절벽 벽 · 섹터 경계선·SECTOR 1~4 바닥 표식 · 컴팩트 미니맵(좌측 하단) · 접속자+라운드+TOP10 상황판
+  - 사각 소용돌이 통로는 그대로, 유닛은 4개 코너 정사각형 섹터(3×3 = 9칸)에만 배치: 1섹터 오른쪽 위 → 2섹터 왼쪽 아래 → 3섹터 왼쪽 안쪽 → 4섹터 코어 앞
+  - 회색 자갈 바닥 + 회색 절벽 벽 · 4개 코너 어두운 올리브그린 정사각형 패드(1~4 · SECTOR 1~4) · 컴팩트 미니맵(우측 하단) · 접속자+라운드+TOP10 상황판
   - [1섹터][2섹터][3섹터][4섹터] 선택 바(커맨드 카드 위) · 섹터별 현재/최대(0/5) 표시 · 선택 섹터로 뽑기 자동 배치 · 가득 차면 자동 선택
-  - 섹터별 배치 한도: 섹터 5/5 가득 시 6기째 소환 거부 · 다른 섹터로 이동 거부 · 같은 섹터 내 이동 허용 · 인구 확장 시 한도 증가
+  - 섹터별 배치 한도: 섹터 5/5 가득 시 6기째 소환 거부 · 다른 섹터로 이동 거부 · 같은 섹터 내 이동 허용 · 인구 확장 시 한도 증가(최대 9기)
   - PC RTS: 클릭 선택 · 좌드래그 박스 선택 · 우클릭 빈 전장 이동 · 우클릭 적 일점사
   - 업글 6종(공격/방어/공속/치명타/뽑기확률/인구수 확장) · 관리 5종 · 배속 1x/2x/3x
-  - Round 1 시작 → 섹터 방어선 교전 → 돌파 → TOP10/공지 → 새로고침 후 이어하기(v6)
+  - Round 1 시작 → 섹터 방어선 교전 → 돌파 → TOP10/공지 → 새로고침 후 이어하기(v7)
   - 실시간 친구 구역 관전: 접속자 닉네임 클릭 → 상대 유닛·적·섹터·미니맵 실시간 · 관전 배너 · 내 조작 잠금 · 복귀
   - 모바일 가로(844×390): 레일 레이아웃 · 미니맵 숨김 · 상단 접속자 바 · 섹터 바 · '전체 선택' 버튼 · 탭 선택→탭 이동→탭 일점사
   - 모바일 세로 90도 회전 폴백 · 스프라이트/SCR 다프레임 시트 · 중앙선 행군(4섹터) · 스크린샷 생성
@@ -33,7 +33,7 @@ UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/159 Mobile Safar
 os.makedirs(SHOT, exist_ok=True)
 
 errors = []
-SECTOR_ANCHOR = {1: (12, 1), 2: (22, 8), 3: (4, 12), 4: (9, 6)}   # 각 섹터의 방어 지점(상단 HUD 가리지 않는 위치)
+SECTOR_ANCHOR = {1: (22, 2), 2: (1, 12), 3: (1, 6), 4: (9, 6)}   # 각 코너 섹터의 방어 지점(앵커)
 
 
 def hook(page, tag):
@@ -141,7 +141,7 @@ def free_sector_tiles(page, sec):
 def place_in_sector(page, keys, sectors=(4, 3, 2, 1), wait_ms=0, anchors=None):
     """섹터 한도를 지키며 지정 섹터 순서로 유닛을 소환한다 (서버 스냅샷 반영을 기다려 안정적)."""
     done = []
-    anc = {1: (12, 1), 2: (22, 8), 3: (4, 12), 4: (9, 6)}
+    anc = {1: (22, 2), 2: (1, 12), 3: (1, 6), 4: (9, 6)}
     if anchors:
         anc.update(anchors)
     axs = [0] + [anc[i][0] for i in (1, 2, 3, 4)]
@@ -304,31 +304,31 @@ def main():
         assert lay_rows[8] == "..." + "#" * 18 + "...", lay_rows[8]
         assert lay_rows[11] == "." * 24 and lay_rows[13] == "." * 24 and lay_rows[14] == "#" * 24
         assert "p" not in mapsz["lay"]
-        # 섹터 그리드 서버 == 클라이언트 == art.js
+        # 섹터 그리드 서버 == 클라이언트 == art.js (코너 정사각형 3×3 4곳)
         exp_sector = "/".join([
-            "1" * 21 + "2" * 3, "1" * 21 + "2" * 3, "1" * 21 + "2" * 3,
-            "0" * 21 + "2" * 3, "0" * 21 + "2" * 3,
-            "4" * 14 + "0" * 7 + "2" * 3, "4" * 14 + "0" * 7 + "2" * 3, "4" * 14 + "0" * 7 + "2" * 3,
-            "4" * 3 + "0" * 18 + "2" * 3, "4" * 3 + "0" * 18 + "2" * 3, "4" * 3 + "0" * 18 + "2" * 3,
-            "4" * 3 + "3" * 21, "4" * 3 + "3" * 21, "4" * 3 + "3" * 21, "0" * 24])
+            "0" * 21 + "1" * 3, "0" * 21 + "1" * 3, "0" * 21 + "1" * 3,
+            "0" * 24, "0" * 24,
+            "3" * 3 + "0" * 5 + "4" * 3 + "0" * 13, "3" * 3 + "0" * 5 + "4" * 3 + "0" * 13, "3" * 3 + "0" * 5 + "4" * 3 + "0" * 13,
+            "0" * 24, "0" * 24, "0" * 24,
+            "2" * 3 + "0" * 21, "2" * 3 + "0" * 21, "2" * 3 + "0" * 21, "0" * 24])
         assert mapsz["smap"] == exp_sector and mapsz["artSec"] == exp_sector, "섹터 그리드 불일치 (sim ↔ main ↔ art)"
-        assert (mapsz["bld"], mapsz["wlk"]) == (202, 219), (mapsz["bld"], mapsz["wlk"])
+        assert (mapsz["bld"], mapsz["wlk"]) == (36, 219), (mapsz["bld"], mapsz["wlk"])
         assert len(mapsz["smap"].split("/")) == 15
 
         mm = page.evaluate("""() => {
             const el = document.getElementById('minimap'), w = document.getElementById('miniWrap');
             const r = el.getBoundingClientRect(), st = document.getElementById('stage').getBoundingClientRect();
             const c = el.getContext('2d').getImageData(0, 0, el.width, el.height).data;
-            let colored = 0, grey = 0, amber = 0;
+            let colored = 0, grey = 0, green = 0;
             for (let i = 0; i < c.length; i += 4) { if (c[i+3] > 0) { grey++; if (Math.abs(c[i]-c[i+1]) > 20 || Math.abs(c[i+1]-c[i+2]) > 20) colored++;
-                if (c[i] > 220 && c[i+1] > 170 && c[i+2] < 190) amber++; } }
-            return { vis: getComputedStyle(w).display !== 'none' && r.width > 100, left: r.left - st.left, bottom: st.bottom - r.bottom, w: r.width, h: r.height, colored, grey, amber };
+                if (c[i+1] > c[i] + 12 && c[i+1] > c[i+2] + 10) green++; } }
+            return { vis: getComputedStyle(w).display !== 'none' && r.width > 100, right: st.right - r.right, bottom: st.bottom - r.bottom, w: r.width, h: r.height, colored, grey, green };
         }""")
         print("   미니맵:", mm)
         assert mm["vis"] and mm["w"] >= 150 and mm["h"] >= 90, mm
-        assert mm["left"] < 60 and mm["bottom"] < 60, ("미니맵이 좌측 하단이 아님", mm)
+        assert mm["right"] < 60 and mm["bottom"] < 60, ("미니맵이 우측 하단이 아님", mm)
         assert mm["grey"] > 5000, "미니맵 지형이 그려지지 않음"
-        assert mm["amber"] >= 20, "미니맵에 섹터 경계선이 그려지지 않음"
+        assert mm["green"] >= 60, "미니맵에 코너 정사각형 4섹터(녹색 패드)가 그려지지 않음"
         nx = st0["next"]
         print("   다음 예고:", nx)
         assert nx and nx["n"] == 1 and nx["cnt"] >= 1 and nx["name"] == "저글링" and nx["label"] == "Round 1", nx
@@ -433,7 +433,7 @@ def main():
         page.click("#cmdCard .cmdBtn:nth-child(3)")      # 질럿
         page.wait_for_timeout(200)
         assert page.evaluate("() => G.buildMode && G.buildMode.kind === 'unit'")
-        click_tile(page, 15, 2)                            # 1섹터 상단 가로 타일
+        click_tile(page, 22, 2)                            # 1섹터 오른쪽 위 코너(맨 아래 줄 — HUD 가리지 않는 타일)
         page.wait_for_timeout(450)
         st_b2 = state(page)
         assert st_b2["me"]["un"] == st_b["me"]["un"] + 1, "상점 유닛 배치 실패"
@@ -442,47 +442,47 @@ def main():
         page.evaluate("() => G.doCommand({k:'summon', key:'marine'})")
         page.wait_for_timeout(250)
         shot(page, "03_built")
-        # 절벽 벽 클릭 거부
-        click_tile(page, 10, 4); page.wait_for_timeout(350)
+        # 절벽 벽 클릭 거부 (섹터와 떨어진 벽)
+        click_tile(page, 14, 4); page.wait_for_timeout(350)
         assert state(page)["me"]["un"] == st_b2["me"]["un"], "절벽 벽에는 배치되면 안 됨"
         assert "절벽" in page.inner_text("#toasts") or "놓을 수" in page.inner_text("#toasts"), page.inner_text("#toasts")
         # 입구(왼쪽 위 끝) 바로 앞 거부
         page.evaluate("() => G.doCommand({k:'summon', key:'marine'})"); page.wait_for_timeout(200)
         click_tile(page, 0, 1); page.wait_for_timeout(350)
         assert state(page)["me"]["un"] == st_b2["me"]["un"], "입구 바로 앞에는 배치되면 안 됨"
-        # 코어 주변 거부
+        # 코어 주변(일반 통로) 거부
         page.evaluate("() => G.doCommand({k:'summon', key:'marine'})"); page.wait_for_timeout(200)
         click_tile(page, 12, 5); page.wait_for_timeout(350)
         assert state(page)["me"]["un"] == st_b2["me"]["un"], "코어 주변에는 배치되면 안 됨"
         page.keyboard.press("Escape"); page.wait_for_timeout(150)
 
-        # ---- 섹터 한도: 1섹터를 상점 클릭으로 5/5 채우고 6기째 클릭 거부 + 토스트 ----
+        # ---- 섹터 한도: 3섹터(왼쪽 안쪽 코너)를 상점 클릭으로 5/5 채우고 6기째 클릭 거부 + 토스트 ----
         new_zone(page, 60000, 1)
         page.evaluate("() => HUD.setTab('shop')"); page.wait_for_timeout(350)
-        s1_tiles = free_sector_tiles(page, 1)
-        assert len(s1_tiles) >= 6
+        s3_tiles = free_sector_tiles(page, 3)
+        assert len(s3_tiles) >= 6
         placed_n = 0
         for i in range(5):
             page.evaluate("() => G.doCommand({k:'summon', key:'zealot'})"); page.wait_for_timeout(140)
-            t = free_sector_tiles(page, 1)[0]
+            t = free_sector_tiles(page, 3)[0]
             click_tile(page, t[0], t[1]); page.wait_for_timeout(300)
             placed_n += 1
         st_cap = state(page)
-        print("   섹터 1 가득(상점):", st_cap["me"]["sec"], "바", [b["cnt"] for b in sector_bar_text(page)])
-        assert st_cap["me"]["sec"] == [5, 0, 0, 0], st_cap["me"]["sec"]
-        assert sector_bar_text(page)[0]["full"], sector_bar_text(page)
-        # 6기째: 선택 섹터(1)는 가득 → 다른 섹터 타일 안내. 1섹터 타일 클릭은 거부
+        print("   3섹터 가득(상점):", st_cap["me"]["sec"], "바", [b["cnt"] for b in sector_bar_text(page)])
+        assert st_cap["me"]["sec"] == [0, 0, 5, 0], st_cap["me"]["sec"]
+        assert sector_bar_text(page)[2]["full"], sector_bar_text(page)
+        # 6기째: 3섹터는 가득 → 3섹터 타일 클릭은 거부
         page.evaluate("() => G.doCommand({k:'summon', key:'zealot'})"); page.wait_for_timeout(200)
-        t6 = free_sector_tiles(page, 1)[0]
+        t6 = free_sector_tiles(page, 3)[0]
         click_tile(page, t6[0], t6[1]); page.wait_for_timeout(400)
         toast = page.inner_text("#toasts")
-        assert "섹터 1" in toast and "가득" in toast, toast
+        assert "섹터 3" in toast and "가득" in toast, toast
         assert state(page)["me"]["un"] == 5, ("섹터 가득 타일 클릭 거부", state(page)["me"]["un"])
         # 2섹터 타일을 클릭하면 그 섹터로 배치(자동으로 선택 섹터 이동)
         t2 = free_sector_tiles(page, 2)[0]
         click_tile(page, t2[0], t2[1]); page.wait_for_timeout(450)
         st_c2 = state(page)
-        assert st_c2["me"]["un"] == 6 and st_c2["me"]["sec"] == [5, 1, 0, 0], ("다른 섹터 타일 클릭 → 그 섹터에 배치", st_c2["me"]["sec"])
+        assert st_c2["me"]["un"] == 6 and st_c2["me"]["sec"] == [0, 1, 5, 0], ("다른 섹터 타일 클릭 → 그 섹터에 배치", st_c2["me"]["sec"])
         page.keyboard.press("Escape"); page.wait_for_timeout(120)
 
         # ---- 인구수 제한 17 → 확장(섹터 한도 6) ----
@@ -554,7 +554,9 @@ def main():
         page.wait_for_timeout(500)
         units_now = state(page)["units"]
         assert len(units_now) == 2 and all(u[5] == 1 for u in units_now), units_now
-        u0 = units_now[0]
+        # 유닛 목록은 렌더 정렬(y 오름차순)로 바뀌므로, HUD에 가리지 않는 맨 아래 줄(y가 가장 큰) 유닛을 고른다
+        u0 = sorted(units_now, key=lambda u: -u[3])[0]
+        assert u0[3] >= 2.5, units_now
         click_tile(page, int(u0[2] // 1), int(u0[3] // 1))
         page.wait_for_timeout(300)
         st_sel = state(page)
@@ -576,47 +578,46 @@ def main():
         assert abs(moved_u2[2] - dx_t) < 0.01 and abs(moved_u2[3] - dy_t) < 0.01, "벽으로의 이동이 거부되어야 함"
         assert "지형" in page.inner_text("#toasts") or "절벽" in page.inner_text("#toasts"), page.inner_text("#toasts")
 
-        # 1섹터를 4/5로 만들고: 다른 섹터 유닛을 1섹터로 이동하려 하면 거부
-        place_in_sector(page, ["zealot", "zealot"], sectors=(1,))       # 1섹터 4/5
+        # 3섹터(왼쪽 안쪽 코너)를 4/5로 만들고: 다른 섹터 유닛을 3섹터로 이동하려 하면 거부
+        place_in_sector(page, ["zealot"] * 4, sectors=(3,))       # 3섹터 4/5
         page.wait_for_timeout(450)
-        place_in_sector(page, ["marine", "marine", "marine"], sectors=(3,))   # 3섹터에 유닛
+        place_in_sector(page, ["marine", "marine", "marine"], sectors=(2,))   # 2섹터에 유닛
         page.wait_for_timeout(500)
         st_sec = state(page)
-        assert st_sec["me"]["sec"][0] == 4 and st_sec["me"]["sec"][2] == 3, st_sec["me"]["sec"]
-        # 3섹터 유닛 2기를 선택해 1섹터(4/5 → 1자리)로 우클릭 이동 → 거부 (2기 > 1자리)
-        s3_units = [u for u in st_sec["units"] if u[5] == 3]
-        s3_ids = [s3_units[0][0], s3_units[1][0]]
-        page.evaluate("(ids) => { G.sel = { kind: 'unit', ids }; }", s3_ids)
-        dest1 = free_sector_tiles(page, 1)[0]
-        right_click_tile(page, dest1[0] + 0.5, dest1[1] + 0.5); page.wait_for_timeout(450)
+        assert st_sec["me"]["sec"][2] == 4 and st_sec["me"]["sec"][1] == 3, st_sec["me"]["sec"]
+        # 2섹터 유닛 2기를 선택해 3섹터(4/5 → 1자리)로 우클릭 이동 → 거부 (2기 > 1자리)
+        s2_units = [u for u in st_sec["units"] if u[5] == 2]
+        s2_ids = [s2_units[0][0], s2_units[1][0]]
+        page.evaluate("(ids) => { G.sel = { kind: 'unit', ids }; }", s2_ids)
+        dest3 = free_sector_tiles(page, 3)[0]
+        right_click_tile(page, dest3[0] + 0.5, dest3[1] + 0.5); page.wait_for_timeout(450)
         toast = page.inner_text("#toasts")
         print("   섹터 가득 이동 거부:", toast.replace("\n", " / ")[-70:])
-        assert "섹터 1" in toast and ("자리가 부족" in toast or "가득" in toast), toast
+        assert "섹터 3" in toast and ("자리가 부족" in toast or "가득" in toast), toast
         after_sec = state(page)
-        assert {u[0]: u[5] for u in after_sec["units"]}[s3_ids[0]] == 3, "거부 시 이동하지 않는다"
-        assert after_sec["me"]["sec"][0] == 4
-        # 3섹터 유닛 1기만 이동 → 1자리 남았으니 허용 → 1섹터 5/5
-        page.evaluate("(id) => { G.sel = { kind: 'unit', ids: [id] }; }", s3_ids[0])
-        right_click_tile(page, dest1[0] + 0.5, dest1[1] + 0.5); page.wait_for_timeout(500)
+        assert {u[0]: u[5] for u in after_sec["units"]}[s2_ids[0]] == 2, "거부 시 이동하지 않는다"
+        assert after_sec["me"]["sec"][2] == 4
+        # 2섹터 유닛 1기만 이동 → 1자리 남았으니 허용 → 3섹터 5/5
+        page.evaluate("(id) => { G.sel = { kind: 'unit', ids: [id] }; }", s2_ids[0])
+        right_click_tile(page, dest3[0] + 0.5, dest3[1] + 0.5); page.wait_for_timeout(500)
         st_mv = state(page)
-        assert st_mv["me"]["sec"][0] == 5 and {u[0]: u[5] for u in st_mv["units"]}[s3_ids[0]] == 1, ("1자리 남으면 이동 허용", st_mv["me"]["sec"])
-        # 1섹터가 5/5 가득 찬 상태에서 같은 1섹터 안 이동은 허용
-        u_in1 = [u for u in st_mv["units"] if u[0] == s3_ids[0]][0]
-        page.evaluate("(id) => { G.sel = { kind: 'unit', ids: [id] }; }", u_in1[0])
-        free1 = free_sector_tiles(page, 1)[0]
-        right_click_tile(page, free1[0] + 0.5, free1[1] + 0.5); page.wait_for_timeout(450)
+        assert st_mv["me"]["sec"][2] == 5 and {u[0]: u[5] for u in st_mv["units"]}[s2_ids[0]] == 3, ("1자리 남으면 이동 허용", st_mv["me"]["sec"])
+        # 3섹터가 5/5 가득 찬 상태에서 같은 3섹터 안 이동은 허용
+        u_in3 = [u for u in st_mv["units"] if u[0] == s2_ids[0]][0]
+        page.evaluate("(id) => { G.sel = { kind: 'unit', ids: [id] }; }", u_in3[0])
+        free3 = free_sector_tiles(page, 3)[0]
+        right_click_tile(page, free3[0] + 0.5, free3[1] + 0.5); page.wait_for_timeout(450)
         st_mv2 = state(page)
-        u_after = [u for u in st_mv2["units"] if u[0] == u_in1[0]][0]
-        assert abs(u_after[2] - (free1[0] + 0.5)) < 0.01 and abs(u_after[3] - (free1[1] + 0.5)) < 0.01, ("같은 섹터 내 이동 허용", u_after, free1)
+        u_after = [u for u in st_mv2["units"] if u[0] == u_in3[0]][0]
+        assert abs(u_after[2] - (free3[0] + 0.5)) < 0.01 and abs(u_after[3] - (free3[1] + 0.5)) < 0.01, ("같은 섹터 내 이동 허용", u_after, free3)
 
-        # 박스 선택: 아래 통로(x 3..10, y 11..13 = 3섹터)에 있는 유닛을 좌드래그로 선택
-        place_in_sector(page, ["zealot", "zealot"], sectors=(3,))
+        # 박스 선택: 왼쪽 안쪽 코너(3섹터, x 0..2 · y 5..7)에 있는 유닛을 좌드래그로 선택
         page.wait_for_timeout(500)
-        box_units = page.evaluate("""() => (G.me.units || []).filter(u => u[5] === 3 || (G.smap[Math.floor(u.y)][Math.floor(u.x)] === 3 && u.y >= 10.5 && u.y <= 13.5)).map(u => [u.id, u.x, u.y])""")
+        box_units = page.evaluate("""() => (G.me.units || []).filter(u => G.smap[Math.floor(u.y)][Math.floor(u.x)] === 3).map(u => [u.id, u.x, u.y])""")
         print("   박스 선택 대상(3섹터):", box_units)
         assert len(box_units) >= 2, box_units
-        a = client_xy_world(page, 2.8, 10.7)
-        b = client_xy_world(page, 15.5, 13.9)
+        a = client_xy_world(page, 0.2, 4.8)
+        b = client_xy_world(page, 3.2, 8.2)
         page.mouse.move(a["x"], a["y"]); page.mouse.down(); page.mouse.move((a["x"]+b["x"])/2, (a["y"]+b["y"])/2, steps=4)
         page.mouse.move(b["x"], b["y"], steps=4); page.wait_for_timeout(120)
         shot(page, "03c_box_select")
@@ -628,7 +629,7 @@ def main():
         # 다중 선택 유닛을 우클릭으로 3섹터 안 다른 위치로 이동 (같은 섹터 → 한도 무관)
         far_empty = page.evaluate("""() => {
             const out = [];
-            for (let y = 11; y <= 13; y++) for (let x = 14; x <= 22; x++)
+            for (let y = 5; y <= 7; y++) for (let x = 0; x <= 2; x++)
                 if (G.buildable[y][x] && G.smap[y][x] === 3 && !G.myUnitsAt.has(x + ',' + y)) out.push([x, y]);
             return out.length ? out[out.length - 1] : null;
         }""")
@@ -675,8 +676,8 @@ def main():
         on_track = page.evaluate("() => (G.me.monsters || []).every(m => G.walkable[Math.floor(m.y)][Math.floor(m.x)])")
         assert on_track, "모든 적은 전장 바닥 위"
         # 박스 선택(3섹터 방어선) + 우클릭 적 일점사 (움직이는 적은 타이밍에 따라 빗나갈 수 있어 최대 3회 시도)
-        a = client_xy_world(page, 2.8, 10.7)
-        b = client_xy_world(page, 15.5, 13.9)
+        a = client_xy_world(page, 0.2, 4.8)
+        b = client_xy_world(page, 3.2, 8.2)
         page.mouse.move(a["x"], a["y"]); page.mouse.down(); page.mouse.move(b["x"], b["y"], steps=5); page.mouse.up()
         page.wait_for_timeout(300)
         sel_now = state(page)["sel"]
@@ -719,10 +720,10 @@ def main():
         assert "영빈" in sp_top and re.search(r"[RF]\d+", sp_top), sp_top
         shot(page, "05_after_stage1")
 
-        # ---- 새로고침 후 이어하기 (v6) ----
+        # ---- 새로고침 후 이어하기 (v7) ----
         page.evaluate("() => Save.write(G, true)")
         page.wait_for_timeout(300)
-        assert page.evaluate("() => localStorage.getItem('sd_solo_v6') !== null")
+        assert page.evaluate("() => localStorage.getItem('sd_solo_v7') !== null")
         page.reload(wait_until="load")
         page.wait_for_timeout(1400)
         assert "이어하기" in page.inner_text("#continueBtn") and "Round 2" in page.inner_text("#continueBtn"), page.inner_text("#continueBtn")
@@ -767,19 +768,19 @@ def main():
         page.wait_for_timeout(350)
         shot(page, "17_showcase_swarm")
 
-        # ---- 대물량 스웜: Round 8 벌쳐 110기 — 3섹터 끝(하단 왼쪽 코너) 방어선에 몰려오는 물량 포착 ----
+        # ---- 대물량 스웜: Round 8 벌쳐 110기 — 2섹터(왼쪽 아래 코너) 방어선에 몰려오는 물량 포착 (최대 9기/섹터) ----
         new_zone(page, 60000, 8)
         page.wait_for_timeout(400)
         for _ in range(5):
             cmd(page, {"t": "up", "kind": "supply"}); page.wait_for_timeout(100)
         page.wait_for_timeout(300)
         swarm_keys = ["torrasque", "tank", "reaver", "hightemplar", "archon", "torrasque", "tank", "reaver",
-                      "hightemplar", "archon"]
-        place_in_sector(page, swarm_keys, sectors=(3,), anchors={3: (3, 12)})
+                      "hightemplar"]
+        place_in_sector(page, swarm_keys, sectors=(2,), anchors={2: (1, 12)})
         page.wait_for_timeout(700)
         st_sw = state(page)
         print("   대물량 방어선:", st_sw["me"]["un"], "/", st_sw["me"]["supm"], "섹터", st_sw["me"]["sec"])
-        assert st_sw["me"]["un"] == 10 and st_sw["me"]["sec"] == [0, 0, 10, 0], st_sw["me"]["sec"]
+        assert st_sw["me"]["un"] == 9 and st_sw["me"]["sec"] == [0, 9, 0, 0], st_sw["me"]["sec"]
         page.click("#btnStart")
         page.wait_for_function("() => G.waveActive && G.me.rem > 0", timeout=15000)
         peak = {"mo": 0, "blk": 0, "fps": 0}
@@ -965,17 +966,17 @@ def main():
         m.wait_for_timeout(250)
         m.evaluate("() => G.doCommand({k:'summon', key:'marine'})")
         m.wait_for_timeout(300)
-        click_tile(m, 10, 12, mobile=True)
+        click_tile(m, 9, 6, mobile=True)
         m.wait_for_timeout(700)
         m.evaluate("() => { G.buildMode = null; HUD.hint(''); }")
         placed = m.evaluate("() => (G.me.units || []).map(u => [u.id, Math.floor(u.x), Math.floor(u.y)])")
         print("   회전 배치:", placed)
-        assert any(p[1] == 10 and p[2] == 12 for p in placed), ("회전 상태 터치 배치 실패", placed)
-        click_tile(m, 10, 12, mobile=True); m.wait_for_timeout(350)
+        assert any(p[1] == 9 and p[2] == 6 for p in placed), ("회전 상태 터치 배치 실패", placed)
+        click_tile(m, 9, 6, mobile=True); m.wait_for_timeout(350)
         assert "마린" in m.inner_text("#selName"), m.inner_text("#selName")
-        click_tile(m, 8, 12, mobile=True); m.wait_for_timeout(600)
+        click_tile(m, 8, 6, mobile=True); m.wait_for_timeout(600)
         moved = m.evaluate("() => (G.me.units || []).map(u => [u.id, Math.floor(u.x), Math.floor(u.y)])")
-        assert any(p[1] == 8 and p[2] == 12 for p in moved), ("회전 상태 탭 이동 실패", moved)
+        assert any(p[1] == 8 and p[2] == 6 for p in moved), ("회전 상태 탭 이동 실패", moved)
         shot(m, "12_mobile_built_rot", rotate=True)
         mctx.close()
 
@@ -1055,25 +1056,25 @@ def main():
         l.wait_for_timeout(300)
         l.evaluate("() => G.doCommand({k:'summon', key:'torrasque'})")
         l.wait_for_timeout(250)
-        click_tile(l, 10, 12, mobile=True); l.wait_for_timeout(600)
+        click_tile(l, 0, 6, mobile=True); l.wait_for_timeout(600)
         l.evaluate("() => G.doCommand({k:'summon', key:'tank'})")
         l.wait_for_timeout(250)
-        click_tile(l, 8, 12, mobile=True); l.wait_for_timeout(600)
+        click_tile(l, 1, 6, mobile=True); l.wait_for_timeout(600)
         l.evaluate("() => G.doCommand({k:'summon', key:'marine'})")
         l.wait_for_timeout(250)
-        click_tile(l, 7, 13, mobile=True); l.wait_for_timeout(600)
+        click_tile(l, 2, 6, mobile=True); l.wait_for_timeout(600)
         l.evaluate("() => { G.buildMode = null; HUD.hint(''); G.sel = null; }")
         lunits = l.evaluate("() => (G.me.units || []).map(u => [u.id, u.key, Math.floor(u.x), Math.floor(u.y), G.smap[Math.floor(u.y)][Math.floor(u.x)]])")
         print("   가로 배치:", lunits)
         assert len(lunits) == 3 and all(u[4] == 3 for u in lunits), lunits
         assert "3/5" in l.inner_text("#sec3"), l.inner_text("#sec3")
         # 1) 유닛 탭 선택
-        click_tile(l, 10, 12, mobile=True); l.wait_for_timeout(350)
+        click_tile(l, 0, 6, mobile=True); l.wait_for_timeout(350)
         assert "토라스크" in l.inner_text("#selName"), l.inner_text("#selName")
         # 2) 빈 전장 칸 탭 → 즉시 이동
-        click_tile(l, 9, 12, mobile=True); l.wait_for_timeout(650)
+        click_tile(l, 0, 5, mobile=True); l.wait_for_timeout(650)
         after_move = l.evaluate("() => (G.me.units || []).map(u => [u.id, Math.floor(u.x), Math.floor(u.y)])")
-        assert any(p[1] == 9 and p[2] == 12 for p in after_move), ("모바일 탭 이동 실패", after_move)
+        assert any(p[1] == 0 and p[2] == 5 for p in after_move), ("모바일 탭 이동 실패", after_move)
         # 3) 전체 선택 버튼 → 3기 모두 선택
         tap_el(l, "#btnSelectAll"); l.wait_for_timeout(400)
         sel_all = l.evaluate("() => G.sel")
@@ -1082,16 +1083,17 @@ def main():
         assert "3기 선택" in l.inner_text("#selName"), l.inner_text("#selName")
         shot(l, "24_mobile_select_all")
         # 4) 다중 선택 상태에서 빈 칸 탭 → 일괄 이동 (같은 3섹터)
-        click_tile(l, 5, 12, mobile=True); l.wait_for_timeout(700)
+        click_tile(l, 1, 5, mobile=True); l.wait_for_timeout(700)
         after_move2 = l.evaluate("() => (G.me.units || []).map(u => [Math.floor(u.x), Math.floor(u.y)])")
-        assert any(p == [5, 12] for p in after_move2), ("모바일 다중 이동 실패", after_move2)
+        assert any(p == [1, 5] for p in after_move2), ("모바일 다중 이동 실패", after_move2)
         tap_el(l, "#btnSelectAll"); l.wait_for_timeout(300)
         assert l.evaluate("() => !G.sel"), "전체 선택 토글 해제 실패"
-        # 5) 적 탭 → 일점사 (웨이브 시작 후)
+        # 5) 적 탭 → 일점사 (웨이브 시작 후) — 전체 선택으로 3기 선택
         tap_el(l, "#btnStart")
         l.wait_for_function("() => G.waveActive && G.me.rem > 0", timeout=15000)
         l.wait_for_timeout(3200)
-        click_tile(l, 5, 12, mobile=True); l.wait_for_timeout(300)
+        tap_el(l, "#btnSelectAll"); l.wait_for_timeout(300)
+        assert l.evaluate("() => G.sel && (G.sel.ids || []).length === 3"), l.evaluate("() => G.sel")
         focus_ok = False
         for _try in range(4):
             target = l.evaluate("""() => {

@@ -1,15 +1,16 @@
-"""개인 물량막기 서버 시뮬레이션 자동 테스트 — 사각 소용돌이 4섹터 오픈 전장 개편판.
+"""개인 물량막기 서버 시뮬레이션 자동 테스트 — 코너 정사각형 4섹터 개편판.
 
 실행: python3 tests/test_sim.py
 
-  · 24×15 회색 애쉬월드 — 사각 소용돌이 4섹터 (입구 = 왼쪽 위 끝, 생명 건물 = 중앙 안쪽 코어)
-        1섹터 상단 가로 → 2섹터 오른쪽 세로 → 3섹터 하단 가로 → 4섹터 왼쪽 세로 → 안쪽 중앙 코어
-  · 섹터 1/2/3/4 경계 · 섹터별 배치 한도(sector_cap = max(4, ceil(최대 인구수/4)) — 17이면 5기, 40이면 10기)
+  · 24×15 회색 애쉬월드 — 사각 소용돌이 통로 (입구 = 왼쪽 위 끝, 생명 건물 = 중앙 안쪽 코어)
+        통로는 그대로, 유닛 배치·이동은 4개 코너 정사각형 섹터(3×3 = 9칸)에만:
+        1섹터 오른쪽 위(21..23, 0..2) → 2섹터 왼쪽 아래(0..2, 11..13) → 3섹터 왼쪽 안쪽(0..2, 5..7) → 4섹터 코어 앞(8..10, 5..7)
+  · 섹터별 배치 한도(sector_cap = min(9, max(4, ceil(최대 인구수/4))) — 17이면 5기, 40이면 9기)
   · 소환·이동 시 섹터 한도 검사 · 뽑기는 선택 섹터에 자동 배치(가득 차면 빈 섹터 자동 선택)
-  · BLOCK_R 1.2 — 유닛 1기로 3칸 통로 확실히 길막 (헛되이 새지 않음)
+  · BLOCK_R 1.25 — 코너 3×3 중앙 타일 1기로도 3칸 통로 확실히 길막 (헛되이 새지 않음)
   · Round 1 ~ Final 15 · 1라운드=적 1종 단일 물량 · 5·10·15 보스 · 15=영웅 아콘 최종 보스
   · 인구수 제한(17 → 확장 +5 · 최대 40) · 업글 6종 · 뽑기 자동 배치 · 다중 이동 · 일점사 · 실시간 관전
-  · 1x/2x/3x 배속 · 강제정리 · 중복정리 · 세이브 v6 이어하기(옛 세이브는 새 판 + 최고 기록 유지)
+  · 1x/2x/3x 배속 · 강제정리 · 중복정리 · 세이브 v7 이어하기(옛 세이브는 새 판 + 최고 기록 유지)
 """
 import os
 import random
@@ -127,7 +128,7 @@ def test_map():
     chars = set(''.join(sim.LAYOUT))
     assert chars == set('#.SE'), chars
     assert not hasattr(sim, 'PLATFORM_ONLY') and not any('p' in row for row in sim.LAYOUT)
-    # 사각 소용돌이 4섹터 — 4변이 모두 3칸 폭 회색 통로
+    # 사각 소용돌이 4섹터 — 통로 4변은 3칸 폭 그대로, 섹터는 코너 정사각형 4개(3×3)만
     assert sim.SECTOR_N == 4 and len(sim.SECTOR_ROWS) == sim.GY
     sec_area = {k: 0 for k in (1, 2, 3, 4)}
     for y in range(sim.GY):
@@ -136,49 +137,57 @@ def test_map():
             sx = sim.SECTOR[y][x]
             if ch == '#':
                 assert sx == 0, ("벽 타일은 섹터 0", x, y, sx)
-            else:
-                assert sx in (1, 2, 3, 4), ("바닥 타일은 섹터 1~4", x, y, sx)
+            elif sx in (1, 2, 3, 4):
+                assert ch == '.', ("섹터 타일은 일반 바닥", x, y, ch)
                 sec_area[sx] += 1
-    assert sec_area == {1: 63, 2: 33, 3: 63, 4: 60}, sec_area
-    # 1섹터 상단 가로: 행 0~2, 열 0~20 (왼쪽 위 입구 → 오른쪽 위 코너) — 폭 3칸
-    assert all(sim.SECTOR[y][x] == 1 for y in range(0, 3) for x in range(0, 21))
-    assert all(sim.LAYOUT[y][x] == '.' for y in range(0, 3) for x in range(1, 24)) and sim.LAYOUT[0][0] == 'S'
-    # 2섹터 오른쪽 세로: 열 21~23, 행 0~10 — 폭 3칸
-    assert all(sim.SECTOR[y][x] == 2 for y in range(0, 11) for x in range(21, 24))
-    assert all(sim.LAYOUT[y][x] == '.' for y in range(3, 11) for x in range(21, 24))
-    # 3섹터 하단 가로: 행 11~13, 열 3~23 — 폭 3칸
-    assert all(sim.SECTOR[y][x] == 3 for y in range(11, 14) for x in range(3, 24))
-    assert all(sim.LAYOUT[y][x] == '.' for y in range(11, 14) for x in range(0, 24))
-    # 4섹터 왼쪽 세로(열 0~2, 행 5~13) → 안쪽 통로(행 5~7, 열 0~13) → (12,6) 코어
-    assert all(sim.SECTOR[y][x] == 4 for y in range(5, 14) for x in range(0, 3))
-    assert all(sim.SECTOR[y][x] == 4 for y in range(5, 8) for x in range(3, 14))
+    assert sec_area == {1: 9, 2: 9, 3: 9, 4: 9}, sec_area
+    # 1섹터 — 오른쪽 위 코너 정사각형: x=21..23, y=0..2 (3×3)
+    assert all(sim.SECTOR[y][x] == 1 for y in range(0, 3) for x in range(21, 24))
+    # 2섹터 — 왼쪽 아래 코너 정사각형: x=0..2, y=11..13 (3×3)
+    assert all(sim.SECTOR[y][x] == 2 for y in range(11, 14) for x in range(0, 3))
+    # 3섹터 — 왼쪽 안쪽 코너 정사각형: x=0..2, y=5..7 (3×3)
+    assert all(sim.SECTOR[y][x] == 3 for y in range(5, 8) for x in range(0, 3))
+    # 4섹터 — 코어 앞 정사각형: x=8..10, y=5..7 (3×3) · (12,6) 코어 직전
+    assert all(sim.SECTOR[y][x] == 4 for y in range(5, 8) for x in range(8, 11))
     assert sim.EXIT == (12, 6) and sim.LAYOUT[6][12] == 'E'
-    # 안쪽 절벽 블록 — 바깥 통로(오른쪽·아래)와 안쪽 코어 구역을 가른다
+    # 4개 정사각형 밖의 바닥은 모두 섹터 0 (적 행군 전용 — 유닛 배치 불가)
+    boxes = {(x, y) for y in range(0, 3) for x in range(21, 24)} | \
+            {(x, y) for y in range(11, 14) for x in range(0, 3)} | \
+            {(x, y) for y in range(5, 8) for x in range(0, 3)} | \
+            {(x, y) for y in range(5, 8) for x in range(8, 11)}
+    for y in range(sim.GY):
+        for x in range(sim.GX):
+            if (x, y) not in boxes:
+                assert sim.SECTOR[y][x] == 0, ("코너 정사각형 밖은 섹터 0", x, y, sim.SECTOR[y][x])
+    # 안쪽 절벽 블록 — 바깥 통로(오른쪽·아래)와 안쪽 코어 구역을 가른다 (지형 그대로)
     for (wx, wy) in ((0, 3), (10, 3), (20, 4), (14, 5), (20, 6), (14, 7), (3, 8), (10, 9), (20, 10), (23, 14), (0, 14)):
         assert sim.LAYOUT[wy][wx] == '#', (wx, wy)
-    # 통로 직선 구간 폭 = 3칸 (1섹터 위 · 2섹터 오른쪽 · 3섹터 아래 · 4섹터 왼쪽 · 안쪽 통로)
+    # 통로 직선 구간 폭 = 3칸 (지형 유지 확인)
     def width_at_row(y, x0, x1):
         return sum(1 for x in range(x0, x1) if sim.is_walkable(x, y))
     def width_at_col(x, y0, y1):
         return sum(1 for y in range(y0, y1) if sim.is_walkable(x, y))
-    assert width_at_col(10, 0, 4) == 3            # 1섹터 상단 가로 (행 0~2)
-    assert width_at_row(5, 14, 24) == 3           # 2섹터 오른쪽 세로 (열 21~23)
-    assert width_at_col(10, 11, 15) == 3          # 3섹터 하단 가로 (행 11~13)
-    assert width_at_row(9, 0, 5) == 3             # 4섹터 왼쪽 세로 (열 0~2)
-    assert width_at_col(6, 5, 8) == 3             # 4섹터 안쪽 통로 (행 5~7)
-    # 벽 아닌 바닥 전체가 단일 전장 — 배치 가능 타일 수
+    assert width_at_col(10, 0, 4) == 3            # 상단 가로 (행 0~2)
+    assert width_at_row(5, 14, 24) == 3           # 오른쪽 세로 (열 21~23)
+    assert width_at_col(10, 11, 15) == 3          # 하단 가로 (행 11~13)
+    assert width_at_row(9, 0, 5) == 3             # 왼쪽 세로 (열 0~2)
+    assert width_at_col(6, 5, 8) == 3             # 안쪽 통로 (행 5~7)
+    # 배치 가능 타일 = 4개 코너 정사각형 3×3 × 4 = 36칸뿐 (나머지 통로는 배치 불가)
     floor_n = sum(1 for row in sim.LAYOUT for ch in row if ch != '#')
     cnt = sum(sum(r) for r in sim.PLACEABLE.values())
-    assert floor_n == 219 and cnt == 202, (floor_n, cnt)
-    assert cnt >= 150 and cnt >= sim.MAX_UNITS == sim.SUPPLY_MAX == 40
-    # 입구(왼쪽 위 끝) 바로 앞 · 코어 주변은 배치 금지
+    assert floor_n == 219 and cnt == 36, (floor_n, cnt)
+    assert cnt == sim.MAX_UNITS * 0 + 36
+    # 입구·코어·일반 통로·벽은 배치 불가, 4개 코너 정사각형은 배치 가능
     assert not sim.is_unitable(*sim.SPAWN) and not sim.is_unitable(*sim.EXIT)
-    assert not sim.is_unitable(0, 1) and not sim.is_unitable(1, 1) and not sim.is_unitable(2, 0)
-    assert not sim.is_unitable(12, 5) and not sim.is_unitable(11, 6) and not sim.is_unitable(13, 6)
-    assert sim.is_unitable(15, 2) and sim.is_unitable(3, 0) and sim.is_unitable(10, 12) and sim.is_unitable(8, 6)
-    # 섹터별 배치 가능 타일 수
-    assert {k: len(v) for k, v in sim.SECTOR_TILES.items()} == {1: 55, 2: 33, 3: 63, 4: 51}
-    # 중앙선·좌우 오프셋이 모두 바닥 위
+    for t in ((0, 1), (1, 1), (2, 0), (12, 5), (11, 6), (13, 6),
+              (15, 2), (3, 0), (10, 12), (5, 6), (22, 5), (1, 10)):
+        assert not sim.is_unitable(*t), ("일반 통로·입구·코어는 배치 불가", t)
+    for t in ((21, 0), (22, 1), (23, 2), (0, 11), (1, 12), (2, 13),
+              (0, 5), (1, 6), (2, 7), (8, 5), (9, 6), (10, 7)):
+        assert sim.is_unitable(*t), ("코너 정사각형은 배치 가능", t)
+    # 섹터별 배치 가능 타일 수 — 각 3×3 = 9칸
+    assert {k: len(v) for k, v in sim.SECTOR_TILES.items()} == {1: 9, 2: 9, 3: 9, 4: 9}
+    # 중앙선·좌우 오프셋이 모두 바닥 위 (행군 경로는 그대로)
     for i in range(int(sim.CL_LEN / 0.1) + 1):
         for lane in (-0.85, 0.0, 0.85):
             x, y, _, _ = sim.centerline_sample(i * 0.1, lane)
@@ -186,10 +195,9 @@ def test_map():
     # 섹터별 진행거리 순서가 1→2→3→4 로 이어진다
     rng = {k: (min(sim.TILE_S[t] for t in v), max(sim.TILE_S[t] for t in v)) for k, v in sim.SECTOR_TILES.items()}
     assert rng[1][1] < rng[2][0] and rng[2][1] < rng[3][0] and rng[3][1] < rng[4][0], rng
-    # 섹터 한도 공식: max(4, ceil(최대 인구수/4))
-    assert [sim.sector_cap_for(v) for v in (17, 22, 27, 32, 37, 40)] == [5, 6, 7, 8, 10, 10]
-    print("  map OK — 24x15 사각 소용돌이 4섹터 · 바닥 %d칸(배치 %d) · 섹터 면적 %s · 한도(17→5 … 40→10) · 입구(0,0)→코어(12,6)" % (
-        floor_n, cnt, sec_area))
+    # 섹터 한도 공식: min(9, max(4, ceil(최대 인구수/4)))
+    assert [sim.sector_cap_for(v) for v in (17, 22, 27, 32, 37, 40)] == [5, 6, 7, 8, 9, 9]
+    print("  map OK — 24x15 사각 소용돌이 통로 유지 · 코너 정사각형 4섹터(3×3=9칸×4=%d) · 한도(17→5 … 40→9) · 입구(0,0)→코어(12,6)" % cnt)
 
 
 def test_layout_matches_js():
@@ -206,12 +214,14 @@ def test_layout_matches_js():
     assert lay_src.count("'.'.repeat(24)") == 5 and lay_src.count("'#'.repeat(24)") == 1
     sec_m = re.search(r"const MAP_SECTOR_ROWS = \[(.*?)\];", art, re.S)
     assert sec_m, "art.js MAP_SECTOR_ROWS 없음"
-    for pat in ("'1'.repeat(21) + '2'.repeat(3)", "'4'.repeat(14) + '0'.repeat(7) + '2'.repeat(3)",
-                "'4'.repeat(3) + '0'.repeat(18) + '2'.repeat(3)", "'4'.repeat(3) + '3'.repeat(21)", "'0'.repeat(24)"):
+    for pat in ("'0'.repeat(21) + '1'.repeat(3)", "'3'.repeat(3) + '0'.repeat(5) + '4'.repeat(3) + '0'.repeat(13)",
+                "'2'.repeat(3) + '0'.repeat(21)", "'0'.repeat(24)"):
         assert pat in sec_m.group(1), ("MAP_SECTOR_ROWS 불일치", pat)
+    assert sec_m.group(1).count("'0'.repeat(24)") == 6 and sec_m.group(1).count("'0'.repeat(21) + '1'.repeat(3)") == 3
     assert "MAP_SECTOR_LABELS" in art and "SECTOR 1" in art and "SECTOR 4" in art
-    assert "섹터 1/2/3/4 경계선" in art and "#ffd27a" in art, "art.js 섹터 경계선 없음"
+    assert "섹터 1/2/3/4" in art and "코너 정사각형" in art, "art.js 코너 섹터 패드 설명 없음"
     assert "rotate(L.rot)" in art and "strokeText(L.text" in art, "art.js SECTOR 바닥 표식 없음"
+    assert "#9ccf6a" in art or "#8fbf5a" in art or "#7fae4e" in art, "art.js 코너 섹터 올리브 패드 색 없음"
     assert "the SPAWN " not in art and "SPAWN = [0, 0], EXIT = [12, 6]" in art, "art.js SPAWN/EXIT 불일치"
     assert "애쉬월드" in art and "isFloorAt" in art and "isPlatAt" not in art and "isTrackAt" not in art
     assert "#ff3d6e" not in art, "붉은 네온 트랙이 남아 있음"
@@ -228,8 +238,8 @@ def test_layout_matches_js():
     assert "adaptQuality" in rend and "dprCap" in rend
     assert "아군 체력바" in rend and "u.hp" in rend
     assert "m.sc || 1" in rend and "FX_MAX" in rend and "PART_MAX" in rend
-    # 단일 전장 배치 그리드 + 섹터 강조/가득 참 + 일점사 링 + 미니맵 + 관전 + 드래그 박스
-    assert "단일 전장 배치 그리드" in rend and "rgba(255,236,190" in rend
+    # 코너 섹터 배치 그리드(올리브그린) + 섹터 강조/가득 참 + 일점사 링 + 미니맵 + 관전 + 드래그 박스
+    assert "코너 섹터 배치 그리드" in rend and "rgba(198,232,120" in rend
     assert "selSec" in rend and "secCnt" in rend and "secCap" in rend and "가득 참" in rend, "render.js 섹터 배치 그리드 없음"
     assert "focusIds" in rend and "일점사" in rend
     assert "function drawMinimap" in rend and "state.specMe" in rend and "state.dragSel" in rend
@@ -276,7 +286,7 @@ def test_layout_matches_js():
     assert "#speedBar" in css and "#specBar" in css and "#miniWrap" in css and "#btnSelectAll" in css
     assert "#secBar" in css and ".secBtn" in css and ".secBtn.on" in css and ".secBtn.full" in css
     save = open(os.path.join(ROOT, "static/js/save.js"), encoding="utf-8").read()
-    assert "sd_solo_v6" in save and "supply: me.supl" in save and "v: 6" in save
+    assert "sd_solo_v7" in save and "supply: me.supl" in save and "v: 7" in save
     print("  js sync OK — 사각 소용돌이 MAP_LAYOUT/MAP_SECTOR · SECTOR 표식 · 섹터 바 · 상점 %d종 · 업글6(인구수)" % len(hk))
 
 
@@ -351,20 +361,20 @@ def test_manual_start():
 
 
 def test_placement_open_battlefield():
-    """단일 오픈 전장 — 벽이 아닌 어디든 배치·재배치(섹터 한도 안에서), 벽/입구/코어 주변만 거부."""
+    """코너 정사각형 4섹터 — 4개 코너 3×3 타일 안에서만 배치·재배치(섹터 한도 내), 벽·일반 통로·입구·코어는 거부."""
     g = new_game()
     p = start(g)
     p.minerals = 5000
-    (x, y) = (15, 2)                  # 1섹터 상단 가로
+    (x, y) = (22, 1)                  # 1섹터 오른쪽 위 코너
     assert p.summon("zealot", x, y) is None
     assert len(p.units) == 1
     u = list(p.units.values())[0]
     assert abs(u.x - (x + 0.5)) < 1e-6
     assert p.summon("zealot", x, y) is not None, "같은 타일 중복 배치 거부"
-    # 4개 섹터 어디에든 (한도 안에서)
-    for t in ((22, 5), (10, 12), (8, 6), (20, 0), (1, 10), (10, 6)):
+    # 4개 코너 섹터 어디에든 (한도 안에서)
+    for t in ((21, 0), (0, 12), (1, 12), (1, 6), (9, 6), (8, 5)):
         assert p.summon("marine", *t) is None, t
-    # 입구(왼쪽 위 끝)·코어 주변 거부
+    # 입구(왼쪽 위 끝)·코어 거부
     err = p.summon("marine", *sim.SPAWN)
     assert err and "입구" in err, err
     err = p.summon("marine", *sim.EXIT)
@@ -373,38 +383,41 @@ def test_placement_open_battlefield():
     for (wx, wy) in ((10, 4), (15, 6), (10, 9), (0, 3)):
         err = p.summon("marine", wx, wy)
         assert err and "절벽" in err, (wx, wy, err)
-    # 입구 바로 앞 · 코어 주변 거부
-    for (nx, ny) in ((0, 1), (1, 1), (2, 0), (12, 5), (11, 6), (13, 6)):
+    # 일반 회색 직선 통로(섹터 0)는 적 행군 전용 — 배치 거부
+    for (nx, ny) in ((15, 2), (22, 7), (10, 12), (5, 6), (0, 1), (2, 0), (12, 5), (13, 6)):
         err = p.summon("marine", nx, ny)
-        assert err and ("입구" in err or "코어" in err), (nx, ny, err)
+        assert err and ("섹터" in err or "코너" in err), (nx, ny, err)
     # 단일 이동 (같은 섹터 안)
-    assert p.move_unit(u.id, 14, 2) is None
-    assert (int(u.x - 0.5), int(u.y - 0.5)) == (14, 2)
+    assert p.move_unit(u.id, 21, 2) is None
+    assert (int(u.x - 0.5), int(u.y - 0.5)) == (21, 2)
     err = p.move_unit(u.id, 10, 4)
     assert err and "절벽" in err, err
+    # 일반 통로로는 이동 거부
+    err = p.move_unit(u.id, 15, 2)
+    assert err and ("섹터" in err or "코너" in err), err
     # 다중 선택 이동 — 첫 유닛은 목표 타일, 나머지는 같은 섹터의 주변 빈 타일
     p.minerals = 5000
-    assert p.summon("marine", 5, 12) is None
-    assert p.summon("marine", 6, 12) is None
-    m1 = p.unit_at(5, 12)
-    m2 = p.unit_at(6, 12)
-    assert p.move_units([m1.id, m2.id], 18, 12) is None
+    assert p.summon("marine", 2, 12) is None
+    assert p.summon("marine", 2, 11) is None
+    m1 = p.unit_at(2, 12)
+    m2 = p.unit_at(2, 11)
+    assert p.move_units([m1.id, m2.id], 0, 11) is None
     got = {(int(round(u.x - 0.5)), int(round(u.y - 0.5))) for u in (m1, m2)}
-    assert (18, 12) in got and len(got) == 2, got
-    assert max(abs(t[0] - 18) + abs(t[1] - 12) for t in got) <= 2, got
-    assert all(sim.sector_of(*t) == 3 for t in got), "다중 이동은 목표 섹터 안에만 배치"
-    print("  placement OK — 사각 소용돌이 전장 어디든(섹터 한도 내) 배치·재배치 · 절벽/입구/코어 주변 거부 · 다중 이동")
+    assert (0, 11) in got and len(got) == 2, got
+    assert max(abs(t[0] - 0) + abs(t[1] - 11) for t in got) <= 2, got
+    assert all(sim.sector_of(*t) == 2 for t in got), "다중 이동은 목표 섹터 안에만 배치"
+    print("  placement OK — 코너 정사각형 4섹터(3×3) 안에서만 배치·재배치 · 벽/일반 통로/입구/코어 거부 · 다중 이동")
 
 
 def test_sector_caps():
-    """섹터 1/2/3/4 배치 한도 — 섹터별 max(4, ceil(최대 인구수/4))기 · 이동도 한도 검사 · 한도는 인구 확장과 함께 증가."""
+    """섹터 1/2/3/4 배치 한도 — 섹터별 min(9, max(4, ceil(최대 인구수/4)))기 · 이동도 한도 검사 · 한도는 인구 확장과 함께 증가."""
     g = new_game()
     p = start(g)
     p.minerals = 100000
     assert p.sector_cap() == 5 and p.sector_counts() == {1: 0, 2: 0, 3: 0, 4: 0}
     assert p.net()["sec"] == [0, 0, 0, 0] and p.net()["seccap"] == 5
-    assert g.snapshot(p)["smap"].split("/")[0][:24] == "1" * 21 + "2" * 3
-    # 1섹터에 5기까지는 허용, 6기째는 거부
+    assert g.snapshot(p)["smap"].split("/")[0][:24] == "0" * 21 + "1" * 3
+    # 1섹터에 5기까지는 허용, 6기째는 거부 (3×3에 4칸이 남아도 섹터 한도 초과)
     s1_tiles = sorted(sim.SECTOR_TILES[1], key=lambda t: sim.TILE_S[t])
     for i in range(5):
         assert p.summon("zergling", *s1_tiles[i]) is None, i
@@ -412,50 +425,53 @@ def test_sector_caps():
     assert err and "섹터 1" in err and "5/5" in err, err
     assert p.sector_count(1) == 5 and p.supply_used() == 5
     # 다른 섹터에는 계속 배치 가능 (한 섹터 몰빵 방지)
-    assert p.summon("zergling", 22, 5) is None and p.summon("zergling", 10, 12) is None and p.summon("zergling", 8, 6) is None
+    assert p.summon("zergling", 1, 12) is None and p.summon("zergling", 1, 6) is None and p.summon("zergling", 9, 6) is None
     assert p.sector_counts() == {1: 5, 2: 1, 3: 1, 4: 1}
     # 이동: 다른 섹터에서 가득 찬 1섹터로 이동 거부
-    u2 = p.unit_at(22, 5)
-    err = p.move_units([u2.id], 14, 1)
+    u2 = p.unit_at(1, 12)
+    free1 = [t for t in sim.SECTOR_TILES[1] if not p.unit_at(*t)][0]
+    err = p.move_units([u2.id], *free1)
     assert err and "섹터 1" in err and "자리가 부족" in err, err
-    assert (int(u2.x - 0.5), int(u2.y - 0.5)) == (22, 5), "거부 시 이동하지 않는다"
+    assert (int(u2.x - 0.5), int(u2.y - 0.5)) == (1, 12), "거부 시 이동하지 않는다"
     # 1섹터 안에서의 이동은 한도 유지 → 허용
     u1 = p.unit_at(*s1_tiles[0])
-    assert p.move_units([u1.id], 5, 0) is None, "같은 섹터 내 이동은 가득 차도 허용"
+    assert p.move_units([u1.id], *free1) is None, "같은 섹터 내 이동은 가득 차도 허용"
     # 한 자리 남은 섹터(2: 1/5)에 2기 동시 이동은 거부, 1기 이동은 허용
-    u3 = p.unit_at(10, 12)
-    u4 = p.unit_at(8, 6)
-    # 2섹터를 4/5로 채운다
-    for i in range(3):
-        assert p.summon("zergling", 21 + (i % 3), 2 + i) is None, i
+    u3 = p.unit_at(1, 6)
+    u4 = p.unit_at(9, 6)
+    # 2섹터를 4/5로 채운다 (나머지 빈 타일 3곳)
+    s2_free = [t for t in sim.SECTOR_TILES[2] if not p.unit_at(*t)]
+    for t in s2_free[:3]:
+        assert p.summon("zergling", *t) is None, t
     assert p.sector_count(2) == 4
-    err = p.move_units([u3.id, u4.id], 22, 7)
+    free2 = [t for t in sim.SECTOR_TILES[2] if not p.unit_at(*t)][0]
+    err = p.move_units([u3.id, u4.id], *free2)
     assert err and "섹터 2" in err and "자리가 부족" in err, err
     assert p.sector_count(2) == 4
-    assert p.move_units([u3.id], 22, 7) is None, "1자리 남았으면 1기 이동 가능"
+    assert p.move_units([u3.id], *free2) is None, "1자리 남았으면 1기 이동 가능"
     assert p.sector_count(2) == 5 and p.sector_count(3) == 0
-    # 인구수 확장 → 섹터 한도도 함께 증가 (5 → 6 → 7 … 10)
+    # 인구수 확장 → 섹터 한도도 함께 증가 (5 → 6 → 7 → 8 → 9 → 9, 최대 9기 = 3×3)
     caps = []
     for _ in range(5):
         assert g.cmd(p, {"t": "up", "kind": "supply"}) is None
         caps.append(p.sector_cap())
-    assert caps == [6, 7, 8, 10, 10], caps
-    assert p.net()["seccap"] == 10
-    # 한도가 늘면 가득 찼던 1섹터(5/10)에 다시 배치 가능
-    assert p.summon("zergling", *s1_tiles[5]) is None and p.sector_count(1) == 6
-    # 최대 10기/섹터 — 4섹터 × 10 = 40기
+    assert caps == [6, 7, 8, 9, 9], caps
+    assert p.net()["seccap"] == 9
+    # 한도가 늘면 가득 찼던 1섹터(5/9)에 다시 배치 가능
+    free1b = [t for t in sim.SECTOR_TILES[1] if not p.unit_at(*t)][0]
+    assert p.summon("zergling", *free1b) is None and p.sector_count(1) == 6
+    # 최대 9기/섹터 — 4섹터 × 9 = 36기 (3×3 타일을 꽉 채운다)
     for sec in (1, 2, 3, 4):
         tiles = sorted(sim.SECTOR_TILES[sec], key=lambda t: sim.TILE_S[t])
         for t in tiles:
-            if p.sector_count(sec) >= 10:
-                break
-            if p.unit_at(*t):
+            if p.sector_count(sec) >= 9 or p.unit_at(*t):
                 continue
             p.summon("zergling", *t)
-    assert p.sector_counts() == {1: 10, 2: 10, 3: 10, 4: 10} and p.supply_used() == 40
+    assert p.sector_counts() == {1: 9, 2: 9, 3: 9, 4: 9} and p.supply_used() == 36
+    assert p.supply_cap() == 40 and p.sector_cap() == 9
     err = p.summon("zergling", *sorted(sim.SECTOR_TILES[3], key=lambda t: sim.TILE_S[t])[-1])
-    assert err and ("인구" in err or "섹터" in err), err
-    print("  sector caps OK — 17→5기·22→6·27→7·32→8·37→10·40→10 · 6기째 거부 · 이동 한도 검사 · 같은 섹터 이동 허용 · 최대 40기(10x4)")
+    assert err, err
+    print("  sector caps OK — 17→5기·22→6·27→7·32→8·37→9·40→9 · 6기째 거부 · 이동 한도 검사 · 같은 섹터 이동 허용 · 최대 36기(9x4, 3×3 가득)")
 
 
 def test_gacha_auto_defense_line():
@@ -501,18 +517,18 @@ def test_gacha_auto_defense_line():
     assert p.minerals <= m2 - sim.GACHA_COST["hero"] and len(p.units) == n0 + 2
     p.minerals = 0
     assert g.cmd(p, {"t": "gacha", "kind": "hero"}) is not None
-    # 인구수 확장(최대 40) → 섹터 한도 10. 1섹터를 10기로 채우면 그다음 sector=1 뽑기는 빈 섹터 자동 선택
+    # 인구수 확장(최대 40) → 섹터 한도 9. 1섹터를 9기로 채우면 그다음 sector=1 뽑기는 빈 섹터 자동 선택
     p.minerals = 50000
     for _ in range(5):
         assert g.cmd(p, {"t": "up", "kind": "supply"}) is None
-    assert p.sector_cap() == 10
-    while p.sector_count(1) < 10:
+    assert p.sector_cap() == 9
+    while p.sector_count(1) < 9:
         assert g.cmd(p, {"t": "gacha", "kind": "unit", "sector": 1}) is None
-    assert p.sector_count(1) == 10
+    assert p.sector_count(1) == 9
     assert g.cmd(p, {"t": "gacha", "kind": "unit", "sector": 1}) is None
     ev = [e for e in p.events if e["k"] == "gacha"][-1]
-    assert ev["res"].get("auto") == 1 and ev["res"].get("sec") != 1 and p.sector_count(1) == 10, ev["res"]
-    print("  gacha OK — 1회 1기 · 섹터 미지정=코어 쪽 자동 분배 · 지정 섹터 배치 · 가득 차면 빈 섹터 자동 선택 · 인구 확장 시 한도 10")
+    assert ev["res"].get("auto") == 1 and ev["res"].get("sec") != 1 and p.sector_count(1) == 9, ev["res"]
+    print("  gacha OK — 1회 1기 · 섹터 미지정=코어 쪽 자동 분배 · 지정 섹터 배치 · 가득 차면 빈 섹터 자동 선택 · 인구 확장 시 한도 9")
 
 
 def test_supply_limit_and_expansion():
@@ -565,8 +581,8 @@ def test_supply_limit_and_expansion():
 
 
 def test_blocking_combat():
-    """BLOCK_R 1.2 — 3칸 통로 위 유닛 1기로 적 물량이 옆으로 새지 않고 확실히 멈춰 교전한다."""
-    assert 1.15 <= sim.BLOCK_R <= 1.25, sim.BLOCK_R
+    """BLOCK_R 1.25 — 3칸 통로·코너 3×3 중앙 타일 위 유닛 1기로 적 물량이 옆으로 새지 않고 확실히 멈춰 교전한다."""
+    assert 1.20 <= sim.BLOCK_R <= 1.25, sim.BLOCK_R
     # 1) 유닛 1기(토라스크)로 Round 1 저글링 60기 전부를 중앙선 한 곳에서 확실히 길막
     g = new_game()
     p = start(g)
@@ -595,8 +611,8 @@ def test_blocking_combat():
     assert hit_seen, "길막 유닛이 적에게 피해를 받아야 함"
     assert bypass == 0, ("적이 길막을 옆으로 빠져나감", bypass)
     assert p.ready and p.kills == 60 and p.lives == sim.BASE_HP, (p.kills, p.lives, p.ready)
-    # 2) 여러 라운드·4개 섹터 길목 자리에서도 단일 무적 길막으로 0 통과
-    for rnd, tile in ((5, (15, 1)), (10, (22, 7)), (12, (5, 6)), (14, (1, 10))):   # 각 섹터 중앙선 위 타일
+    # 2) 여러 라운드·4개 코너 섹터 중앙 타일 자리에서도 단일 무적 길막으로 0 통과
+    for rnd, tile in ((5, (22, 1)), (10, (1, 12)), (12, (2, 6)), (14, (1, 6))):   # 1→2→3→4섹터 코너 타일
         random.seed(7)
         g2 = new_game()
         q = start(g2)
@@ -688,9 +704,9 @@ def test_armor_synergy_and_storm():
     q3 = start(g3)
     q3.stage = 11          # Round 12 다크 템플러 (지상·방어력·빠름)
     q3.minerals = 50000
-    q3.summon("hightemplar", *center_tile_at(sim.CL_LEN * 0.78))
-    q3.summon("hightemplar", *center_tile_at(sim.CL_LEN * 0.80))
-    q3.summon("torrasque", *center_tile_at(sim.CL_LEN * 0.74))
+    q3.summon("hightemplar", 1, 11)
+    q3.summon("hightemplar", 2, 12)
+    q3.summon("torrasque", 1, 12)
     g3.cmd(q3, {"t": "start"})
     seen_ia = False
     for _ in range(6000):
@@ -716,7 +732,7 @@ def test_upgrades_all():
         assert p.up_lv(kind) == mx, (kind, p.up_lv(kind))
         assert "최대" in p.global_up(kind), kind
     assert p.supply_cap() == sim.SUPPLY_MAX == 40
-    assert p.sector_cap() == 10
+    assert p.sector_cap() == 9
     assert abs(p.weapon_mult() - (1 + 0.12 * sim.MAX_WEAPON_LV)) < 1e-9
     assert abs(p.cd_mult() - max(0.45, 1 - 0.07 * sim.MAX_ADRENAL_LV)) < 1e-9
     assert 0.3 < p.crit_chance() <= 0.45, p.crit_chance()
@@ -726,7 +742,7 @@ def test_upgrades_all():
     ta = [a.gacha_tier("unit", r / 100) for r in range(0, 100)]
     tb = [b.gacha_tier("unit", r / 100) for r in range(0, 100)]
     assert sum(tb) > sum(ta), (sum(ta), sum(tb))
-    print("  upgrades OK — 공격10/방어8/공속8/치명8/뽑기6/인구5(최대 40 · 섹터 한도 10) · 치명 %.0f%% · 뽑기확률 상승" % (p.crit_chance() * 100))
+    print("  upgrades OK — 공격10/방어8/공속8/치명8/뽑기6/인구5(최대 40 · 섹터 한도 9) · 치명 %.0f%% · 뽑기확률 상승" % (p.crit_chance() * 100))
 
 
 def test_crit_damage():
@@ -926,9 +942,9 @@ def test_spectate():
     g.new_run(b, 1)
     a.minerals = 5000
     b.minerals = 5000
-    a.summon("marine", 10, 12)
-    b.summon("zealot", 15, 2)
-    b.summon("tank", 5, 12)
+    a.summon("marine", 1, 12)
+    b.summon("zealot", 22, 1)
+    b.summon("tank", 1, 12)
     ol = g.online_list(a.token)
     b_row = [q for q in ol if q["n"] == "선수"][0]
     assert b_row["id"] == b.id and b_row["me"] == 0
@@ -943,7 +959,7 @@ def test_spectate():
     assert sp["t"] == "spec" and sp["watch"]["id"] == b.id and sp["watch"]["n"] == "선수"
     assert sp["p"]["n"] == "선수" and len(sp["p"]["un"]) == 2 and len(sp["p"]["mo"]) >= 1
     assert sp["p"]["i"] == b.id and sp["wa"] == 1 and sp["stage"] == 1
-    assert sp["p"]["sec"] == [1, 0, 1, 0] and sp["p"]["seccap"] == 5
+    assert sp["p"]["sec"] == [1, 1, 0, 0] and sp["p"]["seccap"] == 5
     assert "lb" not in sp and "online" not in sp and "smap" not in sp and sp.get("ev") is not None
     # 관전 중 내 구역은 일시 대기 + 조작 잠금
     a.minerals = 5000
@@ -952,7 +968,7 @@ def test_spectate():
     assert "관전" in (g.cmd(a, {"t": "summon", "k": "marine", "x": 9, "y": 12}) or "")
     assert "관전" in (g.cmd(a, {"t": "move", "ids": [1], "x": 9, "y": 12}) or "")
     assert "관전" in (g.cmd(a, {"t": "gacha", "kind": "unit", "sector": 1}) or "")
-    assert len(a.units) == 1 and a.units[1].x == 10.5
+    assert len(a.units) == 1 and a.units[1].x == 1.5
     # 관전 종료 → 내 구역 복귀
     assert g.cmd(a, {"t": "spectate", "id": None}) is None
     assert a.watch_id is None and g.snapshot(a).get("spec") is None and g.snapshot(a)["watch"] is None
@@ -977,7 +993,7 @@ def test_save_restore():
     u = list(p.units.values())[0]
     u.hp = u.maxhp * 0.5
     save = p.save_state()
-    assert save["v"] == sim.SAVE_VERSION == 6 and len(save["units"]) == 2 and save["supply"] == 2
+    assert save["v"] == sim.SAVE_VERSION == 7 and len(save["units"]) == 2 and save["supply"] == 2
     norm = sim.normalize_save(save)
     assert norm["lives"] == 640 and norm["armor"] == 2 and norm["crit"] == 4 and norm["luck"] == 2
     assert norm["supply"] == 2 and norm["speed"] == 3 and len(norm["units"]) == 2
@@ -989,17 +1005,19 @@ def test_save_restore():
     assert len(p2.units) == 2 and p2.weapon == 3 and p2.crit == 4 and p2.speed == 3 and p2.supply == 2
     assert p2.supply_cap() == 27 and p2.sector_cap() == 7
     assert p2.ready and not p2.wave_active and p2.stage == 0
-    assert p2.sector_counts() == {1: 1, 2: 0, 3: 1, 4: 0}
+    assert p2.sector_counts() == {1: 1, 2: 1, 3: 0, 4: 0}
     for old in ({"v": 3, "stage": 12, "lives": 12, "minerals": 5000, "weapon": 4, "armor": 3,
                  "adrenal": 2, "kills": 300, "best": 11, "units": [["marine", 5, 4]]},
                 {"v": 4, "stage": 20, "lives": 900, "minerals": 900, "weapon": 5, "armor": 4,
                  "adrenal": 3, "kills": 900, "best": 15, "units": [["tank", 7, 4]]},
                 {"v": 5, "stage": 24, "lives": 700, "minerals": 1500, "weapon": 6, "armor": 5,
-                 "adrenal": 4, "crit": 2, "luck": 1, "kills": 1200, "best": 23, "units": [["marine", 4, 4]]}):
+                 "adrenal": 4, "crit": 2, "luck": 1, "kills": 1200, "best": 23, "units": [["marine", 4, 4]]},
+                {"v": 6, "stage": 9, "lives": 800, "minerals": 1200, "weapon": 2, "armor": 1,
+                 "adrenal": 1, "kills": 500, "best": 8, "units": [["marine", 10, 12]]}):
         no = sim.normalize_save(old)
         assert no["v"] == sim.SAVE_VERSION and no["units"] == [] and no["stage"] == 1
         assert no["best"] == min(15, old["best"]) or no["best"] == old["best"]
-    print("  save/restore OK — v6 · 유닛 %d(섹터 %s) · 공격%d/방어%d/공속%d/치명%d/뽑기%d/인구%d · 배속%d · 옛 세이브는 새 판" % (
+    print("  save/restore OK — v7 · 유닛 %d(섹터 %s) · 공격%d/방어%d/공속%d/치명%d/뽑기%d/인구%d · 배속%d · 옛 세이브는 새 판" % (
         len(norm["units"]), p2.sector_counts(), norm["weapon"], norm["armor"], norm["adrenal"],
         norm["crit"], norm["luck"], norm["supply"], norm["speed"]))
 
