@@ -698,6 +698,7 @@ const Renderer = (() => {
     if (mini) mg.drawImage(mini, 0, 0, W, H);
     else { mg.fillStyle = '#101418'; mg.fillRect(0, 0, W, H); }
     const sx = W / MAP.ZW, sy = H / MAP.ZH;
+    const k = W / 216;   // 마커 크기 배율 (작은 미니맵 216px 기준 → 큰 미니맵 380px)
     const me = state.specMe || state.me;
     if (!me) return;
     // 적 (빨간 점 / 보스는 주황 큰 점)
@@ -705,22 +706,22 @@ const Renderer = (() => {
       const mx = (m.dispX != null ? m.dispX : m.x) * 32 * sx, my = (m.dispY != null ? m.dispY : m.y) * 32 * sy;
       const big = (m.sc || 1) > 1.05;
       mg.fillStyle = big ? '#ffb347' : '#ff5b52';
-      mg.beginPath(); mg.arc(mx, my, big ? 2.8 : 1.6, 0, Math.PI * 2); mg.fill();
+      mg.beginPath(); mg.arc(mx, my, (big ? 2.8 : 1.6) * k, 0, Math.PI * 2); mg.fill();
     }
     // 아군 (청록 점)
     for (const u of (me.units || [])) {
       const ux = u.x * 32 * sx, uy = u.y * 32 * sy;
       mg.fillStyle = '#63f0d0';
-      mg.fillRect(ux - 1.6, uy - 1.6, 3.2, 3.2);
+      mg.fillRect(ux - 1.6 * k, uy - 1.6 * k, 3.2 * k, 3.2 * k);
     }
     // 코어(생명 건물) — 남은 HP 비율에 따라 색상
     const cx = (MAP.EXIT[0] + 0.5) * 32 * sx, cy = (MAP.EXIT[1] + 0.5) * 32 * sy;
     const lr = Math.max(0, Math.min(1, (me.l || 0) / (me.lm || 1000)));
     mg.strokeStyle = lr > 0.5 ? '#5ae0ff' : lr > 0.25 ? '#ffd76a' : '#ff6a5a';
-    mg.lineWidth = 1.6;
-    mg.beginPath(); mg.arc(cx, cy, 5.5, 0, Math.PI * 2); mg.stroke();
+    mg.lineWidth = 1.6 * k;
+    mg.beginPath(); mg.arc(cx, cy, 5.5 * k, 0, Math.PI * 2); mg.stroke();
     mg.fillStyle = mg.strokeStyle;
-    mg.beginPath(); mg.arc(cx, cy, 2.2, 0, Math.PI * 2); mg.fill();
+    mg.beginPath(); mg.arc(cx, cy, 2.2 * k, 0, Math.PI * 2); mg.fill();
   }
 
   function putHover(wx, wy) {
