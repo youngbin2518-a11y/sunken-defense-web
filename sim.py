@@ -291,11 +291,15 @@ PATH_SET = set(PATH_TILES)
 
 
 def _build_tile_s():
-    """타일 → 통로 중앙선 진행거리(가까운 지점). 입구에서 먼 순서 정렬 등에 쓴다."""
+    """타일 → 통로 중앙선 진행거리(가장 가까운 지점).
+
+    통로 타일은 물론 배치 플랫폼 타일도 포함한다 — 입구에서 먼 순서 정렬,
+    '경로 전 구간에 골고루 배치' 같은 배치 전략에 쓴다 (tests/balance.py 등).
+    """
     out = {}
     for _y in range(GY):
         for _x in range(GX):
-            if LAYOUT[_y][_x] in '.SE':
+            if LAYOUT[_y][_x] != '#':
                 out[(_x, _y)] = nearest_dist(CL_PTS, _x + 0.5, _y + 0.5)
     return out
 
@@ -432,7 +436,7 @@ SIDX = {s["key"]: i for i, s in enumerate(SHOP)}
 SHOP_TIERS = {t: [i for i, s in enumerate(SHOP) if s["tier"] == t] for t in (1, 2, 3, 4)}
 
 BASE_HP = 1000.0         # 중앙 생명 건물(본진) 체력 — 0이 되면 패배
-START_MIN = 500
+START_MIN = 700
 START_CIV = 2            # 일꾼(라운드·킬 보상 + 패시브 수입 보조)
 GAS_TO_MIN = 3          # 구(가스) 재화 → 미네랄 단일 재화 환산율 (옛 세이브 호환)
 PASSIVE_INCOME = 5.5    # 미네랄 단일 패시브 수입/초
@@ -468,38 +472,43 @@ COLORS = 8
 #   · 1스테이지부터 40~60기, 중반 100~160기, 후반 200~250기가 한 화면에 쏟아진다
 #   · 5스테이지마다 보스(elite = 거대 체력 + 큰 스프라이트) + 잡몹 물량
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# 30스테이지 — 1스테이지 = 적 유닛 1종 대량 물량 (물량 디펜스의 기본)
+#   · 각 스테이지는 같은 종류의 적만 쏟아진다 (보스 스테이지도 보스 + 같은 유닛 계열만)
+#   · 5스테이지마다 보스(elite = 거대 체력·큰 스프라이트·방어력 보너스) + 동일 유닛 물량
+#   · 물량: 1~4 스테이지 45~65기 → 6~19 60~200기 → 20~30 130~220기
+# ---------------------------------------------------------------------------
 STAGES = {
-    1:  dict(name="첫 침공", comp=[("zergling", 45)]),
-    2:  dict(name="마린 분대", comp=[("zergling", 38), ("marine", 20)]),
-    3:  dict(name="질럿 하강", comp=[("marine", 32), ("zealot", 14)]),
-    4:  dict(name="화염 병력", comp=[("zealot", 26), ("firebat", 20), ("zergling", 30)]),
-    5:  dict(name="리버 포격", comp=[("zergling", 44), ("marine", 22)], boss=("reaver", 1, 7.0, 1.7, 6)),
-    6:  dict(name="히드라 무리", comp=[("hydralisk", 70), ("marine", 26)]),
-    7:  dict(name="드라군 대형", comp=[("dragoon", 46), ("zealot", 40)]),
-    8:  dict(name="벌쳐 기습", comp=[("vulture", 60), ("hydralisk", 42)]),
-    9:  dict(name="공중 출현", comp=[("mutalisk", 46), ("scourge", 42)]),
-    10: dict(name="울트라 돌격", comp=[("zergling", 72), ("marine", 26)], boss=("ultralisk", 1, 7.0, 1.9, 8)),
-    11: dict(name="기계화 부대", comp=[("goliath", 44), ("vulture", 62)]),
-    12: dict(name="뮤탈 떼", comp=[("mutalisk", 62), ("scourge", 52)]),
-    13: dict(name="시즈 라인", comp=[("siegetank", 26), ("marine", 80)]),
-    14: dict(name="화염 물결", comp=[("hydralisk", 92), ("firebat", 52)]),
-    15: dict(name="아콘 강림", comp=[("zealot", 72), ("darktemplar", 26)], boss=("archon", 1, 7.0, 2.0, 14)),
-    16: dict(name="혼성 군단", comp=[("dragoon", 62), ("reaver", 30), ("ghost", 26)]),
-    17: dict(name="벌쳐 폭주", comp=[("vulture", 100), ("mutalisk", 52)]),
-    18: dict(name="울트라 무리", comp=[("ultralisk", 32), ("zergling", 120)]),
-    19: dict(name="혼성 대군", comp=[("dragoon", 72), ("reaver", 36), ("ghost", 30)]),
-    20: dict(name="배틀크루저", comp=[("goliath", 44), ("ghost", 30), ("marine", 60)], boss=("battlecruiser", 1, 3.2, 1.9, 12)),
-    21: dict(name="아콘 성전", comp=[("archon", 60), ("hightemplar", 50), ("zealot", 90)]),
-    22: dict(name="울트라 무리", comp=[("ultralisk", 52), ("hydralisk", 120), ("zergling", 60)]),
-    23: dict(name="가디언 폭격", comp=[("guardian", 60), ("mutalisk", 100), ("scourge", 70)]),
-    24: dict(name="프로토스 총공세", comp=[("archon", 62), ("dragoon", 80), ("darktemplar", 42)]),
-    25: dict(name="토라스크", comp=[("ultralisk", 40), ("zergling", 150)], boss=("torrasque", 1, 3.2, 1.8, 10)),
-    26: dict(name="가디언 떼", comp=[("guardian", 70), ("scourge", 92), ("mutalisk", 82)]),
-    27: dict(name="울트라·아콘", comp=[("ultralisk", 56), ("archon", 52), ("hydralisk", 100)]),
-    28: dict(name="최후의 혼성", comp=[("reaver", 50), ("siegetank", 46), ("zealot", 100)]),
-    29: dict(name="총력전", comp=[("archon", 80), ("ultralisk", 60), ("guardian", 60), ("torrasque", 2)]),
-    30: dict(name="영웅 아콘", comp=[("ultralisk", 60), ("archon", 60), ("ghost", 50), ("battlecruiser", 5)],
-             boss=("hero_archon", 1, 1.0, 2.2, 18), boss_final=True),
+    1:  dict(name="저글링 물량", comp=[("zergling", 50)]),
+    2:  dict(name="마린 사격", comp=[("marine", 50)]),
+    3:  dict(name="질럿 돌격", comp=[("zealot", 34)]),
+    4:  dict(name="파이어뱃 화염", comp=[("firebat", 40)]),
+    5:  dict(name="리버 포격", comp=[("reaver", 10)], boss=("reaver", 1, 4.0, 1.7, 6)),
+    6:  dict(name="히드라 무리", comp=[("hydralisk", 65)]),
+    7:  dict(name="드라군 대형", comp=[("dragoon", 50)]),
+    8:  dict(name="벌쳐 기습", comp=[("vulture", 80)]),
+    9:  dict(name="스커지 떼", comp=[("scourge", 45)]),
+    10: dict(name="울트라 돌격", comp=[("ultralisk", 14)], boss=("ultralisk", 1, 4.5, 1.9, 8)),
+    11: dict(name="골리앗 부대", comp=[("goliath", 70)]),
+    12: dict(name="뮤탈 떼", comp=[("mutalisk", 70)]),
+    13: dict(name="시즈 라인", comp=[("siegetank", 40)]),
+    14: dict(name="다크 템플러", comp=[("darktemplar", 90)]),
+    15: dict(name="아콘 강림", comp=[("archon", 26)], boss=("archon", 1, 4.5, 2.0, 14)),
+    16: dict(name="고스트 저격", comp=[("ghost", 80)]),
+    17: dict(name="하이 템플러", comp=[("hightemplar", 80)]),
+    18: dict(name="저글링 대물량", comp=[("zergling", 220)]),
+    19: dict(name="히드라 대군", comp=[("hydralisk", 120)]),
+    20: dict(name="시즈 포격", comp=[("siegetank", 42)], boss=("siegetank", 1, 3.2, 2.0, 12)),
+    21: dict(name="골리앗 대군", comp=[("goliath", 110)]),
+    22: dict(name="파이어뱃 대군", comp=[("firebat", 170)]),
+    23: dict(name="가디언 폭격", comp=[("guardian", 60)]),
+    24: dict(name="드라군 대군", comp=[("dragoon", 130)]),
+    25: dict(name="토라스크", comp=[("torrasque", 4)], boss=("torrasque", 1, 3.2, 1.8, 10)),
+    26: dict(name="뮤탈 대군", comp=[("mutalisk", 110)]),
+    27: dict(name="가디언 떼", comp=[("guardian", 80)]),
+    28: dict(name="다크 템플러 대군", comp=[("darktemplar", 180)]),
+    29: dict(name="아콘 대군", comp=[("archon", 120)]),
+    30: dict(name="영웅 아콘", comp=[("archon", 35)], boss=("hero_archon", 1, 1.0, 2.2, 18), boss_final=True),
 }
 
 
@@ -754,8 +763,11 @@ class Monster:
         self.speed = spec["speed"] * SPEED_SCALE * random.uniform(0.92, 1.08) * (0.9 if self.elite else 1.0)
         # 생명 건물 공격력(초당): leak 등급 + 웨이브 스테이지 계수
         self.dmg = (1.0 + 2.5 * spec["leak"]) * (1.0 + SURGE_DMG * max(0, wave - 1)) * (2.0 if self.elite else 1.0)
+        if spec["air"]:
+            # 공중 적은 길막을 지나쳐 코어를 괴롭히지만, 지상처럼 건물을 부수지는 못한다
+            self.dmg *= 0.45
         # 아군 유닛에게 주는 피해(초당) — 통로를 막은 유닛을 갉아먹는 힘
-        self.adps = float(spec.get("dps", 10)) * (1.0 + ALLY_DMG_GROWTH * max(0, wave - 1)) * float(elite_mul) ** 0.5
+        self.adps = float(spec.get("dps", 10)) * (1.0 + ALLY_DMG_GROWTH * max(0, wave - 1)) * float(elite_mul) ** 0.25
         # 입구 통로 폭 전체에 흩어져 스폰 — 통로 중앙선 위 진행거리(s) + 좌우 오프셋(lane).
         # 5개 레인 슬롯을 교차 배정해 3칸 통로를 한쪽 벽에 붙지 않고 고르게 채운다.
         self.s = random.uniform(0.15, 2.10)
@@ -1489,7 +1501,7 @@ class Session:
             self.wave_active = False
             self.prep = PREP_NEXT
             self.ready = True
-            bonus_m = 70 + 30 * self.stage
+            bonus_m = 90 + 40 * self.stage
             self.civ += 2
             healed = 0
             for u in self.units.values():
