@@ -5,8 +5,8 @@
 'use strict';
 
 const Save = (() => {
-  const KEY = 'sd_solo_v3';
-  const BEST = 'sd_best_v3';
+  const KEY = 'sd_solo_v4';   // v4: 광폭 통로 맵 개편(옛 세이브는 새 판으로 시작)
+  const BEST = 'sd_best_v4';
   let lastWrite = 0;
   let pending = null;
 
@@ -44,7 +44,7 @@ const Save = (() => {
     const stage = Math.max(1, Math.min(30, G.stage || 1));
     const units = (me.units || []).map(u => [u.key, Math.floor(u.x), Math.floor(u.y)]);
     return {
-      v: 3, stage: Math.min(30, stage),
+      v: 4, stage: Math.min(30, stage),
       best: Math.max(me.bw || 0, G.stage || 0),
       lives: Math.max(1, Math.round(me.l || 1)), minerals: me.m, civ: me.civ || 0,
       weapon: me.wp || 0, armor: me.ar || 0, adrenal: me.ad || 0, kills: me.k,
