@@ -843,7 +843,7 @@ const Renderer = (() => {
       ctx.save();
       if (hover && !active) {
         ctx.strokeStyle = 'rgba(255,233,163,0.78)'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.ellipse(p.x, p.y + 26, 62, 24, 0, 0, TAU); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(p.x, p.y + 28, 76, 29, 0, 0, TAU); ctx.stroke();
       }
       ART.drawBuildingArt(ctx, i, p.x, p.y - 4, t, active, 1.0);
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';

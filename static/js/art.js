@@ -1072,7 +1072,7 @@ const ART = (() => {
         g.save();
         g.strokeStyle = 'rgba(232,200,119,0.38)'; g.lineWidth = 2;
         g.setLineDash([8, 6]);
-        g.beginPath(); g.ellipse(p.x, p.y + 30, 76, 34, 0, 0, TAU); g.stroke();
+        g.beginPath(); g.ellipse(p.x, p.y + 30, 84, 36, 0, 0, TAU); g.stroke();
         g.restore();
       }
     })();
@@ -3106,23 +3106,90 @@ const ART = (() => {
     ctx.restore();
   }
 
-  /** 업그레이드 건물 4동 — 0 테란 아머리 / 1 저그 에볼루션 챔버 / 2 프로토스 사이버네틱스 코어 / 3 서플라이·파일런 */
+  // =====================================================================
+  // 업그레이드 건물 4동 — 스타1 리마스터(SCR) 고화질 건물 스프라이트 (512×512 투명 PNG)
+  //   0 테란 아머리         static/sprites/bld_armory.png   (금속 장갑 + 랜딩 기어 + 초록 발광부)
+  //   1 에볼루션 챔버       static/sprites/bld_evo.png      (보라 크립 바닥 패치 + 붉은 갑각·생체 조직)
+  //   2 사이언스 퍼실리티   static/sprites/bld_science.png  (어두운 강철 구조물 + 중앙 코어/초록 창)
+  //   3 프로토스 코어·파일런 static/sprites/bld_pylon.png  (골드 포지 구조 + 시안 크리스탈 파일런)
+  // 로딩 완료된 스프라이트를 우선 사용하고, 로딩 중/누락 시에만 기존 벡터 폴백
+  // =====================================================================
+  const BLD_SPR_KEYS = ['bld_armory', 'bld_evo', 'bld_science', 'bld_pylon'];
+  const BLD_SPR = {};
+  function preloadBuildingSprites() {
+    BLD_SPR_KEYS.forEach((k) => {
+      if (BLD_SPR[k]) return;
+      const im = new Image();
+      im.decoding = 'async';
+      im.onload = () => { BLD_SPR[k] = im; };
+      im.onerror = () => { BLD_SPR[k] = null; };
+      im.src = '/static/sprites/' + k + '.png';
+      BLD_SPR[k] = im;
+    });
+  }
+  function hasBuildingSprite(idx) {
+    const im = BLD_SPR[BLD_SPR_KEYS[idx]];
+    return !!(im && im.complete && im.naturalWidth > 0);
+  }
+  function bldSpritesReady() { return BLD_SPR_KEYS.every((k, i) => hasBuildingSprite(i)); }
+
+  // 종족별 바닥 발광 색(항상 은은한 링) — 0 아머리(푸른 냉광) · 1 에볼루션(주황 생체광) · 2 사이언스(푸른 냉광) · 3 코어·파일런(금빛+시안)
+  const BLD_GLOW = [
+    { rgb: '110,190,255', ring: '120,205,255' },
+    { rgb: '255,140,60',  ring: '255,170,90' },
+    { rgb: '110,190,255', ring: '120,205,255' },
+    { rgb: '255,214,120', ring: '150,225,255' },
+  ];
+  const BLD_DRAW_S = 134;       // 스프라이트 한 변(월드 px) — 512 캔버스를 134px 로 고화질 축소
+  const BLD_BASE_Y = 36;        // 건물 접지선(아래 끝) y 오프셋
+  const BLD_BOTTOM_F = 0.955;   // 512 캔버스에서 건물 아래 끝의 비율
+
+  /** 업그레이드 건물 4동 — 0 테란 아머리 / 1 에볼루션 챔버 / 2 사이언스 퍼실리티 / 3 프로토스 코어·파일런 */
   function drawBuildingArt(ctx, idx, x, y, t, active, sc) {
     const k = sc || 1;
     const pulse = 0.5 + 0.5 * Math.sin(t * 2.4 + idx);
+    const G = BLD_GLOW[idx] || BLD_GLOW[0];
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(k, k);
-    ell(ctx, 0, 30, 52, 18, 0, 'rgba(0,0,0,0.52)');
+    // 바닥 그림자
+    ell(ctx, 0, 30, 58, 20, 0, 'rgba(0,0,0,0.56)');
+    // 종족 색 바닥 발광 + 얇은 링 (예시 사진처럼 항상 은은하게)
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = rgrad(ctx, 0, 22, 6, 88, [[0, `rgba(${G.rgb},${0.26 + pulse * 0.06})`], [0.55, `rgba(${G.rgb},0.10)`], [1, 'rgba(0,0,0,0)']]);
+    ctx.beginPath(); ctx.ellipse(0, 22, 88, 36, 0, 0, TAU); ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = `rgba(${G.ring},${0.36 + pulse * 0.10})`; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.ellipse(0, 30, 66, 25, 0, 0, TAU); ctx.stroke();
+    // 선택(active) — 금빛 글로우 + 맥동하는 선택 링
     if (active) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = rgrad(ctx, 0, 10, 4, 76, [[0, 'rgba(255,225,140,0.30)'], [1, 'rgba(0,0,0,0)']]);
-      ctx.beginPath(); ctx.arc(0, 10, 76, 0, TAU); ctx.fill();
+      ctx.fillStyle = rgrad(ctx, 0, 10, 4, 94, [[0, 'rgba(255,225,140,0.32)'], [1, 'rgba(0,0,0,0)']]);
+      ctx.beginPath(); ctx.arc(0, 10, 94, 0, TAU); ctx.fill();
       ctx.restore();
-      ctx.strokeStyle = `rgba(255,233,163,${0.55 + pulse * 0.35})`; ctx.lineWidth = 2.4;
-      ctx.beginPath(); ctx.ellipse(0, 30, 56, 22, 0, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = `rgba(255,233,163,${0.62 + pulse * 0.33})`; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.ellipse(0, 30, 71, 27, 0, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = `rgba(255,240,190,${0.20 + pulse * 0.16})`; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.ellipse(0, 30, 77, 31, 0, 0, TAU); ctx.stroke();
     }
+    if (hasBuildingSprite(idx)) {
+      // 고화질 리마스터 건물 스프라이트
+      const S = BLD_DRAW_S;
+      const y0 = BLD_BASE_Y - S * BLD_BOTTOM_F;
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      if (active) { ctx.save(); ctx.shadowColor = 'rgba(255,224,150,0.5)'; ctx.shadowBlur = 14; }
+      ctx.drawImage(BLD_SPR[BLD_SPR_KEYS[idx]], -S / 2, y0, S, S);
+      if (active) ctx.restore();
+    } else {
+      drawBuildingVector(ctx, idx, pulse);
+    }
+    ctx.restore();
+  }
+
+  /** 기존 단순 벡터 도형 — 스프라이트 로딩 전/누락 시에만 쓰는 폴백 */
+  function drawBuildingVector(ctx, idx, pulse) {
     if (idx === 0) {
       // 테란 아머리 — 강철 격납고 + 주황 용광로
       poly(ctx, [[-44, 26], [-36, -12], [-8, -28], [24, -18], [44, 22]], '#46525f', '#151b22', 2.2);
@@ -3142,7 +3209,7 @@ const ART = (() => {
       ctx.save(); ctx.strokeStyle = 'rgba(255,190,70,0.75)'; ctx.lineWidth = 2.4;
       ctx.beginPath(); ctx.moveTo(-36, 30); ctx.lineTo(32, 27); ctx.stroke(); ctx.restore();
     } else if (idx === 1) {
-      // 저그 에볼루션 챔버 — 유기체 둥지 + 초록 포자 빛
+      // 에볼루션 챔버 — 유기체 둥지 + 초록 포자 빛
       ell(ctx, 0, 16, 42, 20, 0, '#5a3a2a', '#1c0f0a', 2.2);
       ell(ctx, -18, 4, 20, 16, -0.3, '#6d4632', '#1c0f0a', 1.8);
       ell(ctx, 16, 2, 22, 18, 0.3, '#7a4d36', '#1c0f0a', 1.8);
@@ -3155,7 +3222,7 @@ const ART = (() => {
       spike(ctx, 8, -22, 14, -44, 5, '#7a4d36');
       ell(ctx, 0, 24, 34, 10, 0, 'rgba(40,20,12,0.65)');
     } else if (idx === 2) {
-      // 프로토스 사이버네틱스 코어 — 황금 피라미드 + 푸른 수정
+      // 사이언스 퍼실리티 — 황금 피라미드 + 푸른 수정
       poly(ctx, [[-42, 24], [0, -18], [0, 28]], '#a8873a', '#2a2008', 2);
       poly(ctx, [[42, 24], [0, -18], [0, 28]], '#d6b355', '#2a2008', 2);
       poly(ctx, [[-42, 24], [42, 24], [0, 28], [0, 28]], '#6f5a26', '#2a2008', 1.4);
@@ -3170,7 +3237,7 @@ const ART = (() => {
       ctx.restore();
       ell(ctx, 0, 26, 40, 11, 0, 'rgba(20,14,4,0.55)');
     } else {
-      // 서플라이 · 파일런 — 푸른 수정 수정탑 + 보급 상자
+      // 프로토스 코어·파일런 — 푸른 수정 수정탑 + 보급 상자
       poly(ctx, [[-10, 26], [-4, -44], [4, -44], [10, 26]], '#3d6fa8', '#10243a', 1.8);
       poly(ctx, [[0, -62], [12, -34], [0, -8], [-12, -34]], '#8fe4ff', '#1c4a6e', 1.6);
       glow(ctx, 0, -34, 30, `rgba(90,190,255,${0.4 + pulse * 0.2})`);
@@ -3181,10 +3248,9 @@ const ART = (() => {
       poly(ctx, [[24, 8], [42, 4], [40, -2], [24, 2]], '#8b93a1', '#1d2229', 1.2);
       ell(ctx, 0, 28, 44, 12, 0, 'rgba(0,0,0,0.45)');
     }
-    ctx.restore();
   }
 
-  /** 커맨드 카드용 건물 아이콘 (96×72 캔버스) */
+  /** 커맨드 카드용 건물 아이콘 (96×72 캔버스) — 리마스터 건물 스프라이트를 꽉 차게 */
   function drawBuildingIcon(canvas, idx, time) {
     const g = canvas.getContext('2d');
     const w = canvas.width, h = canvas.height;
@@ -3192,8 +3258,8 @@ const ART = (() => {
     g.clearRect(0, 0, w, h);
     const grd = rgrad(g, w / 2, h * 0.4, 2, w * 0.7, [[0, 'rgba(60,90,120,0.35)'], [1, 'rgba(8,12,18,0.05)']]);
     g.fillStyle = grd; g.fillRect(0, 0, w, h);
-    const sc = idx === 2 || idx === 3 ? 0.74 : 0.78;
-    drawBuildingArt(g, idx, w / 2, h * 0.62, time || 0, false, sc);
+    const sc = 0.54;
+    drawBuildingArt(g, idx, w / 2, h - 3 - BLD_BASE_Y * sc, time || 0, false, sc);
   }
 
   function setLayout(rows) {
@@ -3204,11 +3270,12 @@ const ART = (() => {
     buildTerrain(buildWorldLayout(rows));
   }
 
-  function init() { preloadSprites(); layoutKey = MAP.LAYOUT.join('|'); buildTerrain(WORLD_LAYOUT); }
+  function init() { preloadSprites(); preloadBuildingSprites(); layoutKey = MAP.LAYOUT.join('|'); buildTerrain(WORLD_LAYOUT); }
 
   return {
     init, setLayout, drawUnit: drawUnitBody, drawMonster, drawTower, drawBase, drawSpawnPortal: drawEntrance,
     drawEntrance, drawPath, drawAlly, drawCreepPulse, drawBeacon, drawBuildingArt, drawBuildingIcon,
+    BLD_SPR_KEYS, bldSpritesReady, hasBuildingSprite,
     drawWire, drawCmdIcon, towerSprite, deathDraw, MSPR, MTYPES, TOWER_NAMES, MCOLOR,
     SPR_KEYS, hasSprite, spritesReady, allySize, monsterBox,
     sprBaseFace, faceOf, flipFor, animFrames, animIdx, animsReady, ANIM_CFG, mtypeIndex,

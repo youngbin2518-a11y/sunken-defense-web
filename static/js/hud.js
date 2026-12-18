@@ -47,9 +47,9 @@ const HUD = (() => {
   const UPG_ORDER = ['weapon', 'crit', 'armor', 'vital', 'adrenal', 'special', 'supply', 'buff'];
   const BLD_FALLBACK = [
     { i: 0, id: 'armory', n: '테란 아머리', s: '테란 아머리', e: 'Armory', r: 'terran', ups: ['weapon', 'crit'], d: '공격력 · 화력' },
-    { i: 1, id: 'evo', n: '저그 에볼루션 챔버', s: '에볼루션 챔버', e: 'Evolution Chamber', r: 'zerg', ups: ['armor', 'vital'], d: '방어력 · 체력' },
-    { i: 2, id: 'cyber', n: '프로토스 사이버네틱스 코어', s: '사이버네틱스 코어', e: 'Cybernetics Core', r: 'protoss', ups: ['adrenal', 'special'], d: '공속 · 특수' },
-    { i: 3, id: 'pylon', n: '서플라이 · 파일런', s: '서플라이·파일런', e: 'Supply / Pylon', r: 'protoss', ups: ['supply', 'buff'], d: '인구수 확장 · 보급 버프' },
+    { i: 1, id: 'evo', n: '에볼루션 챔버', s: '에볼루션 챔버', e: 'Evolution Chamber', r: 'zerg', ups: ['armor', 'vital'], d: '방어력 · 체력' },
+    { i: 2, id: 'cyber', n: '사이언스 퍼실리티', s: '사이언스 퍼실리티', e: 'Science Facility', r: 'protoss', ups: ['adrenal', 'special'], d: '공속 · 특수' },
+    { i: 3, id: 'pylon', n: '프로토스 코어·파일런', s: '프로토스 코어·파일런', e: 'Protoss Core / Pylon', r: 'protoss', ups: ['supply', 'buff'], d: '인구수 확장 · 보급 버프' },
   ];
   const ZONE_LABEL = { battle: '⚔️ 방어 전장', select: '💠 유닛 선택', upgrade: '🏛️ 업그레이드' };
   let cardSig = '', cardCmds = [];
