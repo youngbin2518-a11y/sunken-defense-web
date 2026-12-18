@@ -1,7 +1,8 @@
-# 배포 절차 (GitHub → Render 무료)
+# 배포 절차 (GitHub → Render 무료) — 개인 물량막기
 
 > **2026-12-18 배포 완료**: https://sunken-defense.onrender.com (Render Free, Blueprint `sunken-defense`, service id `srv-dci7db2vcj2c73ekcnv0`, GitHub https://github.com/youngbin2518-a11y/sunken-defense-web)
 > 공개 Git 저장소 연결(자동 배포 없음) → 수정 후에는 Render 대시보드에서 **Manual Deploy → Deploy latest commit**.
+> `gh` 토큰은 push 권한이 없어, 이전과 같이 **브라우저 GitHub 웹 upload** 로 변경 파일을 올리고 Render 대시보드에서 수동 배포합니다.
 
 이 저장소는 이미 로컬에서 `git commit` 까지 끝나 있습니다. 아래 두 가지만 하면 라이브 URL이 생깁니다.
 

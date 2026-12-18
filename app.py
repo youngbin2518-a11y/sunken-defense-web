@@ -1,8 +1,9 @@
 """
-개인 성큰디펜스 — Flask + WebSocket(flask-sock) 서버.
+개인 물량막기 — Flask + WebSocket(flask-sock) 서버.
 
-- `/` 접속 → 닉네임/종족 선택 → **혼자 자기 스테이지(1~30) 진행**
-- 누군가 스테이지를 돌파하면 접속 중인 모두에게 공지, 오른쪽 TOP10 상황판 갱신
+- `/` 접속 → 닉네임 입력 → **혼자 자기 라운드(1~30) 진행**
+- 중앙 생명 건물 HP가 0이 되면 패배. 유닛을 뽑기·구매해 적 트랙 옆 플랫폼에 배치.
+- 누군가 라운드를 돌파하면 접속 중인 모두에게 공지, 오른쪽 TOP10 상황판 갱신
 - WebSocket이 막히는 환경을 위해 `/api/sync` 폴링 폴백도 제공한다.
 - 랭킹은 SQLite(`sunken.db`)에 저장되어 Render 무료 서버가 잠들어도 남는다.
 """
@@ -142,7 +143,7 @@ def api_state():
             "sessions": [{
                 "id": s.id, "nick": s.nick, "stage": s.stage, "lives": s.lives,
                 "kills": s.kills, "minerals": int(s.minerals), "gas": int(s.gas),
-                "towers": len(s.towers), "alive": s.alive, "over": s.over,
+                "units": len(s.units), "hp": int(s.lives), "alive": s.alive, "over": s.over,
                 "best": max(s.best_stage, s.cleared),
             } for s in GAME.sessions.values()],
             "top": GAME.leaderboard(10),
@@ -195,8 +196,8 @@ def api_sync():
             if "nick" not in data:
                 return jsonify({"t": "s", "need": "join"})
             resume = data.get("resume") if isinstance(data.get("resume"), dict) else None
-            s, _how = GAME.join(str(data.get("nick", ""))[:12], str(data.get("race", "zerg")),
-                                int(data.get("color", 0) or 0), token, resume=resume,
+            s, _how = GAME.join(str(data.get("nick", ""))[:12], "terran",
+                                0, token, resume=resume,
                                 best=data.get("best", 0))
         s.conn = conn_id
         s.last_seen = time.time()

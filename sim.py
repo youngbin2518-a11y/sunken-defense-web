@@ -89,31 +89,8 @@ def _spiral_rows():
 
 LAYOUT = _spiral_rows()
 WALK_MASK = [[1 if ch != '#' else 0 for ch in row] for row in LAYOUT]
-BUILDABLE = {}
-for _y in range(GY):
-    _row = []
-    for _x in range(GX):
-        ok = WALK_MASK[_y][_x] == 1
-        if abs(_x - SPAWN[0]) <= 1 and abs(_y - SPAWN[1]) <= 1:
-            ok = False
-        if abs(_x - EXIT[0]) <= 1 and abs(_y - EXIT[1]) <= 1:
-            ok = False
-        _row.append(1 if ok else 0)
-    BUILDABLE[_y] = _row
-BUILDABLE_STR = "/".join("".join(str(v) for v in BUILDABLE[y]) for y in range(GY))
 WALK_STR = "/".join("".join(str(v) for v in WALK_MASK[y]) for y in range(GY))
 LAYOUT_STR = "/".join(LAYOUT)
-
-# 상점 유닛도 같은 바닥(플랫폼)에만 놓는다
-UNITABLE = BUILDABLE
-
-
-def is_buildable(gx, gy):
-    return 0 <= gx < GX and 0 <= gy < GY and BUILDABLE[gy][gx] == 1
-
-
-def is_unitable(gx, gy):
-    return is_buildable(gx, gy)
 
 
 def in_bounds(gx, gy):
@@ -207,8 +184,48 @@ def nearest_dist(path, x, y):
     return best_s
 
 
-# ----------------------------------------------------------------------------
-# 유닛 / 타워 / 상점 정의
+# ---------------------------------------------------------------------------
+# 고정 적 이동 경로(소용돌이 최단경로) vs 아군 배치 전용 플랫폼
+#   - 적은 '트랙'(PATH_TILES) 위로만 지나가고, 아군은 트랙이 아닌 밝은 플랫폼 타일에만
+#     배치할 수 있다. (타워가 없으므로 경로는 고정 — 길 vs 배치 공간이 항상 분리)
+# ---------------------------------------------------------------------------
+PATH_TILES = bfs_path(set()) or []
+PATH_SET = set(PATH_TILES)
+PATH_POINTS = path_points(PATH_TILES)
+PLACEABLE = {}
+for _y in range(GY):
+    _row = []
+    for _x in range(GX):
+        ok = WALK_MASK[_y][_x] == 1 and (_x, _y) not in PATH_SET
+        if abs(_x - SPAWN[0]) <= 1 and abs(_y - SPAWN[1]) <= 1:
+            ok = False
+        if abs(_x - EXIT[0]) <= 1 and abs(_y - EXIT[1]) <= 1:
+            ok = False
+        _row.append(1 if ok else 0)
+    PLACEABLE[_y] = _row
+
+BUILDABLE = PLACEABLE
+BUILDABLE_STR = "/".join("".join(str(v) for v in BUILDABLE[y]) for y in range(GY))
+
+
+# 상점·뽑기 유닛은 '배치 가능 플랫폼 타일'(적 트랙이 아닌 곳)에만 놓는다
+UNITABLE = PLACEABLE
+
+
+def is_buildable(gx, gy):
+    return 0 <= gx < GX and 0 <= gy < GY and PLACEABLE[gy][gx] == 1
+
+
+def is_unitable(gx, gy):
+    return is_buildable(gx, gy)
+
+
+def is_path_tile(gx, gy):
+    return (gx, gy) in PATH_SET
+
+
+# ---------------------------------------------------------------------------
+# 유닛 / 상점 / 몬스터 정의
 # ----------------------------------------------------------------------------
 MONSTERS = {
     # 초반
@@ -224,8 +241,8 @@ MONSTERS = {
     "scourge":    dict(name="스커지", race="zerg", hp=45, speed=2.30, armor=0, air=True, leak=1, min=4, gas=1),
     "mutalisk":   dict(name="뮤탈리스크", race="zerg", hp=85, speed=1.75, armor=0, air=True, leak=1, min=6, gas=1),
     # 중반
-    "ghost":      dict(name="고스트", race="terran", hp=130, speed=1.35, armor=4, air=False, leak=1, min=9, gas=1, cloak=True),
-    "darktemplar": dict(name="다크 템플러", race="protoss", hp=100, speed=1.45, armor=3, shield=30, air=False, leak=1, min=8, gas=1, cloak=True),
+    "ghost":      dict(name="고스트", race="terran", hp=130, speed=1.35, armor=4, air=False, leak=1, min=9, gas=1),
+    "darktemplar": dict(name="다크 템플러", race="protoss", hp=100, speed=1.45, armor=3, shield=30, air=False, leak=1, min=8, gas=1),
     "goliath":    dict(name="골리앗", race="terran", hp=240, speed=1.00, armor=4, air=False, leak=2, min=11, gas=2),
     "siegetank":  dict(name="시즈 탱크", race="terran", hp=300, speed=0.85, armor=5, air=False, leak=2, min=12, gas=2),
     "hightemplar": dict(name="하이 템플러", race="protoss", hp=90, speed=1.20, armor=2, shield=40, air=False, leak=2, min=8, gas=1),
@@ -240,19 +257,6 @@ MONSTERS = {
 MTYPES = list(MONSTERS.keys())
 MIDX = {k: i for i, k in enumerate(MTYPES)}
 
-TOWERS = [
-    # detect > 0 인 타워(포토 캐논·탐지탑)의 탐지 범위 안에서만 은신 유닛을 타격할 수 있다
-    dict(key="sunken",  name="성큰 콜로니", short="성큰", cost=(75, 0),  dmg=16, cd=1.00, range=3.4, air=False, splash=0.0, detect=0.0, style="single"),
-    dict(key="greater", name="강화 성큰", short="강화", cost=(110, 20), dmg=34, cd=0.95, range=3.9, air=False, splash=0.0, detect=0.0, style="single"),
-    dict(key="king",    name="킹 성큰", short="킹",   cost=(190, 60), dmg=74, cd=0.90, range=4.4, air=False, splash=0.8, detect=0.0, style="splash"),
-    dict(key="cannon",  name="포토 캐논", short="캐논", cost=(130, 0), dmg=14, cd=0.42, range=3.6, air=True,  splash=0.0, detect=6.0, style="single"),
-    dict(key="tank",    name="시즈 탱크", short="탱크", cost=(180, 40), dmg=62, cd=2.20, range=6.5, air=False, splash=1.3, detect=0.0, style="splash"),
-    dict(key="lurker",  name="러커", short="러커",   cost=(150, 40), dmg=30, cd=1.45, range=4.2, air=False, splash=0.0, detect=0.0, style="line"),
-    dict(key="detector", name="탐지탑", short="탐지", cost=(90, 0),  dmg=0,  cd=1.00, range=0.0, air=False, splash=0.0, detect=8.5, style="detect"),
-]
-TIDX = {t["key"]: i for i, t in enumerate(TOWERS)}
-UPGRADE_PATH = {"sunken": "greater", "greater": "king"}
-BUILD_KEYS = ["sunken", "cannon", "tank", "lurker", "detector"]
 
 # 유닛 상점 (미네랄/가스로 구매 → 자유롭게 배치). style: single / splash / line / storm / scarab
 # tier 1~3 = 일반, 4 = 영웅(뽑기 대박)
@@ -282,26 +286,30 @@ SHOP = [
 SIDX = {s["key"]: i for i, s in enumerate(SHOP)}
 SHOP_TIERS = {t: [i for i, s in enumerate(SHOP) if s["tier"] == t] for t in (1, 2, 3, 4)}
 
-START_LIVES = 20
-START_MIN = 320
-START_CIV = 2
+BASE_HP = 1000.0         # 중앙 생명 건물(본진) 체력 — 0이 되면 패배
+START_MIN = 360
+START_CIV = 2            # 일꾼(라운드·킬 보상 + 패시브 수입 보조)
 PASSIVE_INCOME = 4.0
 PASSIVE_GAS = 0.40
+CIV_INCOME = 0.30        # 일꾼 1명당 추가 미네랄/초 (웨이브 중)
 PREP_FIRST = 25.0
 PREP_NEXT = 16.0
 WAVE_MAX = 30
 TICK = 0.05
-SAVE_VERSION = 2          # v2: 소용돌이 맵(28×24) — 이전 맵 타워 좌표는 버린다
+SAVE_VERSION = 3         # v3: 성큰·포탑 제거 — 순수 개인 물량막기(유닛 배치 + 생명 건물 HP)
 # 소용돌이 맵 경로(145칸)에 맞춘 이동속도·스폰 간격 배율 (render.js MSPEED_SCALE 과 맞춤)
 SPEED_SCALE = 2.0
 SPAWN_INT_EARLY = 0.45
 SPAWN_INT_LATE = 0.32
-SCAN_COST = 50
-SCAN_TIME = 10.0
 CIV_PER_KILLS = 10
+ARMOR_STEP = 0.06        # 방어력 업글 1레벨당 생명 건물 피해 -6%
+MAX_ARMOR_LV = 8
+MAX_WEAPON_LV = 10
+MAX_ADRENAL_LV = 8
+GACHA_COST = {"unit": (90, 0), "adv": (160, 0), "hero": (250, 0)}
+SURGE_DMG = 0.012        # 웨이브 n마다 적의 생명 건물 공격력 +1.2%
 
 RACES = ["zerg", "terran", "protoss"]
-RACE_DISCOUNT = {"zerg": "sunken", "terran": "tank", "protoss": "cannon"}
 COLORS = 8
 
 STAGES = {
@@ -386,29 +394,8 @@ def normalize_save(save):
         old_layout = "v" in save and int(save["v"]) != SAVE_VERSION
     except Exception:
         old_layout = True
-    towers, seen = [], set()
-    for row in ([] if old_layout else (save.get("towers") or []))[:220]:
-        if not isinstance(row, (list, tuple)) or len(row) < 3:
-            continue
-        key = str(row[-3])
-        if key not in TIDX:
-            continue
-        gx, gy = _num(row[-2], 0, GX - 1, -1), _num(row[-1], 0, GY - 1, -1)
-        if not is_buildable(gx, gy) or (gx, gy) in seen:
-            continue
-        seen.add((gx, gy))
-        towers.append([key, gx, gy])
-    # 저장된 타워가 길을 완전히 막으면 뒤에서부터 풀어 준다
-    def _blocked(rows):
-        return {(r[1], r[2]) for r in rows}
-    if bfs_path(_blocked(towers)) is None:
-        kept = []
-        for row in towers:
-            if bfs_path(_blocked(kept + [row])) is not None:
-                kept.append(row)
-        towers = kept
     units, useen = [], set()
-    for row in ([] if old_layout else (save.get("units") or []))[:120]:
+    for row in ([] if old_layout else (save.get("units") or []))[:140]:
         if not isinstance(row, (list, tuple)) or len(row) < 3:
             continue
         key = str(row[-3])
@@ -423,14 +410,14 @@ def normalize_save(save):
         "v": SAVE_VERSION,
         "stage": stage,
         "best": _num(save.get("best"), 0, 999, max(0, stage - 1)),
-        "lives": _num(save.get("lives"), 1, START_LIVES, START_LIVES),
+        "lives": _num(save.get("lives"), 1, int(BASE_HP), int(BASE_HP)),
         "minerals": _num(save.get("minerals"), 0, 99999, START_MIN),
         "gas": _num(save.get("gas"), 0, 99999, 0),
-        "weapon": _num(save.get("weapon"), 0, 10, 0),
-        "adrenal": _num(save.get("adrenal"), 0, 8, 0),
-        "civ": _num(save.get("civ"), 0, 999, 0),
+        "weapon": _num(save.get("weapon"), 0, MAX_WEAPON_LV, 0),
+        "armor": _num(save.get("armor"), 0, MAX_ARMOR_LV, 0),
+        "adrenal": _num(save.get("adrenal"), 0, MAX_ADRENAL_LV, 0),
+        "civ": _num(save.get("civ"), 0, 999, START_CIV),
         "kills": _num(save.get("kills"), 0, 10 ** 7, 0),
-        "towers": towers,
         "units": units,
     }
 
@@ -509,26 +496,8 @@ class Board:
 # ----------------------------------------------------------------------------
 # 타워 / 상점 유닛 / 몬스터
 # ----------------------------------------------------------------------------
-class Tower:
-    __slots__ = ("id", "type", "x", "y", "kills", "cd", "fire_t", "aim", "dmg_dealt")
-
-    def __init__(self, tid, ttype, x, y):
-        self.id = tid
-        self.type = ttype
-        self.x = x
-        self.y = y
-        self.kills = 0
-        self.cd = 0.0
-        self.fire_t = -99.0
-        self.aim = 0.0
-        self.dmg_dealt = 0
-
-    def net(self):
-        return [self.id, self.type, round(self.x, 3), round(self.y, 3), self.kills]
-
-
 class Ally:
-    """상점에서 시민으로 소환한 아군 유닛 (경로를 막지 않는다)."""
+    """뽑기/상점으로 배치한 아군 유닛 (밝은 플랫폼 타일에 고정, 적 트랙을 막지 않는다)."""
     __slots__ = ("id", "key", "x", "y", "cd", "aim", "kills")
 
     def __init__(self, uid, key, x, y):
@@ -542,7 +511,7 @@ class Ally:
 
 
 class Monster:
-    __slots__ = ("id", "ti", "d", "hp", "maxhp", "shield", "maxshield", "speed", "x", "y", "dx", "dy")
+    __slots__ = ("id", "ti", "d", "hp", "maxhp", "shield", "maxshield", "speed", "x", "y", "dx", "dy", "atk")
 
     def __init__(self, mid, ti, wave, d=None):
         self.id = mid
@@ -558,18 +527,23 @@ class Monster:
         self.shield = self.maxshield
         self.d = -random.uniform(0.0, 0.8) if d is None else d
         self.speed = spec["speed"] * SPEED_SCALE * random.uniform(0.94, 1.06)
+        # 생명 건물 공격력(초당): leak 등급 + 웨이브 스테이지 계수
+        self.atk = (1.0 + 2.5 * spec["leak"]) * (1.0 + SURGE_DMG * max(0, wave - 1))
         self.x, self.y, self.dx, self.dy = SPAWN[0] + 0.5, SPAWN[1] + 0.5, 1.0, 0.0
 
 
 # ----------------------------------------------------------------------------
-# 세션
+# 세션 — 개인 물량막기
+#   · 맵 중앙 '생명 건물'(hp/lives)이 적에게 공격당한다. 0이 되면 패배.
+#   · 유닛은 뽑기/상점으로 사서 적 트랙이 아닌 밝은 플랫폼 타일에 배치.
+#   · 정비 후 [▶ STAGE N 시작]으로 웨이브 출발. 30라운드 최종 보스까지.
 # ----------------------------------------------------------------------------
 class Session:
     def __init__(self, sid, nick, race, color, token, board=None):
         self.id = sid
         self.token = token
         self.nick = (nick or "플레이어")[:12]
-        self.race = race if race in RACES else "zerg"
+        self.race = race if race in RACES else "terran"
         self.color = int(color) % COLORS
         self.board = board
         self.conn = None
@@ -580,40 +554,41 @@ class Session:
 
     # -- 상태 -----------------------------------------------------------
     def reset(self):
-        self.lives = START_LIVES
+        self.lives = BASE_HP              # 중앙 생명 건물 HP (0이 되면 패배)
+        self.max_lives = BASE_HP
         self.minerals = float(START_MIN)
         self.gas = 0.0
-        self.civ = START_CIV
+        self.civ = START_CIV              # 일꾼
         self.kills = 0
         self.kills_to_civ = 0
         self.stage = 0
         self.alive = False
         self.started = False
-        self.towers = {}
         self.units = {}
         self.weapon = 0
+        self.armor_lv = 0
         self.adrenal = 0
         self.queue = []
         self.monsters = []
         self.spawn_t = 0.0
         self.spawn_interval = 0.7
-        self.tower_ver = 0
+        self.tower_ver = 0                # 유닛/상태 변경 버전 (클라이언트 갱신용)
         self.prep = PREP_FIRST
         self.wave_active = False
         self.over = False
         self.victory = False
         self.dead_at = None
-        self.last_tower_id = 0
         self.last_unit_id = 0
         self.char_seq = 0
         self.events = []
         self.ev_seq = 0
         self.cleared = 0
-        self.path = path_points(bfs_path(set()) or [])
-        self.path_ver = 0
-        self.scan_t = 0.0
-        self.auto_start = False        # 기본: 수동 시작(정비 대기). 켜면 자동 카운트다운
-        self.ready = False             # 정비 완료 — 플레이어의 시작 명령을 기다리는 상태
+        self.path = list(PATH_POINTS)     # 고정 소용돌이 트랙 (타워 없음 → 안 변한다)
+        self.path_ver = 1
+        self.auto_start = False           # 기본: 수동 시작(정비 대기)
+        self.ready = False                # 정비 완료 — 플레이어의 시작 명령을 기다리는 상태
+        self.hit_acc = 0.0                # 생명 건물 누적 피격(이벤트 집계용)
+        self.hit_emit_t = 0.0
 
     def start(self, stage=1):
         self.reset()
@@ -644,29 +619,7 @@ class Session:
         if len(self.events) > 300:
             del self.events[:150]
 
-    # -- 경로 -----------------------------------------------------------
-    def blocked_tiles(self):
-        return {(int(round(t.x - 0.5)), int(round(t.y - 0.5))) for t in self.towers.values()}
-
-    def rebuild_path(self):
-        tiles = bfs_path(self.blocked_tiles())
-        if tiles is None:
-            return False
-        self.path = path_points(tiles)
-        self.path_ver += 1
-        for m in self.monsters:
-            m.d = nearest_dist(self.path, m.x, m.y)
-            m.x, m.y, m.dx, m.dy = pos_on(self.path, m.d)
-        return True
-
     # -- 자원 -----------------------------------------------------------
-    def cost_for(self, key):
-        t = TOWERS[TIDX[key]]
-        m, g = t["cost"]
-        if RACE_DISCOUNT.get(self.race) == key:
-            m = int(round(m * 0.9))
-        return m, g
-
     def can_pay(self, m, g):
         return self.minerals >= m and self.gas >= g
 
@@ -678,72 +631,24 @@ class Session:
         self.minerals += m
         self.gas += g
 
-    def next_tower_id(self):
-        self.last_tower_id += 1
-        return self.last_tower_id
-
     def next_unit_id(self):
         self.last_unit_id += 1
         return self.last_unit_id
 
-    # -- 건설 -----------------------------------------------------------
-    def tower_at(self, gx, gy):
-        for t in self.towers.values():
-            if abs(t.x - (gx + 0.5)) < 0.1 and abs(t.y - (gy + 0.5)) < 0.1:
-                return t
+    # -- 유닛 배치 ------------------------------------------------------
+    def unit_at(self, gx, gy):
+        for u in self.units.values():
+            if abs(u.x - (gx + 0.5)) < 0.1 and abs(u.y - (gy + 0.5)) < 0.1:
+                return u
         return None
 
-    def tower(self, tid):
-        return self.towers.get(tid)
-
-    def build(self, key, gx, gy):
-        if key not in BUILD_KEYS:
-            return "그 타워는 건설할 수 없습니다"
-        if not is_buildable(gx, gy):
-            return "여기에는 건설할 수 없습니다"
-        if self.tower_at(gx, gy):
-            return "이미 타워가 있습니다"
-        m, g = self.cost_for(key)
-        if not self.can_pay(m, g):
-            return "미네랄이 부족합니다" if self.minerals < m else "가스가 부족합니다"
-        # 길을 완전히 막는지 검사
-        blocked = self.blocked_tiles()
-        blocked.add((gx, gy))
-        if bfs_path(blocked) is None:
-            return "입구에서 출구까지 길이 막힙니다 — 다른 곳에 건설하세요"
-        self.pay(m, g)
-        t = Tower(self.next_tower_id(), TIDX[key], gx + 0.5, gy + 0.5)
-        self.towers[t.id] = t
-        self.tower_ver += 1
-        self.rebuild_path()
-        return None
-
-    def upgrade(self, tid):
-        t = self.towers.get(tid)
-        if not t:
-            return "타워를 선택하세요"
-        nxt = UPGRADE_PATH.get(TOWERS[t.type]["key"])
-        if not nxt:
-            return "더 이상 진화할 수 없습니다"
-        m, g = self.cost_for(nxt)
-        if not self.can_pay(m, g):
-            return "미네랄이 부족합니다" if self.minerals < m else "가스가 부족합니다"
-        self.pay(m, g)
-        t.type = TIDX[nxt]
-        t.fire_t = -99
-        self.tower_ver += 1
-        return None
-
-    def sell(self, tid):
-        t = self.towers.get(tid)
-        if not t:
-            return "타워를 선택하세요"
-        spec = TOWERS[t.type]
-        m, g = spec["cost"]
-        self.add_res(int(m * 0.7), int(g * 0.7))
-        del self.towers[t.id]
-        self.tower_ver += 1
-        self.rebuild_path()
+    def _place_err(self, gx, gy):
+        if is_path_tile(gx, gy):
+            return "적 이동 통로에는 배치할 수 없습니다 — 밝은 플랫폼 타일을 고르세요"
+        if not is_unitable(gx, gy):
+            return "여기에는 배치할 수 없습니다"
+        if self.unit_at(gx, gy):
+            return "이미 유닛이 있습니다"
         return None
 
     def summon(self, key, gx, gy):
@@ -751,12 +656,9 @@ class Session:
         if key not in SIDX:
             return "그 유닛은 살 수 없습니다"
         spec = SHOP[SIDX[key]]
-        if not is_unitable(gx, gy):
-            return "여기에는 배치할 수 없습니다"
-        if self.tower_at(gx, gy):
-            return "타워가 있는 타일입니다"
-        if self.unit_at(gx, gy):
-            return "이미 유닛이 있습니다"
+        err = self._place_err(gx, gy)
+        if err:
+            return err
         if len(self.units) >= 80:
             return "유닛이 너무 많습니다 (최대 80)"
         m, g = spec["cost"]
@@ -768,14 +670,28 @@ class Session:
         self.tower_ver += 1
         return None
 
+    def move_unit(self, uid, gx, gy):
+        """선택한 아군 유닛을 빈 플랫폼 타일로 재배치."""
+        u = self.units.get(uid)
+        if not u:
+            return "유닛을 선택하세요"
+        old = (int(u.x - 0.5), int(u.y - 0.5))
+        if (gx, gy) == old:
+            return None
+        err = self._place_err(gx, gy)
+        if err:
+            return err
+        u.x, u.y = gx + 0.5, gy + 0.5
+        self.tower_ver += 1
+        return None
+
     def free_unit_tiles(self, near=None, limit=24):
-        """비어 있는 배치 가능 타일 (near가 있으면 그 점에서 가까운 순)."""
-        taken_t = {(int(round(t.x - 0.5)), int(round(t.y - 0.5))) for t in self.towers.values()}
+        """비어 있는 배치 가능 플랫폼 타일 (near가 있으면 그 점에서 가까운 순)."""
         taken_u = {(int(round(u.x - 0.5)), int(round(u.y - 0.5))) for u in self.units.values()}
         out = []
         for gy in range(GY):
             for gx in range(GX):
-                if BUILDABLE[gy][gx] != 1 or (gx, gy) in taken_t or (gx, gy) in taken_u:
+                if PLACEABLE[gy][gx] != 1 or (gx, gy) in taken_u:
                     continue
                 d = 0.0 if near is None else (gx + 0.5 - near[0]) ** 2 + (gy + 0.5 - near[1]) ** 2
                 out.append((d, gx, gy))
@@ -783,7 +699,7 @@ class Session:
         return [(gx, gy) for _d, gx, gy in out[:limit]]
 
     def spawn_unit_random(self, key):
-        """뽑기로 얻은 유닛을 경로 근처 빈 타일에 자동 배치."""
+        """뽑기로 얻은 유닛을 적 트랙 근처 빈 플랫폼 타일에 자동 배치."""
         if not self.path:
             return None
         px, py = random.choice(self.path)
@@ -797,64 +713,68 @@ class Session:
         return u
 
     def gacha(self, kind="unit"):
-        """유닛 랜덤 뽑기 — 소액으로 1~다수/영웅 대박."""
-        if kind == "civ":
-            if self.civ < 2:
-                return "시민이 부족합니다 (시민 뽑기 2)"
-            self.civ -= 2
-            cost_txt = "시민 2"
-        elif kind == "hero":
-            if self.minerals < 250:
-                return "미네랄이 부족합니다 (영웅 뽑기 250)"
-            self.minerals -= 250
-            cost_txt = "미네랄 250"
-        else:
-            if self.minerals < 90:
-                return "미네랄이 부족합니다 (유닛 뽑기 90)"
-            self.minerals -= 90
-            cost_txt = "미네랄 90"
+        """유닛 랜덤 뽑기(메인) — 일반(90) / 고급(160) / 영웅(250). 다수·영웅 대박."""
+        if kind not in GACHA_COST:
+            kind = "unit"
+        cm, cg = GACHA_COST[kind]
+        label = {"unit": "일반", "adv": "고급", "hero": "영웅"}.get(kind, "일반")
+        if not self.can_pay(cm, cg):
+            return "미네랄이 부족합니다 (%s 뽑기 %d)" % (label, cm)
+        self.pay(cm, cg)
+        cost_txt = f"미네랄 {cm}"
         r = random.random()
         picks = []
         if kind == "hero":
-            if r < 0.40:
+            if r < 0.34:
                 picks = [random.choice(SHOP_TIERS[2])]
-            elif r < 0.65:
+            elif r < 0.60:
                 picks = [random.choice(SHOP_TIERS[3])]
             elif r < 0.80:
                 picks = [random.choice(SHOP_TIERS[2]), random.choice(SHOP_TIERS[2])]
             elif r < 0.92:
                 picks = [random.choice(SHOP_TIERS[3]), random.choice(SHOP_TIERS[3])]
             else:
-                picks = [random.choice(SHOP_TIERS[4])]
-                picks.append(random.choice(SHOP_TIERS[4]))
-        else:
-            if r < 0.45:
-                picks = [random.choice(SHOP_TIERS[1])]
-            elif r < 0.67:
+                picks = [random.choice(SHOP_TIERS[4]), random.choice(SHOP_TIERS[4])]
+        elif kind == "adv":
+            if r < 0.22:
                 picks = [random.choice(SHOP_TIERS[1]), random.choice(SHOP_TIERS[1])]
-            elif r < 0.83:
+            elif r < 0.52:
                 picks = [random.choice(SHOP_TIERS[2])]
-            elif r < 0.93:
+            elif r < 0.74:
                 picks = [random.choice(SHOP_TIERS[2]), random.choice(SHOP_TIERS[2])]
-            elif r < 0.98:
+            elif r < 0.88:
                 picks = [random.choice(SHOP_TIERS[3])]
-            elif r < 0.995:
-                picks = [random.choice(SHOP_TIERS[1]), random.choice(SHOP_TIERS[2]), random.choice(SHOP_TIERS[3])]
+            elif r < 0.96:
+                picks = [random.choice(SHOP_TIERS[3]), random.choice(SHOP_TIERS[3])]
+            elif r < 0.985:
+                picks = [random.choice(SHOP_TIERS[2]), random.choice(SHOP_TIERS[3])]
             else:
                 picks = [random.choice(SHOP_TIERS[4])]
+        else:
+            if r < 0.40:
+                picks = [random.choice(SHOP_TIERS[1])]
+            elif r < 0.60:
+                picks = [random.choice(SHOP_TIERS[1]), random.choice(SHOP_TIERS[1])]
+            elif r < 0.76:
+                picks = [random.choice(SHOP_TIERS[2])]
+            elif r < 0.88:
+                picks = [random.choice(SHOP_TIERS[2]), random.choice(SHOP_TIERS[2])]
+            elif r < 0.95:
+                picks = [random.choice(SHOP_TIERS[3])]
+            elif r < 0.975:
+                picks = [random.choice(SHOP_TIERS[1]), random.choice(SHOP_TIERS[2]), random.choice(SHOP_TIERS[3])]
+            elif r < 0.995:
+                picks = [random.choice(SHOP_TIERS[4])]
+            else:
+                picks = [random.choice(SHOP_TIERS[4]), random.choice(SHOP_TIERS[4])]
         got = []
         for si in picks:
             u = self.spawn_unit_random(SHOP[si]["key"])
             if u is not None:
                 got.append((u, si))
         if not got:
-            # 빈 자리가 없으면 비용 환불
-            if kind == "civ":
-                self.civ += 2
-            elif kind == "hero":
-                self.minerals += 250
-            else:
-                self.minerals += 90
+            self.minerals += cm
+            self.gas += cg
             return "배치할 빈 타일이 없습니다"
         names = [SHOP[si]["name"] for _u, si in got]
         hero = any(SHOP[si]["tier"] == 4 for _u, si in got)
@@ -865,23 +785,6 @@ class Session:
             self.emit({"k": "summon", "x": round(u.x, 2), "y": round(u.y, 2), "uk": si})
         return None
 
-    def unit_at(self, gx, gy):
-        for u in self.units.values():
-            if abs(u.x - (gx + 0.5)) < 0.1 and abs(u.y - (gy + 0.5)) < 0.1:
-                return u
-        return None
-
-    def scan(self):
-        """전술 스캔 — 60 미네랄로 8초 동안 모든 은신 유닛을 탐지한다."""
-        if self.scan_t > 0:
-            return "스캔이 이미 작동 중입니다"
-        if self.minerals < SCAN_COST:
-            return f"미네랄이 부족합니다 (스캔 {SCAN_COST})"
-        self.minerals -= SCAN_COST
-        self.scan_t = SCAN_TIME
-        self.tower_ver += 1
-        return None
-
     def remove_unit(self, uid):
         if uid in self.units:
             del self.units[uid]
@@ -889,21 +792,41 @@ class Session:
             return None
         return "유닛을 선택하세요"
 
+    # -- 업그레이드 (공격력 / 방어력 / 공속) --------------------------------
+    def up_cost(self, kind):
+        if kind == "weapon":
+            return 100 + 65 * self.weapon
+        if kind == "armor":
+            return 110 + 70 * self.armor_lv
+        if kind == "adrenal":
+            return 120 + 80 * self.adrenal
+        return 0
+
     def global_up(self, kind):
         if kind == "weapon":
-            if self.weapon >= 10:
+            if self.weapon >= MAX_WEAPON_LV:
                 return "공격력 업그레이드가 최대입니다"
-            m = 100 + 65 * self.weapon
+            m = self.up_cost(kind)
             if self.minerals < m:
                 return "미네랄이 부족합니다"
             self.minerals -= m
             self.weapon += 1
             self.tower_ver += 1
             return None
+        if kind == "armor":
+            if self.armor_lv >= MAX_ARMOR_LV:
+                return "방어력 업그레이드가 최대입니다"
+            m = self.up_cost(kind)
+            if self.minerals < m:
+                return "미네랄이 부족합니다"
+            self.minerals -= m
+            self.armor_lv += 1
+            self.tower_ver += 1
+            return None
         if kind == "adrenal":
-            if self.adrenal >= 8:
+            if self.adrenal >= MAX_ADRENAL_LV:
                 return "공격 속도 업그레이드가 최대입니다"
-            m = 120 + 80 * self.adrenal
+            m = self.up_cost(kind)
             if self.minerals < m:
                 return "미네랄이 부족합니다"
             self.minerals -= m
@@ -918,6 +841,10 @@ class Session:
     def cd_mult(self):
         return max(0.45, 1.0 - 0.07 * self.adrenal)
 
+    def base_damage_mult(self):
+        """방어력 업글: 생명 건물이 받는 피해 감소."""
+        return max(0.4, 1.0 - ARMOR_STEP * self.armor_lv)
+
     # -- 세이브 ---------------------------------------------------------
     def save_state(self):
         st = self.stage if self.wave_active or self.stage > 0 else 1
@@ -925,18 +852,16 @@ class Session:
             "v": SAVE_VERSION,
             "stage": max(1, min(WAVE_MAX, int(st))),
             "best": int(max(self.best_stage, self.cleared)),
-            "lives": int(self.lives),
+            "lives": int(max(1, round(self.lives))),
             "minerals": int(self.minerals),
             "gas": int(self.gas),
             "weapon": int(self.weapon),
+            "armor": int(self.armor_lv),
             "adrenal": int(self.adrenal),
             "civ": int(self.civ),
             "kills": int(self.kills),
             "nick": self.nick,
-            "race": self.race,
             "color": self.color,
-            "towers": [[TOWERS[t.type]["key"], int(t.x - 0.5), int(t.y - 0.5)]
-                       for t in sorted(self.towers.values(), key=lambda q: q.id)],
             "units": [[u.key, int(u.x - 0.5), int(u.y - 0.5)]
                       for u in sorted(self.units.values(), key=lambda q: q.id)],
         }
@@ -944,51 +869,43 @@ class Session:
     def load_save(self, norm):
         if not norm:
             return False
-        self.lives = norm["lives"]
+        self.lives = float(norm["lives"])
+        self.max_lives = BASE_HP
         self.minerals = float(norm["minerals"])
         self.gas = float(norm["gas"])
         self.weapon = norm["weapon"]
+        self.armor_lv = norm.get("armor", 0)
         self.adrenal = norm["adrenal"]
         self.civ = norm.get("civ", START_CIV)
         self.kills = norm["kills"]
         self.best_stage = max(self.best_stage, norm["best"])
         self.cleared = max(self.cleared, norm["best"])
-        self.towers = {}
         self.units = {}
-        self.last_tower_id = 0
         self.last_unit_id = 0
-        for key, gx, gy in norm["towers"]:
-            if self.tower_at(gx, gy):
-                continue
-            t = Tower(self.next_tower_id(), TIDX[key], gx + 0.5, gy + 0.5)
-            self.towers[t.id] = t
         for key, gx, gy in norm.get("units", []):
             if self.unit_at(gx, gy):
                 continue
             u = Ally(self.next_unit_id(), key, gx + 0.5, gy + 0.5)
             self.units[u.id] = u
         self.tower_ver += 1
-        self.rebuild_path()
+        self.path = list(PATH_POINTS)
         return True
 
     # -- 네트워크 -------------------------------------------------------
     def net(self):
-        dets = self.dets()
         return {
             "i": self.id, "n": self.nick, "r": self.race, "c": self.color,
-            "l": self.lives, "k": self.kills, "m": int(self.minerals), "g": int(self.gas),
+            "l": round(self.lives, 1), "lm": self.max_lives, "k": self.kills,
+            "m": int(self.minerals), "g": int(self.gas),
             "civ": int(self.civ), "wv": self.stage, "bw": max(self.best_stage, self.cleared),
             "al": 1 if self.alive else 0, "st": 1 if self.started else 0,
-            "wp": self.weapon, "ad": self.adrenal, "tv": self.tower_ver,
+            "wp": self.weapon, "ar": self.armor_lv, "ad": self.adrenal, "tv": self.tower_ver,
             "rem": len(self.queue) + len(self.monsters),
-            "sc": round(self.scan_t, 1),
             "ov": 1 if self.over else 0, "vic": 1 if self.victory else 0,
             "au": 1 if self.auto_start else 0, "rdy": 1 if self.ready and not self.wave_active else 0,
-            "to": [t.net() for t in self.towers.values()],
             "un": [[u.id, SIDX[u.key], round(u.x, 2), round(u.y, 2), u.kills] for u in self.units.values()],
             "mo": [[m.id, m.ti, round(m.d, 2),
-                    round(max(0.0, m.hp + m.shield) / (m.maxhp + m.maxshield), 3),
-                    1 if self.is_detected(m, dets) else 0] for m in self.monsters],
+                    round(max(0.0, m.hp + m.shield) / (m.maxhp + m.maxshield), 3)] for m in self.monsters],
         }
 
     # -- 진행 -----------------------------------------------------------
@@ -1008,25 +925,22 @@ class Session:
         self.spawn_interval = SPAWN_INT_EARLY if self.stage < 10 else SPAWN_INT_LATE
         info = stage_info(self.stage)
         boss_keys = [k for k, _c in comp if MONSTERS[k].get("boss")]
-        cloak_keys = [k for k, _c in comp if MONSTERS[k].get("cloak")]
+        self.hit_acc = 0.0
+        self.hit_emit_t = 0.0
         self.emit({"k": "wave", "n": self.stage, "max": WAVE_MAX, "boss": bool(boss_keys),
                    "mini": info["mini"], "name": info["name"],
                    "bosses": [MONSTERS[b]["name"] for b in boss_keys],
-                   "cloak": [MONSTERS[b]["name"] for b in cloak_keys],
                    "count": len(self.queue),
-                   "comp": [f"{MONSTERS[k]['name']} x{c}" + (" (은신)" if MONSTERS[k].get("cloak") else "")
-                            for k, c in comp]})
+                   "comp": [f"{MONSTERS[k]['name']} x{c}" for k, c in comp]})
 
     def tick(self, dt, game=None):
         if not self.started or self.over or not self.alive:
             return
         # 정비 대기 중에는 패시브 수입을 줄인다 (무한 대기로 자원 파밍 방지)
         if self.wave_active:
-            self.add_res(PASSIVE_INCOME * dt, PASSIVE_GAS * dt)
+            self.add_res((PASSIVE_INCOME + CIV_INCOME * self.civ) * dt, PASSIVE_GAS * dt)
         else:
-            self.add_res(PASSIVE_INCOME * 0.15 * dt, PASSIVE_GAS * 0.15 * dt)
-        if self.scan_t > 0:
-            self.scan_t = max(0.0, self.scan_t - dt)
+            self.add_res((PASSIVE_INCOME + CIV_INCOME * self.civ) * 0.15 * dt, PASSIVE_GAS * 0.15 * dt)
         if not self.wave_active and self.auto_start:
             self.prep -= dt
             if self.prep <= 0:
@@ -1043,43 +957,29 @@ class Session:
                 self.char_seq += 1
                 self.monsters.append(m)
         plen = path_len(self.path)
+        stop_d = plen - 1.2          # 생명 건물 앞 정지 지점 (트랙 끝)
+        base_mul = self.base_damage_mult()
         for m in list(self.monsters):
-            spec = MONSTERS[MTYPES[m.ti]]
             m.d += m.speed * dt
+            if m.d >= stop_d:
+                m.d = stop_d
             m.x, m.y, m.dx, m.dy = pos_on(self.path, m.d)
-            if m.d >= plen:
-                self.monsters.remove(m)
-                dmg = spec["leak"]
-                self.lives = max(0, self.lives - dmg)
-                self.emit({"k": "leak", "x": round(m.x, 2), "y": round(m.y, 2),
-                           "d": dmg, "l": self.lives})
-                if self.lives <= 0 and self.alive:
-                    self.die()
-                    return
-        dets = self.dets()
-        for t in self.towers.values():
-            t.cd -= dt
-            if t.cd > 0:
-                continue
-            spec = TOWERS[t.type]
-            if spec["dmg"] <= 0:
-                continue
-            tgt = self.pick_target(t.x, t.y, spec["range"], spec["air"], dets)
-            if not tgt:
-                continue
-            t.cd = spec["cd"] * self.cd_mult()
-            t.fire_t = time.time()
-            t.aim = math.atan2(tgt.y - t.y, tgt.x - t.x)
-            dmg = spec["dmg"] * self.weapon_mult()
-            self.emit({"k": "sh", "t": t.id, "ty": t.type, "x": round(t.x, 2), "y": round(t.y, 2),
-                       "tx": round(tgt.x, 2), "ty2": round(tgt.y, 2), "a": round(t.aim, 3),
-                       "w": TOWERS[t.type]["key"], "st": spec.get("style", "single")})
-            if spec.get("style") == "line":
-                self.line_attack(t, tgt, dmg, spec["range"], spec["air"], dets)
-            elif spec["splash"] > 0:
-                self.splash_attack(t, tgt, dmg, spec["splash"], spec["air"], t, dets, spec.get("style"))
-            else:
-                self.damage(t, tgt, dmg)
+            if m.d >= stop_d - 0.001:
+                # 생명 건물 공격 (초당 지속 피해)
+                inc = m.atk * base_mul * dt
+                self.lives = max(0.0, self.lives - inc)
+                self.hit_acc += inc
+        if self.hit_acc > 0:
+            self.hit_emit_t -= dt
+            if self.hit_emit_t <= 0:
+                self.hit_emit_t = 0.34
+                self.emit({"k": "leak", "x": EXIT[0] + 0.5, "y": EXIT[1] + 0.5,
+                           "d": max(1, int(round(self.hit_acc))), "l": int(max(0, round(self.lives)))})
+                self.hit_acc = 0.0
+        if self.lives <= 0 and self.alive:
+            self.die()
+            return
+        # 아군 유닛 공격 (트랙 위 적을 각자 사거리 안에서)
         for u in self.units.values():
             u.cd -= dt
             if u.cd > 0:
@@ -1087,7 +987,7 @@ class Session:
             spec = SHOP[SIDX[u.key]]
             if spec["dmg"] <= 0:
                 continue
-            tgt = self.pick_target(u.x, u.y, spec["range"], spec["air"], dets)
+            tgt = self.pick_target(u.x, u.y, spec["range"], spec["air"])
             if not tgt:
                 continue
             u.cd = spec["cd"] * self.cd_mult()
@@ -1097,9 +997,9 @@ class Session:
                        "tx": round(tgt.x, 2), "ty2": round(tgt.y, 2), "a": round(u.aim, 3), "w": "unit",
                        "uk": SIDX[u.key], "st": spec.get("style", "single")})
             if spec.get("style") == "line":
-                self.line_attack(u, tgt, dmg, spec["range"], spec["air"], dets)
+                self.line_attack(u, tgt, dmg, spec["range"], spec["air"])
             elif spec["splash"] > 0:
-                self.splash_attack(u, tgt, dmg, spec["splash"], spec["air"], u, dets, spec.get("style"))
+                self.splash_attack(u, tgt, dmg, spec["splash"], spec["air"], u, spec.get("style"))
             else:
                 self.damage(u, tgt, dmg)
         self.monsters = [m for m in self.monsters if m.hp > 0]
@@ -1138,36 +1038,13 @@ class Session:
                    "best": max(self.best_stage, self.cleared), "kills": self.kills})
 
     # -- 전투 -----------------------------------------------------------
-    def dets(self):
-        """탐지 범위를 가진 타워(포토 캐논·탐지탑) 목록."""
-        out = []
-        for t in self.towers.values():
-            r = TOWERS[t.type]["detect"]
-            if r > 0:
-                out.append((t.x, t.y, r))
-        return out
-
-    def is_detected(self, m, dets=None):
-        if not MONSTERS[MTYPES[m.ti]].get("cloak"):
-            return True
-        if self.scan_t > 0:
-            return True
-        if dets is None:
-            dets = self.dets()
-        for dx, dy, r in dets:
-            if (m.x - dx) ** 2 + (m.y - dy) ** 2 <= r * r:
-                return True
-        return False
-
-    def pick_target(self, x, y, rng, air, dets=None):
+    def pick_target(self, x, y, rng, air):
         best, bestd = None, -1
         for m in self.monsters:
             if m.hp <= 0:
                 continue
             ms = MONSTERS[MTYPES[m.ti]]
             if ms["air"] and not air:
-                continue
-            if ms.get("cloak") and not self.is_detected(m, dets):
                 continue
             if (m.x - x) ** 2 + (m.y - y) ** 2 <= rng * rng:
                 if m.d > bestd:
@@ -1178,6 +1055,7 @@ class Session:
     def damage(self, src, m, dmg):
         armor = MONSTERS[MTYPES[m.ti]]["armor"]
         real = max(1.0, dmg - armor)
+        absorb = 0.0
         if m.shield > 0:
             absorb = min(m.shield, real)
             m.shield -= absorb
@@ -1195,21 +1073,19 @@ class Session:
     def hit(self, src, m, dmg):
         return self.damage(src, m, dmg)
 
-    def splash_attack(self, src, tgt, dmg, radius, air, owner, dets=None, style=None):
+    def splash_attack(self, src, tgt, dmg, radius, air, owner, style=None):
         for m in list(self.monsters):
             if m.hp <= 0:
                 continue
             ms = MONSTERS[MTYPES[m.ti]]
             if ms["air"] and not air:
                 continue
-            if ms.get("cloak") and not self.is_detected(m, dets):
-                continue
             if math.hypot(m.x - tgt.x, m.y - tgt.y) <= radius:
                 self.damage(src, m, dmg)
         self.emit({"k": "boom", "x": round(tgt.x, 2), "y": round(tgt.y, 2), "r": radius,
                    "st": style or "splash"})
 
-    def line_attack(self, src, tgt, dmg, rng, air, dets=None):
+    def line_attack(self, src, tgt, dmg, rng, air):
         """러커류 직선 관통 공격."""
         dx, dy = tgt.x - src.x, tgt.y - src.y
         L = math.hypot(dx, dy) or 1.0
@@ -1219,8 +1095,6 @@ class Session:
                 continue
             ms = MONSTERS[MTYPES[m.ti]]
             if ms["air"] and not air:
-                continue
-            if ms.get("cloak") and not self.is_detected(m, dets):
                 continue
             rx, ry = m.x - src.x, m.y - src.y
             proj = rx * ux + ry * uy
@@ -1310,8 +1184,7 @@ class Game:
                     s.prep = PREP_NEXT
                     s.ready = True
                     s.auto_start = False
-                    s.emit({"k": "restore", "stage": norm["stage"], "towers": len(s.towers),
-                            "units": len(s.units)})
+                    s.emit({"k": "restore", "stage": norm["stage"], "units": len(s.units)})
             return s, "new"
 
     def session_of(self, token):
@@ -1329,8 +1202,7 @@ class Game:
                 s.over = False
                 s.ready = True
                 s.auto_start = False
-                s.emit({"k": "restore", "stage": norm["stage"], "towers": len(s.towers),
-                        "units": len(s.units)})
+                s.emit({"k": "restore", "stage": norm["stage"], "units": len(s.units)})
             s.emit({"k": "sys", "m": f"STAGE {max(1, s.stage + 1)} 시작"})
             self.board.upsert(s.token, s.nick, max(s.best_stage, s.cleared), s.stage + 1, s.kills)
 
@@ -1362,6 +1234,8 @@ class Game:
                 s.ready = True
                 s.queue = []
                 s.monsters = []
+                s.lives = BASE_HP
+                s.hit_acc = 0.0
                 s.prep = PREP_NEXT
                 return None
             if t == "new":
@@ -1383,41 +1257,6 @@ class Game:
                 return "게임이 끝났습니다 — 다시 시작하세요"
             if not s.alive:
                 return "탈락했습니다 — 다시 시작하세요"
-            if t == "build":
-                err = s.build(str(msg.get("k")), int(msg.get("x", -1)), int(msg.get("y", -1)))
-                if err:
-                    return err
-                tw = s.tower_at(int(msg.get("x", -1)), int(msg.get("y", -1)))
-                if tw is not None:
-                    s.emit({"k": "built", "x": round(tw.x, 2), "y": round(tw.y, 2), "ty": tw.type})
-                    s.emit({"k": "path"})
-                return None
-            if t == "sell":
-                tw = s.tower(int(msg.get("id", -1)))
-                if tw is None:
-                    uid = -int(msg.get("id", -1))
-                    u = s.units.get(uid)
-                    if u is None:
-                        return "대상을 선택하세요"
-                    spec = SHOP[SIDX[u.key]]
-                    rm, rg = int(spec["cost"][0] * 0.6), int(spec["cost"][1] * 0.6)
-                    s.add_res(rm, rg)
-                    s.emit({"k": "sell", "x": round(u.x, 2), "y": round(u.y, 2), "ty": -1, "m": rm, "g": rg})
-                    return s.remove_unit(uid)
-                spec = TOWERS[tw.type]
-                mx, my, ty = round(tw.x, 2), round(tw.y, 2), tw.type
-                err = s.sell(int(msg.get("id", -1)))
-                if err is None:
-                    s.emit({"k": "sell", "x": mx, "y": my, "ty": ty,
-                            "m": int(spec["cost"][0] * 0.7), "g": int(spec["cost"][1] * 0.7)})
-                return err
-            if t == "upgrade":
-                err = s.upgrade(int(msg.get("id", -1)))
-                if err is None:
-                    tw = s.tower(int(msg.get("id", -1)))
-                    if tw is not None:
-                        s.emit({"k": "upg", "x": round(tw.x, 2), "y": round(tw.y, 2), "ty": tw.type})
-                return err
             if t == "summon":
                 key = str(msg.get("k"))
                 err = s.summon(key, int(msg.get("x", -1)), int(msg.get("y", -1)))
@@ -1427,6 +1266,27 @@ class Game:
                 if u is not None:
                     s.emit({"k": "summon", "x": round(u.x, 2), "y": round(u.y, 2), "uk": SIDX[u.key]})
                 return None
+            if t == "move":
+                raw = int(msg.get("id", -1))
+                uid = -raw if raw < 0 else raw
+                err = s.move_unit(uid, int(msg.get("x", -1)), int(msg.get("y", -1)))
+                if err:
+                    return err
+                u = s.units.get(uid)
+                if u is not None:
+                    s.emit({"k": "move", "x": round(u.x, 2), "y": round(u.y, 2), "id": u.id, "uk": SIDX[u.key]})
+                return None
+            if t == "sell":
+                raw = int(msg.get("id", -1))
+                uid = -raw if raw < 0 else raw
+                u = s.units.get(uid)
+                if u is None:
+                    return "판매할 유닛을 선택하세요"
+                spec = SHOP[SIDX[u.key]]
+                rm, rg = int(spec["cost"][0] * 0.6), int(spec["cost"][1] * 0.6)
+                s.add_res(rm, rg)
+                s.emit({"k": "sell", "x": round(u.x, 2), "y": round(u.y, 2), "ty": -1, "m": rm, "g": rg})
+                return s.remove_unit(uid)
             if t == "start":
                 return s.begin_stage()
             if t == "auto":
@@ -1437,93 +1297,9 @@ class Game:
                 return None
             if t == "up":
                 return s.global_up(msg.get("kind"))
-            if t == "scan":
-                err = s.scan()
-                if err is None:
-                    s.emit({"k": "scan"})
-                return err
             if t == "gacha":
                 return s.gacha(msg.get("kind") or "unit")
-            if t == "gamble":
-                return self.gamble(s)
-            if t == "lotto":
-                return self.lotto(s, msg.get("kind") or "civ")
         return "알 수 없는 명령"
-
-    def gamble(self, s):
-        cost = 100
-        if s.minerals < cost:
-            return "미네랄이 부족합니다 (뽑기 100)"
-        s.minerals -= cost
-        r = random.random()
-        if r < 0.06:
-            s.add_res(420, 100)
-            res = dict(kind="jackpot", text="대박! 미네랄 420 + 가스 100")
-        elif r < 0.30:
-            m = random.randint(150, 260)
-            s.add_res(m)
-            res = dict(kind="mineral", text=f"미네랄 {m}")
-        elif r < 0.55:
-            g = random.randint(20, 45)
-            s.add_res(0, g)
-            res = dict(kind="gas", text=f"베스핀 가스 {g}")
-        elif r < 0.73:
-            if s.weapon < 10:
-                s.weapon += 1
-                res = dict(kind="weapon", text="공격력 업그레이드 무료!")
-            else:
-                s.add_res(120)
-                res = dict(kind="mineral", text="미네랄 120")
-        elif r < 0.88:
-            if s.adrenal < 8:
-                s.adrenal += 1
-                res = dict(kind="adrenal", text="공격 속도 업그레이드 무료!")
-            else:
-                s.add_res(0, 30)
-                res = dict(kind="gas", text="가스 30")
-        else:
-            m = random.randint(30, 60)
-            s.add_res(m)
-            res = dict(kind="small", text=f"미네랄 {m} (아쉽네요)")
-        s.emit({"k": "gamble", "res": res})
-        return None
-
-    def lotto(self, s, kind="civ"):
-        """XY 성큰디펜스의 시민 복권."""
-        if kind == "min":
-            if s.minerals < 150:
-                return "미네랄이 부족합니다 (복권 150)"
-            s.minerals -= 150
-            r = random.random()
-            if r < 0.08:
-                s.civ += 2
-                res = dict(kind="jackpot", text="복권 대박! 시민 +2")
-            elif r < 0.28:
-                s.civ += 1
-                res = dict(kind="civ", text="시민 +1 당첨!")
-            elif r < 0.55:
-                s.add_res(150)
-                res = dict(kind="small", text="미네랄 150 환불 (꽝)")
-            else:
-                res = dict(kind="miss", text="꽝… 다음 기회에")
-        else:
-            if s.civ < 1:
-                return "시민이 부족합니다 (복권 1시민)"
-            s.civ -= 1
-            r = random.random()
-            if r < 0.10:
-                s.civ += 4
-                res = dict(kind="jackpot", text="시민 복권 대박! 시민 +4")
-            elif r < 0.32:
-                s.civ += 2
-                res = dict(kind="civ", text="시민 +2 당첨!")
-            elif r < 0.55:
-                s.civ += 1
-                res = dict(kind="civ", text="시민 +1 (본전)")
-            else:
-                res = dict(kind="miss", text="꽝… 시민 1 소멸")
-        s.emit({"k": "lotto", "res": res})
-        return None
 
     def leaderboard(self, n=10, me=None):
         rows = self.board.top(n * 3)
