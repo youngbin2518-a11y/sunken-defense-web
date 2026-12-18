@@ -86,7 +86,7 @@ const Renderer = (() => {
     cw = Math.max(280, r.width); ch = Math.max(200, r.height);
     cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     const mm = mini.getBoundingClientRect();
     mini.width = Math.round(Math.max(120, mm.width) * dpr);
     mini.height = Math.round(Math.max(90, mm.height) * dpr);
@@ -190,7 +190,7 @@ const Renderer = (() => {
   function draw(state, now, dt) {
     const t = now;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     const pattern = ctx.createPattern(backdrop, 'repeat');
     if (pattern) {
       ctx.save();
@@ -217,22 +217,36 @@ const Renderer = (() => {
 
     const me = state.me;
     ART.drawEntrance(ctx, SPAWN_PT[0] * 32, SPAWN_PT[1] * 32, t);
-    const lifeRatio = me ? Math.max(0.05, Math.min(1, me.l / 20)) : 1;
+    const lifeMax = (me && me.lm) ? me.lm : 1000;
+    const lifeRatio = me ? Math.max(0.02, Math.min(1, (me.l || 0) / lifeMax)) : 1;
     ART.drawBase(ctx, EXIT_PT[0] * 32, EXIT_PT[1] * 32, t, lifeRatio);
-
-    // 타워
-    const towers = me ? Object.values(me.towers || {}) : [];
-    towers.sort((a, b) => a.y - b.y);
-    for (const tw of towers) {
-      ART.drawTower(ctx, tw.type, tw.x * 32, tw.y * 32, t, tw);
-      if (state.sel && state.sel.kind === 'tower' && state.sel.id === tw.id) drawSelection(tw, t);
+    // 중앙 생명 건물 HP 게이지 (맵 위)
+    if (me) {
+      const bx = EXIT_PT[0] * 32, by = EXIT_PT[1] * 32 - 48;
+      const bw = 66, bh = 7;
+      ctx.save();
+      ctx.fillStyle = 'rgba(4,8,12,0.82)';
+      ctx.fillRect(bx - bw / 2 - 1.5, by - 1.5, bw + 3, bh + 3);
+      ctx.strokeStyle = 'rgba(232,200,119,0.75)'; ctx.lineWidth = 1; ctx.lineCap = 'butt';
+      ctx.strokeRect(bx - bw / 2 - 0.5, by - 0.5, bw + 1, bh + 1);
+      const g = ctx.createLinearGradient(0, by, 0, by + bh);
+      const r = lifeRatio;
+      const c0 = r > 0.55 ? '#9dffb4' : r > 0.28 ? '#ffe27a' : '#ff8a7a';
+      const c1 = r > 0.55 ? '#2fbf5a' : r > 0.28 ? '#d69a1e' : '#d63a2e';
+      g.addColorStop(0, c0); g.addColorStop(1, c1);
+      ctx.fillStyle = g; ctx.fillRect(bx - bw / 2 + 1, by + 1, Math.max(0, (bw - 2) * r), bh - 2);
+      ctx.font = 'bold 9px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+      ctx.fillStyle = '#000'; ctx.fillText('생명 ' + Math.ceil(me.l || 0), bx + 1, by - 2.4);
+      ctx.fillStyle = '#ffeec0'; ctx.fillText('생명 ' + Math.ceil(me.l || 0), bx, by - 3);
+      ctx.restore();
     }
-    // 아군
+
+    // 아군 유닛 (밝은 플랫폼 위)
     const allies = me ? (me.units || []) : [];
     allies.sort((a, b) => a.y - b.y);
     for (const u of allies) {
       ART.drawAlly(ctx, u.key, u.x * 32, u.y * 32, t, u.aim);
-      if (state.sel && state.sel.kind === 'unit' && state.sel.id === u.id) drawSelection(u, t);
+      if (state.sel && state.sel.kind === 'unit' && state.sel.id === u.id) drawSelection(u, t, 'unit');
     }
     // 몬스터
     const ms = (me && me.monsters ? me.monsters.slice() : []);
@@ -242,7 +256,8 @@ const Renderer = (() => {
       const dirX = p.dx < -0.01 ? -1 : 1;
       const hidden = m.det === 0;      // 은신 상태(탐지 범위 밖)
       if (hidden) { ctx.save(); ctx.globalAlpha = 0.24; }
-      ART.drawMonster(ctx, m.ti, p.x * 32, p.y * 32, t, m.dispD * 0.9, m.hp, 1, dirX);
+      const atk = state.path && m.dispD >= (state.path.length - 1) - 1.3;
+      ART.drawMonster(ctx, m.ti, p.x * 32, p.y * 32, t, m.dispD * 0.9, m.hp, 1, dirX, atk);
       if (hidden) {
         ctx.restore();
         ctx.save();
@@ -271,27 +286,40 @@ const Renderer = (() => {
   function drawBuildGrid(state) {
     ctx.save();
     const mask = state.buildable;
+    const pulse = 0.78 + Math.sin(performance.now() / 260) * 0.22;
     if (mask) {
       for (let y = 0; y < MAP.GY; y++) {
         for (let x = 0; x < MAP.GX; x++) {
           if (!mask[y] || !mask[y][x]) continue;
-          if (state.myTowersAt && state.myTowersAt.has(x + ',' + y)) continue;
           if (state.myUnitsAt && state.myUnitsAt.has(x + ',' + y)) continue;
-          ctx.fillStyle = 'rgba(120,200,255,0.05)';
-          ctx.fillRect(x * 32 + 1, y * 32 + 1, 30, 30);
-          ctx.strokeStyle = 'rgba(120,200,255,0.10)';
-          ctx.lineWidth = 1;
-          ctx.strokeRect(x * 32 + 1.5, y * 32 + 1.5, 29, 29);
+          const px = x * 32, py = y * 32;
+          // 배치 전용 플랫폼 타일: 밝은 청록 강조 + 모서리 브래킷 (적 트랙과 확실히 구분)
+          ctx.fillStyle = `rgba(90,235,220,${0.14 * pulse + 0.06})`;
+          ctx.fillRect(px + 1.5, py + 1.5, 29, 29);
+          ctx.strokeStyle = `rgba(130,250,235,${0.55 * pulse + 0.2})`;
+          ctx.lineWidth = 1.1;
+          ctx.strokeRect(px + 2, py + 2, 28, 28);
+          ctx.strokeStyle = 'rgba(200,255,250,0.85)'; ctx.lineWidth = 1.8; ctx.lineCap = 'butt';
+          const c = 5;
+          for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+            const cx = px + (dx > 0 ? 3.5 : 28.5), cy = py + (dy > 0 ? 3.5 : 28.5);
+            ctx.beginPath(); ctx.moveTo(cx + dx * c, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy + dy * c); ctx.stroke();
+          }
         }
       }
     }
     if (hover.x >= 0) {
       const ok = hover.ok;
-      ctx.fillStyle = ok ? 'rgba(90,230,160,0.28)' : 'rgba(255,80,70,0.28)';
-      ctx.fillRect(hover.x * 32, hover.y * 32, 32, 32);
-      ctx.strokeStyle = ok ? '#7dffc0' : '#ff7d70';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(hover.x * 32 + 1, hover.y * 32 + 1, 30, 30);
+      const px = hover.x * 32, py = hover.y * 32;
+      ctx.fillStyle = ok ? 'rgba(80,255,190,0.34)' : 'rgba(255,70,90,0.34)';
+      ctx.fillRect(px + 1, py + 1, 30, 30);
+      ctx.strokeStyle = ok ? '#8dffcf' : '#ff8578';
+      ctx.lineWidth = 2.4;
+      ctx.strokeRect(px + 1.5, py + 1.5, 29, 29);
+      if (ok) {
+        ctx.fillStyle = 'rgba(220,255,245,0.9)';
+        ctx.beginPath(); ctx.arc(px + 16, py + 16, 2.4, 0, 7); ctx.fill();
+      }
     }
     ctx.restore();
   }
@@ -299,10 +327,10 @@ const Renderer = (() => {
   function drawGhost(state, t) {
     const x = hover.x * 32 + 16, y = hover.y * 32 + 16;
     ctx.save();
-    ctx.globalAlpha = 0.66;
-    if (state.buildMode.kind === 'unit') {
+    ctx.globalAlpha = 0.72;
+    if (state.buildMode.kind === 'unit' || state.buildMode.kind === 'move') {
       ART.drawAlly(ctx, state.buildMode.key, x, y, t, -1.2);
-    } else {
+    } else if (state.buildMode.type != null) {
       ART.drawTower(ctx, state.buildMode.type, x, y, t, { aim: -1.2, fa: -99 });
     }
     const gr = state.buildMode.range || 3.4;
@@ -316,22 +344,15 @@ const Renderer = (() => {
     ctx.restore();
   }
 
-  function drawSelection(tw, t) {
+  function drawSelection(tw, t, kind) {
     const x = tw.x * 32, y = tw.y * 32;
     ctx.save();
-    ctx.strokeStyle = 'rgba(120,255,170,0.16)';
-    ctx.fillStyle = 'rgba(90,255,160,0.07)';
+    ctx.strokeStyle = 'rgba(120,255,190,0.18)';
+    ctx.fillStyle = 'rgba(90,255,180,0.07)';
     ctx.lineWidth = 1.4;
-    const info = (window.HUD && HUD.TOWER_INFO[tw.type]) || {};
-    const ringR = info.detect ? info.detect : (tw.range || 3.4);
+    const ringR = tw.range || 3.4;
     ctx.beginPath(); ctx.arc(x, y, ringR * 32, 0, 7); ctx.fill(); ctx.stroke();
-    if (info.detect) {
-      ctx.setLineDash([6, 6]);
-      ctx.strokeStyle = 'rgba(120,220,255,0.55)';
-      ctx.beginPath(); ctx.arc(x, y, info.detect * 32, 0, 7); ctx.stroke();
-      ctx.setLineDash([]);
-    }
-    const s = 22, o2 = 5;
+    const s = 20, o2 = 5;
     ctx.strokeStyle = '#7dffc0'; ctx.lineWidth = 2.4;
     for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
       ctx.beginPath();
@@ -420,7 +441,8 @@ const Renderer = (() => {
         ctx.globalAlpha = 1 - k;
         ctx.fillStyle = '#ff5b52';
         ctx.font = 'bold 18px monospace'; ctx.textAlign = 'center';
-        ctx.fillText('-' + e.d + ' LIFE', e.x, e.y - 22 - k * 22);
+        ctx.fillStyle = '#ff6a62';
+        ctx.fillText('-' + e.d, e.x, e.y - 52 - k * 24);
         ctx.globalAlpha = 1;
       }
       if (k >= 1) fx.splice(i, 1);
@@ -468,7 +490,7 @@ const Renderer = (() => {
     else { mctx.fillStyle = '#20262e'; mctx.fillRect(ox, oy, dw, dh); }
     const MX = (wx) => ox + (wx / MAP.GX) * dw, MY = (wy) => oy + (wy / MAP.GY) * dh;
     if (state.path) {
-      mctx.strokeStyle = 'rgba(140,220,255,0.45)'; mctx.lineWidth = 1.2;
+      mctx.strokeStyle = 'rgba(255,90,130,0.85)'; mctx.lineWidth = 1.5;
       mctx.beginPath();
       mctx.moveTo(MX(state.path[0][0]), MY(state.path[0][1]));
       for (const p of state.path) mctx.lineTo(MX(p[0]), MY(p[1]));
@@ -476,10 +498,6 @@ const Renderer = (() => {
     }
     const me = state.me;
     if (me) {
-      for (const tw of Object.values(me.towers || {})) {
-        mctx.fillStyle = tw.type <= 2 ? '#d59aff' : tw.type === 3 ? '#7fd6ff' : tw.type === 6 ? '#9fe4ff' : '#ffbf6a';
-        mctx.fillRect(MX(tw.x) - 1.2, MY(tw.y) - 1.2, 2.6, 2.6);
-      }
       mctx.fillStyle = '#8fe6ff';
       for (const u of me.units || []) mctx.fillRect(MX(u.x) - 1, MY(u.y) - 1, 2, 2);
       for (const m of me.monsters || []) {

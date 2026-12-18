@@ -5,8 +5,8 @@
 'use strict';
 
 const Save = (() => {
-  const KEY = 'sd_solo_v2';
-  const BEST = 'sd_best_v2';
+  const KEY = 'sd_solo_v3';
+  const BEST = 'sd_best_v3';
   let lastWrite = 0;
   let pending = null;
 
@@ -42,18 +42,14 @@ const Save = (() => {
     const me = G && G.me;
     if (!me || !me.st) return null;
     const stage = Math.max(1, Math.min(30, G.stage || 1));
-    const towers = Object.values(me.towers || {}).map(t => {
-      const key = ['sunken', 'greater', 'king', 'cannon', 'tank', 'lurker', 'detector'][t.type] || 'sunken';
-      return [key, Math.floor(t.x), Math.floor(t.y)];
-    });
     const units = (me.units || []).map(u => [u.key, Math.floor(u.x), Math.floor(u.y)]);
     return {
-      v: 2, stage: Math.min(30, stage),
+      v: 3, stage: Math.min(30, stage),
       best: Math.max(me.bw || 0, G.stage || 0),
-      lives: me.l, minerals: me.m, gas: me.g, civ: me.civ || 0,
-      weapon: me.wp, adrenal: me.ad, kills: me.k,
-      nick: me.n, race: me.r, color: me.c,
-      towers, units, ts: Date.now(),
+      lives: Math.max(1, Math.round(me.l || 1)), minerals: me.m, gas: me.g, civ: me.civ || 0,
+      weapon: me.wp || 0, armor: me.ar || 0, adrenal: me.ad || 0, kills: me.k,
+      nick: me.n, color: me.c,
+      units, ts: Date.now(),
     };
   }
 
