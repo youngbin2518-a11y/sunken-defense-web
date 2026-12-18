@@ -58,8 +58,8 @@ button{font-family:inherit;color:inherit;cursor:pointer}
   border:2px solid var(--line);border-radius:3px;
   box-shadow:inset 0 0 0 1px #070b10,inset 0 1px 0 #5b7590,0 3px 10px rgba(0,0,0,.5)}
 
-#resHud{position:absolute;top:8px;right:8px;padding:5px 9px;min-width:168px;max-width:min(420px,72%);z-index:9;
-  display:flex;flex-direction:column;gap:2px;font-size:12px}
+#resHud{position:absolute;top:8px;right:8px;padding:4px 8px;min-width:160px;max-width:min(400px,72%);z-index:9;
+  display:flex;flex-direction:column;gap:1px;font-size:11.5px}
 #resHud .thRow{gap:9px;justify-content:space-between;flex-wrap:nowrap}
 #resHud .res{white-space:nowrap}
 #resHud .res.sup b{color:#a8ffd8}
@@ -68,7 +68,7 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 .res-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .res{display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
 .res b{font-weight:800;color:#eef6ff;text-shadow:0 0 6px rgba(120,180,255,.35)}
-.res-row.small{color:#8fa4b8;font-size:11px;justify-content:center;gap:6px}
+.res-row.small{color:#8fa4b8;font-size:10px;justify-content:center;gap:6px}
 .ico-min{width:11px;height:13px;background:linear-gradient(#b8ecff,#2f8bff 55%,#0d4fb8);
   clip-path:polygon(50% 0,100% 38%,72% 100%,28% 100%,0 38%);
   box-shadow:0 0 7px #4aa8ff;display:inline-block}
@@ -111,7 +111,7 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 #buildHint.bad{border-color:#a83c34;color:#ffb9b2}
 
 /* ---------------- TOP10 상황판 ---------------- */
-#rankPanel{flex:0 0 286px;width:286px;display:flex;flex-direction:column;min-height:0;
+#rankPanel{flex:0 0 208px;width:208px;display:flex;flex-direction:column;min-height:0;
   background:linear-gradient(#141d28,#080d13 60%);border-left:2px solid #22303d;
   box-shadow:inset 1px 0 0 #3a4c60;z-index:20}
 .rankHead{display:flex;align-items:center;gap:8px;padding:8px 10px 6px;
@@ -142,21 +142,21 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 #rankMe{padding:5px 10px;font-size:11px;color:#9fb4c7;border-top:1px solid #22303d;background:rgba(8,12,18,.6)}
 #rankMe b{color:#ffe9b0}
 .annHead{padding:6px 10px 3px;font-size:10px;letter-spacing:1.6px;color:#7f93a6;border-top:1px solid #22303d}
-#annList{height:132px;overflow-y:auto;padding:2px 8px 8px;font-size:11px;color:#c3d3e2;line-height:1.5;
+#annList{height:96px;overflow-y:auto;padding:2px 8px 8px;font-size:10px;color:#c3d3e2;line-height:1.45;
   scrollbar-width:thin}
 .annRow{padding:3px 0;border-bottom:1px dotted #1d2a36;color:#c3d3e2}
 .annRow.final{color:#ffe9b0;font-weight:700}
 .annEmpty{color:#5f7385;padding:6px 0}
 
 /* ---------------- 하단 콘솔 ---------------- */
-#console{flex:0 0 auto;height:214px;display:grid;grid-template-columns:216px minmax(0,1fr) 300px;
-  gap:6px;padding:6px;background:linear-gradient(#0a0f15,#050a0f);
+#console{flex:0 0 auto;height:176px;display:grid;grid-template-columns:188px minmax(0,1fr) 262px;
+  gap:5px;padding:5px;background:linear-gradient(#0a0f15,#050a0f);
   border-top:2px solid #0a0f15;box-shadow:inset 0 2px 0 #3d5266;z-index:16}
 /* ---------------- 상황판: 실시간 접속자 + TOP 10 랭킹 (미니맵 자리) ---------------- */
-#statusPanel{min-height:0;height:100%;overflow:hidden;display:flex;flex-direction:column;gap:4px;padding:4px 5px;
+#statusPanel{min-height:0;height:100%;overflow:hidden;display:flex;flex-direction:column;gap:3px;padding:3px 4px;
   background:linear-gradient(#151f2b,#080d14 70%);
   border:2px solid var(--line);border-radius:3px;
-  box-shadow:inset 0 0 0 1px #000,inset 0 1px 0 #4c657e;font-size:11px}
+  box-shadow:inset 0 0 0 1px #000,inset 0 1px 0 #4c657e;font-size:10.5px}
 .spCol{min-height:0;min-width:0;display:flex;flex-direction:column;gap:2px}
 .spOnlineCol{flex:0 0 auto;max-height:38%}
 .spTopCol{flex:1 1 auto;min-height:0}
@@ -194,10 +194,10 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 @keyframes spPulse{0%{background:rgba(120,200,255,.22)}100%{background:transparent}}
 .spRow.spNew{animation:spPulse .7s ease-out}
 
-#selPanel{min-height:0;border:2px solid var(--line);border-radius:3px;display:flex;gap:9px;padding:7px;
+#selPanel{min-height:0;border:2px solid var(--line);border-radius:3px;display:flex;gap:7px;padding:5px;
   background:linear-gradient(#141d28,#090f16);box-shadow:inset 0 0 0 1px #000,inset 0 1px 0 #4c657e;min-width:0}
 .wireBox{position:relative;flex:0 0 auto;align-self:flex-start}
-#wire{display:block;width:112px;height:84px;background:
+#wire{display:block;width:92px;height:69px;background:
   repeating-linear-gradient(#060a0f 0 1px,#0a1017 1px 2px);border:1px solid #2c3d4e;border-radius:2px;
   filter:drop-shadow(0 0 6px rgba(80,220,180,.12))}
 .hpbar{height:6px;margin-top:3px;background:#1a0f0f;border:1px solid #3a2727;border-radius:1px;overflow:hidden}
@@ -219,7 +219,7 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 .ctab.on{border-color:var(--gold);color:#ffe9b0;background:linear-gradient(#2c2a1c,#14130a)}
 /* ---------------- 하단 자원 바 (커맨드 카드 바로 위) ---------------- */
 #resBar{flex:0 0 auto;display:flex;align-items:center;justify-content:space-around;gap:6px;
-  height:30px;padding:2px 8px;font-size:14px;border:2px solid var(--line);border-radius:3px;
+  height:25px;padding:1px 7px;font-size:12.5px;border:2px solid var(--line);border-radius:3px;
   background:linear-gradient(#19232f,#0b1118 65%);
   box-shadow:inset 0 0 0 1px #070b10,inset 0 1px 0 #5b7590,0 2px 6px rgba(0,0,0,.45)}
 #resBar .rb{display:flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums;
@@ -234,14 +234,14 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 .civico{font-size:11px;filter:grayscale(.2)}
 .res.civ b{color:#ffe9b0}
 .res.civ .wlabel{font-size:8px}
-#cmdCard{flex:1 1 auto;min-height:0;border:2px solid var(--line);border-radius:3px;padding:4px;display:grid;
-  grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:4px;
+#cmdCard{flex:1 1 auto;min-height:0;border:2px solid var(--line);border-radius:3px;padding:3px;display:grid;
+  grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:3px;
   background:linear-gradient(#131c26,#080d13);box-shadow:inset 0 0 0 1px #000,inset 0 1px 0 #4c657e}
 .cmdBtn{position:relative;border:1px solid #3e566e;border-radius:2px;overflow:hidden;
   background:radial-gradient(circle at 50% 30%,#20303f,#0a1017 75%);padding:0;min-height:0;
   display:block;transition:border-color .1s,box-shadow .1s}
 .cmdBtn canvas{position:absolute;inset:0;width:100%;height:100%}
-.cmdBtn .lb{position:absolute;bottom:1px;left:2px;right:2px;font-size:9px;line-height:1.05;
+.cmdBtn .lb{position:absolute;bottom:1px;left:2px;right:2px;font-size:8.5px;line-height:1.05;
   text-align:center;color:#cfe0ee;text-shadow:0 1px 2px #000;pointer-events:none;white-space:nowrap;overflow:hidden}
 .cmdBtn .key{position:absolute;top:1px;left:2px;font-size:9px;font-weight:800;color:#8fd6ff;text-shadow:0 1px 2px #000}
 .cmdBtn .cost{position:absolute;top:1px;right:2px;font-size:9px;font-weight:800;color:#8fd6ff;text-shadow:0 1px 2px #000}
@@ -319,13 +319,13 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 
 /* ---------------- 반응형 ---------------- */
 @media (max-width:1180px){
-  #console{grid-template-columns:186px minmax(0,1fr) 268px;height:196px}
-  #rankPanel{flex-basis:240px;width:240px}
-  #wire{width:96px;height:72px}
+  #console{grid-template-columns:168px minmax(0,1fr) 236px;height:164px}
+  #rankPanel{flex-basis:190px;width:190px}
+  #wire{width:84px;height:63px}
 }
 @media (max-width:980px){
-  #console{grid-template-columns:150px minmax(0,1fr) 232px;height:186px}
-  #rankPanel{flex-basis:210px;width:210px}
+  #console{grid-template-columns:142px minmax(0,1fr) 212px;height:154px}
+  #rankPanel{flex-basis:174px;width:174px}
   #rankList{font-size:11px}
 }
 
@@ -461,7 +461,7 @@ body.land-rot{position:fixed;top:0;left:0;overflow:hidden;transform-origin:0 0;
 body.land-rot #app{width:100%;height:100%}
 body.land-rot .overlay{position:absolute;inset:0}
 
-body.mobile-land{--rail-w:300px}
+body.mobile-land{--rail-w:248px}
 body.mobile-land #app{display:grid;grid-template-columns:minmax(0,1fr) var(--rail-w);
   grid-template-rows:auto minmax(0,1fr);height:100%;width:100%}
 body.mobile-land #topbar{grid-column:1 / span 2;grid-row:1;height:27px;gap:6px;padding:0 8px}
@@ -479,14 +479,17 @@ body.mobile-land #console{
   border-left:2px solid #26343f;border-top:none;
   box-shadow:inset 1px 0 0 #3a4c60}
 /* 가로 모바일: 상황판을 레일 아래쪽에 2단(접속자 | TOP 10)으로 항상 표시 */
-body.mobile-land #statusPanel{order:3;flex:1 1 auto;min-height:108px;flex-direction:row;gap:6px;padding:4px 5px;border-width:1.5px}
-body.mobile-land .spOnlineCol{flex:0 0 37%;max-height:none;min-height:0}
+body.mobile-land #statusPanel{order:3;flex:1 1 auto;min-height:82px;flex-direction:row;gap:5px;padding:3px 4px;border-width:1.5px}
+body.mobile-land .spOnlineCol{flex:1 1 auto;max-height:none;min-height:0;min-width:0;overflow:hidden}
 body.mobile-land .spTopCol{flex:1 1 auto;min-height:0}
 body.mobile-land .spHead{font-size:9px}
 body.mobile-land .spRow .spNk{font-size:9.5px}
 body.mobile-land .spRow .spSt{font-size:9px}
 body.mobile-land #console.shop-open #statusPanel{flex:0 0 104px;min-height:0}
-body.mobile-land #selPanel{order:1;flex:0 0 auto;padding:4px 7px;gap:6px;max-height:62px;overflow:hidden}
+body.mobile-land #selPanel{order:1;flex:0 0 auto;padding:3px 6px;gap:5px;max-height:58px;overflow:hidden}
+body.mobile-land #selText{gap:1px;min-height:0}
+body.mobile-land .selName{flex:0 0 auto;line-height:1.2}
+body.mobile-land .selGrid{flex:0 0 auto;line-height:1.15}
 body.mobile-land .wireBox{display:none}
 body.mobile-land .selName{font-size:11.5px}
 body.mobile-land .selGrid{font-size:9.5px;gap:0 8px}
@@ -495,16 +498,16 @@ body.mobile-land .selGrid .ls{display:inline}
 body.mobile-land .selHint{display:none}
 body.mobile-land #cmdWrap{order:2;flex:0 0 auto;min-height:0;height:auto}
 body.mobile-land #console.shop-open #cmdWrap{flex:1 1 auto;min-height:0}
-body.mobile-land #cmdCard:not(.scroll){flex:0 0 auto;height:82px;grid-template-rows:1fr}
+body.mobile-land #cmdCard:not(.scroll){flex:0 0 auto;height:74px;grid-template-rows:1fr}
 body.mobile-land #cmdCard.scroll{flex:1 1 auto;min-height:0}
-body.mobile-land #resBar{order:0;flex:0 0 auto;height:27px;font-size:12.5px;padding:1px 6px;gap:4px}
+body.mobile-land #resBar{order:0;flex:0 0 auto;height:24px;font-size:12px;padding:1px 6px;gap:4px}
 body.mobile-land #cmdTabs{order:1;flex:0 0 auto}
 body.mobile-land #cmdTabs .ctab{font-size:10px;letter-spacing:0;padding:3px 0}
-body.mobile-land #cmdCard{flex:1 1 auto;min-height:0;gap:5px;padding:5px;
+body.mobile-land #cmdCard{flex:1 1 auto;min-height:0;gap:3px;padding:3px;
   grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr)}
-body.mobile-land #cmdCard.scroll{grid-template-rows:none;grid-auto-rows:minmax(50px,1fr)}
-body.mobile-land .cmdBtn .lb{font-size:10px}
-body.mobile-land .cmdBtn .key,body.mobile-land .cmdBtn .cost{font-size:9.5px}
+body.mobile-land #cmdCard.scroll{grid-template-rows:none;grid-auto-rows:minmax(44px,1fr)}
+body.mobile-land .cmdBtn .lb{font-size:9.5px}
+body.mobile-land .cmdBtn .key,body.mobile-land .cmdBtn .cost{font-size:9px}
 body.mobile-land #btnStart{bottom:12px;font-size:14px;padding:9px 20px}
 body.mobile-land #btnAuto{right:8px;bottom:8px;font-size:9px;padding:2px 8px}
 body.mobile-land #buildHint{left:8px;right:8px;bottom:8px;transform:none;max-width:none;text-align:center;font-size:10px}
@@ -535,7 +538,7 @@ body.mobile-land .helpGrid{grid-template-columns:1fr 1fr;gap:10px;font-size:11px
 body.mobile-land .bigPanel{max-height:96%;padding:10px 14px;gap:8px}
 body.mobile-land .logoTitle{font-size:19px}
 body.mobile-land .lobbyHelp p{font-size:10.5px}
-body.tiny-land{--rail-w:262px}
+body.tiny-land{--rail-w:224px}
 body.tiny-land #selPanel{display:none}
 
 /* 다음 웨이브 예고 칩 (입구 위) */
@@ -593,9 +596,9 @@ body.mobile-land #stageBadge{max-width:130px;overflow:hidden;white-space:nowrap}
 #miniHead{display:flex;align-items:center;justify-content:space-between;gap:6px;height:14px;
   font-size:8.5px;letter-spacing:.6px;color:#8fa8be;line-height:14px;margin-bottom:2px;white-space:nowrap}
 #miniHead b{color:#a8ffd8;font-weight:700;letter-spacing:0}
-#minimap{display:block;width:216px;height:135px;border:1px solid #33495e;border-radius:2px;background:#0a0e12}
-@media (max-width:1180px){ #minimap{width:180px;height:112.5px} }
-@media (max-width:980px){ #minimap{width:156px;height:97.5px} }
+#minimap{display:block;width:190px;height:120px;border:1px solid #33495e;border-radius:2px;background:#0a0e12}
+@media (max-width:1180px){ #minimap{width:164px;height:103.5px} }
+@media (max-width:980px){ #minimap{width:142px;height:89.7px} }
 @media (max-width:760px){ #miniWrap{display:none} }
 body.mobile-land #miniWrap{display:none}
 
