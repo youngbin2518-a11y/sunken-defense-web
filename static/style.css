@@ -147,11 +147,47 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 #console{flex:0 0 auto;height:214px;display:grid;grid-template-columns:216px minmax(0,1fr) 300px;
   gap:6px;padding:6px;background:linear-gradient(#0a0f15,#050a0f);
   border-top:2px solid #0a0f15;box-shadow:inset 0 2px 0 #3d5266;z-index:16}
-#miniWrap{min-height:0;border:2px solid var(--line);border-radius:3px;background:#04070a;position:relative;
-  overflow:hidden;box-shadow:inset 0 0 0 1px #000,inset 0 1px 0 #4c657e;display:flex;flex-direction:column}
-#minimap{flex:1;width:100%;display:block;image-rendering:auto;cursor:crosshair;touch-action:none}
-#miniTip{position:absolute;bottom:0;left:0;right:0;font-size:9px;text-align:center;color:#6d8296;
-  background:rgba(4,8,12,.8);padding:1px 0;pointer-events:none;letter-spacing:.3px}
+/* ---------------- 상황판: 실시간 접속자 + TOP 10 랭킹 (미니맵 자리) ---------------- */
+#statusPanel{min-height:0;height:100%;overflow:hidden;display:flex;flex-direction:column;gap:4px;padding:4px 5px;
+  background:linear-gradient(#151f2b,#080d14 70%);
+  border:2px solid var(--line);border-radius:3px;
+  box-shadow:inset 0 0 0 1px #000,inset 0 1px 0 #4c657e;font-size:11px}
+.spCol{min-height:0;min-width:0;display:flex;flex-direction:column;gap:2px}
+.spOnlineCol{flex:0 0 auto;max-height:38%}
+.spTopCol{flex:1 1 auto;min-height:0}
+.spHead{display:flex;align-items:center;gap:4px;font-size:9.5px;letter-spacing:.4px;color:#8fa8be;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 0 auto;padding-bottom:1px;
+  border-bottom:1px solid #223243}
+.spHead b{color:#ffe9b0;font-size:11px}
+.spDot{width:6px;height:6px;border-radius:50%;background:#57e08a;box-shadow:0 0 7px #57e08a;
+  animation:livePulse 1.4s infinite;flex:0 0 auto}
+.spCrown{color:#e8c877;font-size:9px}
+.spLive{margin-left:auto;font-size:7.5px;letter-spacing:1px;color:#57e08a}
+.spList{margin:0;padding:0;list-style:none;overflow-y:auto;min-height:0;flex:1 1 auto;
+  display:flex;flex-direction:column;gap:2px;scrollbar-width:thin;touch-action:pan-y}
+.spList::-webkit-scrollbar{width:4px}
+.spList::-webkit-scrollbar-thumb{background:#33485c;border-radius:2px}
+.spRow{display:flex;align-items:center;gap:4px;padding:1px 4px;border-radius:2px;min-width:0;
+  background:linear-gradient(#131d28,#0a1118);border:1px solid #1f2e3d;line-height:1.25}
+.spRow .spNk{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  color:#cfe0ee;font-weight:700;font-size:10px}
+.spRow .spSt{flex:0 0 auto;color:#9fd7ff;font-size:9.5px;font-weight:800;white-space:nowrap}
+.spRow .spSt.lobby{color:#7f93a6;font-weight:600}
+.spRow .spSt.dark{color:#ff8a7a}
+.spRow.me{border-color:var(--gold);background:linear-gradient(#2a2819,#131207)}
+.spRow.me .spNk{color:#fff2cf}
+.spOnRow .spLiveDot{width:5px;height:5px;border-radius:50%;background:#57e08a;box-shadow:0 0 6px #57e08a;flex:0 0 auto}
+.spOnRow.idle .spLiveDot{background:#5f7385;box-shadow:none}
+.spTopRow .spRk{flex:0 0 14px;text-align:center;font-weight:900;font-size:9.5px;color:#8fa3b7}
+.spTopRow.r1 .spRk{color:#ffd76a}
+.spTopRow.r2 .spRk{color:#cfd8e2}
+.spTopRow.r3 .spRk{color:#e0a068}
+.spTopRow.live .spNk::after{content:" ●";color:#57e08a;font-size:7px}
+.spTopRow .spSt{color:#ffe9b0}
+.spEmpty{font-size:9.5px;color:#6d8296;padding:4px;text-align:center;line-height:1.35}
+/* 상황판은 잠깐 갱신될 때 숫자가 바뀐 느낌만 */
+@keyframes spPulse{0%{background:rgba(120,200,255,.22)}100%{background:transparent}}
+.spRow.spNew{animation:spPulse .7s ease-out}
 
 #selPanel{min-height:0;border:2px solid var(--line);border-radius:3px;display:flex;gap:9px;padding:7px;
   background:linear-gradient(#141d28,#090f16);box-shadow:inset 0 0 0 1px #000,inset 0 1px 0 #4c657e;min-width:0}
@@ -318,7 +354,11 @@ button{font-family:inherit;color:inherit;cursor:pointer}
   #toasts{bottom:50px}
   .toast{font-size:10.5px;padding:3px 9px}
   #buildHint{left:6px;right:102px;transform:none;max-width:none;bottom:9px;font-size:9.5px;padding:3px 7px;text-align:center}
-  #miniTip{display:none}
+  #statusPanel{padding:3px;font-size:9px;gap:3px}
+  .spHead{font-size:8.5px}
+  .spRow{padding:0 3px;gap:2px}
+  .spRow .spNk{font-size:8.5px}
+  .spRow .spSt{font-size:8px}
   #console{grid-template-columns:92px minmax(0,1fr) 154px;height:var(--console-h,190px);gap:4px;padding:4px}
   #wire{width:60px;height:46px}
   .wireBox{display:none}
@@ -432,9 +472,14 @@ body.mobile-land #console{
   background:linear-gradient(#101923,#070c12 62%);
   border-left:2px solid #26343f;border-top:none;
   box-shadow:inset 1px 0 0 #3a4c60}
-body.mobile-land #miniWrap{display:flex;order:3;flex:1 1 auto;min-height:0;border-width:1.5px;overflow:hidden}
-body.mobile-land #minimap{flex:1 1 auto;min-height:0;width:100%;height:auto}
-body.mobile-land #console.shop-open #miniWrap{display:none}
+/* 가로 모바일: 상황판을 레일 아래쪽에 2단(접속자 | TOP 10)으로 항상 표시 */
+body.mobile-land #statusPanel{order:3;flex:1 1 auto;min-height:108px;flex-direction:row;gap:6px;padding:4px 5px;border-width:1.5px}
+body.mobile-land .spOnlineCol{flex:0 0 37%;max-height:none;min-height:0}
+body.mobile-land .spTopCol{flex:1 1 auto;min-height:0}
+body.mobile-land .spHead{font-size:9px}
+body.mobile-land .spRow .spNk{font-size:9.5px}
+body.mobile-land .spRow .spSt{font-size:9px}
+body.mobile-land #console.shop-open #statusPanel{flex:0 0 104px;min-height:0}
 body.mobile-land #selPanel{order:1;flex:0 0 auto;padding:4px 7px;gap:6px;max-height:62px;overflow:hidden}
 body.mobile-land .wireBox{display:none}
 body.mobile-land .selName{font-size:11.5px}

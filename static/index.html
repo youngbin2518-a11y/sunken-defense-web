@@ -82,9 +82,16 @@
   </div>
 
   <footer id="console">
-    <div id="miniWrap">
-      <canvas id="minimap" width="220" height="165"></canvas>
-      <div id="miniTip">미니맵 · 탭해서 이동</div>
+    <!-- 실시간 접속자 + TOP 10 랭킹 상황판 (미니맵 자리 — 항상 바로 보인다) -->
+    <div id="statusPanel" class="panel">
+      <div class="spCol spOnlineCol">
+        <div class="spHead"><span class="spDot"></span>실시간 접속자 <b id="spOnlineCount">0</b>명</div>
+        <div id="spOnlineList" class="spList"><div class="spEmpty">접속자 정보를 불러오는 중…</div></div>
+      </div>
+      <div class="spCol spTopCol">
+        <div class="spHead"><span class="spCrown">★</span>TOP 10 랭킹<span class="spLive">LIVE</span></div>
+        <ol id="spTopList" class="spList"><li class="spEmpty">아직 기록이 없습니다</li></ol>
+      </div>
     </div>
 
     <div id="selPanel">

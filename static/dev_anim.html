@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>개인 물량막기 멀티프레임 모션 시트</title>
+<style>
+  body { margin: 0; background: #0a0c12; color: #e8dcc0; font: 12px 'Malgun Gothic', sans-serif; }
+  #sheet { display: block; }
+</style>
+</head>
+<body>
+<canvas id="sheet" width="1400" height="1180"></canvas>
+<script src="/static/js/art.js"></script>
+<script>
+  ART.init();
+  const cv = document.getElementById('sheet');
+  const g = cv.getContext('2d');
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  window.__animSheetReady = false;
+
+  // 원작 스프라이트 25종 전체 — 각 유닛의 8프레임 걷기/비행 시트
+  const KEYS = ['zergling', 'marine', 'zealot', 'firebat', 'vulture', 'hydralisk', 'dragoon', 'goliath',
+    'ghost', 'mutalisk', 'darktemplar', 'hightemplar', 'tank', 'lurker', 'reaver', 'archon', 'guardian',
+    'ultralisk', 'torrasque', 'rayner', 'kerrigan', 'battlecruiser', 'scourge', 'siegetank', 'hero_archon'];
+
+  (function waitReady() {
+    if (!ART.spritesReady()) { setTimeout(waitReady, 40); return; }
+    if (!ART.animsReady()) { setTimeout(waitReady, 60); return; }
+    drawSheet();
+    window.__animSheetReady = true;
+  })();
+
+  function drawSheet() {
+    const bg = g.createRadialGradient(700, 300, 40, 700, 590, 950);
+    bg.addColorStop(0, '#1b2533'); bg.addColorStop(0.55, '#0d131c'); bg.addColorStop(1, '#05070c');
+    g.fillStyle = bg; g.fillRect(0, 0, cv.width, cv.height);
+    g.fillStyle = '#e8c877'; g.font = 'bold 16px monospace';
+    g.fillText('MULTI-FRAME MOTION SHEETS — 8프레임 걷기 · 뛰기 · 날갯짓 (부위별 메시 워프)', 16, 28);
+    g.fillStyle = '#9fb4c7'; g.font = '11px monospace';
+    g.fillText('각 줄: 8프레임 시트 (다리 교차 · 몸통 바운스/신축 · 꼬리 물결 · 날개 퍼덕임 · 포탑/머리 흔들)', 16, 46);
+
+    const cell = 42, rowH = 84, perCol = 13, colW = 692;
+    KEYS.forEach((k, idx) => {
+      const col = Math.floor(idx / perCol), row = idx % perCol;
+      const ox = 14 + col * colW, oy = 62 + row * rowH;
+      const frs = ART.animFrames(k) || [];
+      g.fillStyle = 'rgba(30,44,60,0.35)'; g.fillRect(ox, oy, colW - 14, rowH - 6);
+      g.fillStyle = '#cfe0ee'; g.font = 'bold 10.5px monospace';
+      g.fillText(k + ' (' + frs.length + 'f)', ox + 4, oy + 12);
+      for (let i = 0; i < frs.length; i++) {
+        const x = ox + 104 + i * (cell + 4), y = oy + 4;
+        g.fillStyle = 'rgba(120,160,200,0.07)'; g.fillRect(x, y, cell, cell);
+        g.drawImage(frs[i], x, y, cell, cell);
+        if (i === 0) { g.strokeStyle = 'rgba(232,200,119,0.7)'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, cell - 1, cell - 1); }
+      }
+    });
+  }
+</script>
+</body>
+</html>
