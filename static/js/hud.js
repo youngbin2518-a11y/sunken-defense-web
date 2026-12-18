@@ -336,7 +336,7 @@ const HUD = (() => {
         if (q && q.textContent !== txt) q.textContent = txt;
         b.classList.toggle('on', (G.sector || 1) === i);
         b.classList.toggle('full', cnt >= scap);
-        const tt = `섹터 ${i} — ${cnt}/${scap}기 · ${i === 1 ? '상단 가로(입구→오른쪽 위)' : i === 2 ? '오른쪽 세로' : i === 3 ? '하단 가로' : '왼쪽 세로→중앙 코어'}`;
+        const tt = `섹터 ${i} — ${cnt}/${scap}기 · ${i === 1 ? '오른쪽 위 코너' : i === 2 ? '왼쪽 아래 코너' : i === 3 ? '왼쪽 안쪽 코너' : '코어 앞 코너'}`;
         if (b.title !== tt) b.title = tt;
       }
     }

@@ -733,7 +733,7 @@ const Input = (() => {
     if (mon) { focusUnits(ids, mon); return; }
     const pick = pickTile(w.x, w.y, 0.6);
     if (G.buildable && G.buildable[pick.gy] && G.buildable[pick.gy][pick.gx]) moveUnitsTo(ids, pick.gx, pick.gy);
-    else HUD.toast('이동할 수 없는 지형입니다 (회색 절벽 벽)', 'warn');
+    else HUD.toast('이동할 수 없는 지형입니다 (코너 섹터 1~4 녹색 정사각형으로만 이동)', 'warn');
   }
 
   function updateHover(e) {
@@ -749,7 +749,7 @@ const Input = (() => {
     else if (G.buildMode.kind === 'unit' || G.buildMode.kind === 'move') {
       const own = G.buildMode.kind === 'move' ? null : null;
       if (atEntrance) { ok = false; why = '입구·코어 바로 위에는 세울 수 없습니다'; }
-      else if (!G.buildable || !G.buildable[gy] || !G.buildable[gy][gx]) { ok = false; why = '회색 절벽 벽·입구/코어 주변에는 배치할 수 없습니다'; }
+      else if (!G.buildable || !G.buildable[gy] || !G.buildable[gy][gx]) { ok = false; why = '코너 섹터(1~4번 녹색 정사각형)에만 배치·이동할 수 있습니다'; }
       else if (G.myUnitsAt.has(gx + ',' + gy)) { ok = false; why = '이미 유닛이 있습니다'; }
       else if (G.buildMode.kind === 'unit' && G.me && G.me.m < G.buildMode.cost) { ok = false; why = '미네랄이 부족합니다'; }
       else if (G.buildMode.kind === 'unit' && G.me && G.me.sup >= G.me.supm) { ok = false; why = '인구수가 가득 찼습니다'; }
@@ -805,7 +805,11 @@ const Input = (() => {
       }
       const atEnt = (tx === MAP.SPAWN[0] && ty === MAP.SPAWN[1]) || (tx === MAP.EXIT[0] && ty === MAP.EXIT[1]);
       if (atEnt) { HUD.toast('입구·코어 바로 위에는 세울 수 없습니다', 'warn'); SFX.play('err'); return; }
-      if (!ok(tx, ty)) { HUD.toast('회색 절벽 벽에는 놓을 수 없습니다', 'warn'); SFX.play('err'); return; }
+      if (!ok(tx, ty)) {
+        const isFloor = G.walkable && G.walkable[ty] && G.walkable[ty][tx];
+        HUD.toast(isFloor ? '유닛은 1~4번 코너 섹터(녹색 정사각형)에만 배치할 수 있습니다' : '회색 절벽 벽에는 놓을 수 없습니다', 'warn');
+        SFX.play('err'); return;
+      }
       const tSec = tileSector(tx, ty);
       if (G.buildMode.kind === 'unit') {
         if (G.myUnitsAt.has(tx + ',' + ty)) { HUD.toast('이미 유닛이 있습니다', 'warn'); SFX.play('err'); return; }

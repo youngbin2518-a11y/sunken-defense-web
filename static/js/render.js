@@ -432,7 +432,7 @@ const Renderer = (() => {
           const sec = smap ? smap[y][x] : 0;
           const full = sec > 0 && secCnt[sec - 1] >= secCap && !(kind === 'move' && fromSecs.has(sec));
           const sel = sec === selSec;
-          // 단일 전장 배치 그리드 (따뜻한 모래빛) — 선택한 섹터는 밝게, 다른 섹터는 은은하게, 가득 찬 섹터는 붉게
+          // 코너 섹터 배치 그리드 (올리브그린) — 선택한 섹터는 밝게, 다른 섹터는 은은하게, 가득 찬 섹터는 붉게
           if (full) {
             ctx.fillStyle = `rgba(255,70,80,${0.10 + 0.05 * pulse})`;
             ctx.fillRect(px + 1.5, py + 1.5, 29, 29);
@@ -445,12 +445,12 @@ const Renderer = (() => {
             ctx.moveTo(px + 22, py + 10); ctx.lineTo(px + 10, py + 22); ctx.stroke();
             continue;
           }
-          ctx.fillStyle = sel ? `rgba(255,226,150,${0.17 * pulse + 0.07})` : `rgba(255,236,190,${0.06 * pulse + 0.03})`;
+          ctx.fillStyle = sel ? `rgba(198,232,120,${0.20 * pulse + 0.08})` : `rgba(176,214,120,${0.07 * pulse + 0.035})`;
           ctx.fillRect(px + 1.5, py + 1.5, 29, 29);
-          ctx.strokeStyle = sel ? `rgba(255,228,150,${0.66 * pulse + 0.24})` : `rgba(255,240,205,${0.30 * pulse + 0.13})`;
+          ctx.strokeStyle = sel ? `rgba(206,240,140,${0.66 * pulse + 0.24})` : `rgba(190,226,140,${0.30 * pulse + 0.13})`;
           ctx.lineWidth = sel ? 1.4 : 1;
           ctx.strokeRect(px + 2, py + 2, 28, 28);
-          ctx.strokeStyle = sel ? 'rgba(255,244,205,0.95)' : 'rgba(255,248,225,0.55)';
+          ctx.strokeStyle = sel ? 'rgba(230,250,180,0.95)' : 'rgba(214,240,165,0.55)';
           ctx.lineWidth = sel ? 1.8 : 1.4; ctx.lineCap = 'butt';
           const c = 5;
           for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
@@ -460,7 +460,7 @@ const Renderer = (() => {
           // 선택 섹터 타일에는 섹터 번호를 옅게 표시
           if (sel && sec > 0) {
             ctx.save();
-            ctx.fillStyle = 'rgba(255,236,180,0.50)';
+            ctx.fillStyle = 'rgba(226,246,178,0.55)';
             ctx.font = "800 15px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
             ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
             ctx.fillText(String(sec), px + 16, py + 16);

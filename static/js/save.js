@@ -5,7 +5,7 @@
 'use strict';
 
 const Save = (() => {
-  const KEY = 'sd_solo_v6';   // v6: 발판 제거·단일 오픈 전장(애쉬월드) · 15라운드 · 인구수 개편(옛 세이브는 새 판으로)
+  const KEY = 'sd_solo_v7';   // v7: 코너 정사각형 4섹터(3×3) 개편(옛 세이브는 새 판으로)
   const BEST = 'sd_best_v5';  // 최고 기록 키는 유지 — 개편 후에도 역대 최고 기록을 보존한다
   let lastWrite = 0;
   let pending = null;
@@ -44,7 +44,7 @@ const Save = (() => {
     const stage = Math.max(1, Math.min(15, G.stage || 1));
     const units = (me.units || []).map(u => [u.key, Math.floor(u.x), Math.floor(u.y), Math.round((u.hp == null ? 1 : u.hp) * 100) / 100]);
     return {
-      v: 6, stage: Math.min(15, stage),
+      v: 7, stage: Math.min(15, stage),
       best: Math.max(me.bw || 0, G.stage || 0),
       lives: Math.max(1, Math.round(me.l || 1)), minerals: me.m, civ: me.civ || 0,
       weapon: me.wp || 0, armor: me.ar || 0, adrenal: me.ad || 0,
