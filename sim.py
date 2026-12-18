@@ -5,8 +5,8 @@
   · ⚔️ 방어 전투 구역(battle): 38×24 5칸 폭 사각 소용돌이 통로 + 4개 코너 5×5 섹터(1~4구역) + 생명 건물(코어)
   · 💠 유닛 선택 구역(select): 1~4구역마다 파란 비콘 4개(= 유닛 세트 4종)가 있고, 1→2→3→4 순서로
     각 구역의 세트 1개를 골라(총 4회 편성) 고른 즉시 해당 섹터에 병력이 자동 배치된다
-  · 🏛️ 업그레이드 건물 구역(upgrade): 테란 아머리 · 저그 에볼루션 챔버 · 프로토스 사이버네틱스 코어 ·
-    서플라이/파일런 — 전투 보상(킬·라운드 돌파)으로 얻은 자원만으로 공/방/특수 스탯을 올린다
+  · 🏛️ 업그레이드 건물 구역(upgrade): 테란 아머리 · 에볼루션 챔버 · 사이언스 퍼실리티 ·
+    프로토스 코어·파일런 — 전투 보상(킬·라운드 돌파)으로 얻은 자원만으로 공/방/특수 스탯을 올린다
 무한 미네랄 뽑기/상점 소환은 제거되었다(편성은 4회 비콘 선택뿐).
 
 회색 애쉬월드 오픈 전장 — 38×24 맵에 회색 절벽 벽으로 구획된 5칸 폭
@@ -593,11 +593,11 @@ UPG_NAME = {"weapon": "공격력", "crit": "화력", "armor": "방어력", "vita
 BUILDINGS = [
     dict(id="armory", name="테란 아머리", short="테란 아머리", eng="Armory", race="terran", ups=["weapon", "crit"],
          desc="공격력(+12%/Lv) · 화력(치명타 확률/피해)"),
-    dict(id="evo", name="저그 에볼루션 챔버", short="에볼루션 챔버", eng="Evolution Chamber", race="zerg", ups=["armor", "vital"],
+    dict(id="evo", name="에볼루션 챔버", short="에볼루션 챔버", eng="Evolution Chamber", race="zerg", ups=["armor", "vital"],
          desc="방어력(받는 피해·생명 건물 피해 감소) · 체력(+8%/Lv)"),
-    dict(id="cyber", name="프로토스 사이버네틱스 코어", short="사이버네틱스 코어", eng="Cybernetics Core", race="protoss", ups=["adrenal", "special"],
+    dict(id="cyber", name="사이언스 퍼실리티", short="사이언스 퍼실리티", eng="Science Facility", race="protoss", ups=["adrenal", "special"],
          desc="공속(공격 속도 +6%/Lv) · 특수(스톰·광역·관통 피해/반경)"),
-    dict(id="pylon", name="서플라이 · 파일런", short="서플라이·파일런", eng="Supply / Pylon", race="protoss", ups=["supply", "buff"],
+    dict(id="pylon", name="프로토스 코어·파일런", short="프로토스 코어·파일런", eng="Protoss Core / Pylon", race="protoss", ups=["supply", "buff"],
          desc="인구수 확장(+5 · 전군 체력 +4%) · 보급 버프(재생·받는 피해 감소)"),
 ]
 BUILDINGS_NET = [dict(i=i, id=b["id"], n=b["name"], s=b["short"], e=b["eng"], r=b["race"], ups=b["ups"], d=b["desc"])
@@ -633,8 +633,8 @@ MAX_ADRENAL_LV = 10
 MAX_CRIT_LV = 10         # 화력(치명타) 업글 최대
 MAX_LUCK_LV = 0          # (삭제된 뽑기 확률 업글 — 호환용 0)
 MAX_VITAL_LV = 10        # 체력 업글 최대 (에볼루션 챔버)
-MAX_SPECIAL_LV = 10      # 특수 업글 최대 (사이버네틱스 코어 — 스톰·광역·관통)
-MAX_BUFF_LV = 8          # 보급 버프 업글 최대 (서플라이/파일런 — 재생·피해 감소)
+MAX_SPECIAL_LV = 10      # 특수 업글 최대 (사이언스 퍼실리티 — 스톰·광역·관통)
+MAX_BUFF_LV = 8          # 보급 버프 업글 최대 (프로토스 코어·파일런 — 재생·피해 감소)
 MAX_SUPPLY_LV = 4        # 인구수 확장 업글 최대 (20 → 40)
 SUPPLY_START = 20        # 시작 인구수 상한 (4세트 × 5기 = 20기)
 SUPPLY_STEP = 5          # 인구수 확장 1레벨당 +5

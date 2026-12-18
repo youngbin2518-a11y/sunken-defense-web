@@ -33,12 +33,13 @@
 | 건물 | 업그레이드 | 효과 |
 | --- | --- | --- |
 | **테란 아머리** (Armory) | **공격력** (Lv 15) · **화력** (Lv 10) | 전군 피해 +12%/Lv · 치명타 확률 +4%/Lv, 치명타 피해 +0.08×/Lv |
-| **저그 에볼루션 챔버** (Evolution Chamber) | **방어력** (Lv 10) · **체력** (Lv 10) | 아군 받는 피해 -2.4/Lv, 생명 건물 피해 -5.5%/Lv · 전군 최대 체력 +8%/Lv |
-| **프로토스 사이버네틱스 코어** (Cybernetics Core) | **공속** (Lv 10) · **특수** (Lv 10) | 공격 속도 +6%/Lv · 스톰·광역·관통 피해/반경 +7%/Lv + **모든 공격 적 방어력 관통 1.5/Lv** |
-| **서플라이 · 파일런** (Supply / Pylon) | **인구수 확장** (Lv 4) · **보급 버프** (Lv 8) | 최대 인구 +5, 전군 체력 +4%/Lv · 자동 재생 +0.2%/s, 받는 피해 -1.5/Lv |
+| **에볼루션 챔버** (Evolution Chamber) | **방어력** (Lv 10) · **체력** (Lv 10) | 아군 받는 피해 -2.4/Lv, 생명 건물 피해 -5.5%/Lv · 전군 최대 체력 +8%/Lv |
+| **사이언스 퍼실리티** (Science Facility) | **공속** (Lv 10) · **특수** (Lv 10) | 공격 속도 +6%/Lv · 스톰·광역·관통 피해/반경 +7%/Lv + **모든 공격 적 방어력 관통 1.5/Lv** |
+| **프로토스 코어·파일런** (Protoss Core / Pylon) | **인구수 확장** (Lv 4) · **보급 버프** (Lv 8) | 최대 인구 +5, 전군 체력 +4%/Lv · 자동 재생 +0.2%/s, 받는 피해 -1.5/Lv |
 
 - 비용: `기본 + 증가×현재Lv` — 공격력 120+80/Lv, 화력 140+95/Lv, 방어력 110+75/Lv, 체력 120+80/Lv, 공속 120+80/Lv, 특수 150+100/Lv, 인구수 확장 150+130/Lv, 보급 버프 130+90/Lv.
 - 업그레이드 버튼은 해당 **건물의 업그레이드만** 커맨드 카드에 표시됩니다(건물 클릭 → 버튼 → `← 건물 목록`).
+- 건물 그래픽: 스타1 리마스터(SCR) 건물 이미지(아머리 · 에볼루션 챔버 · 사이언스 퍼실리티 · 포지+파일런)의 배경을 제거한 **512×512 투명 스프라이트**(`static/sprites/bld_armory/evo/science/pylon.png`, `tools/bld_sprites.py`)로 렌더링합니다. 선택 시 금빛 선택 링·글로우, 평상시에도 종족 색 바닥 링이 표시됩니다.
 
 ## 2. 3개 구역 (화면 · 미니맵 · 카메라)
 
@@ -70,7 +71,8 @@ app.py                 Flask + WebSocket + 폴링 폴백 + 스냅샷 송출
 sim.py                 5.0 서버 시뮬레이션 — 맵/섹터, SELECT_SETS, BUILDINGS, Session, Game, 랭킹/채팅
 static/index.html      3구역 UI — 구역 탭(⚔️/💠/🏛️), 편성 바(fm1~4), 3구역 미니맵(380×250), 로비/도움말
 static/style.css       3구역 UI 스타일 (formBar/fchip, zoneTabs, cmdCard.n1~n4, minimap 380/250)
-static/js/art.js       지형(3구역 세계 82×24) · 비콘 · 업그레이드 건물 4동 · 유닛 스프라이트/다프레임 시트
+static/js/art.js       지형(3구역 세계 82×24) · 비콘 · 업그레이드 건물 4동(SCR 리마스터 스프라이트) · 유닛 스프라이트/다프레임 시트
+static/sprites/bld_*.png  업그레이드 건물 4동 512×512 투명 스프라이트 (bld_armory · bld_evo · bld_science · bld_pylon)
 static/js/render.js    구역 카메라(focusZone) · 선택/업그레이드 구역 동적 렌더 · 3패널 미니맵 · 히트테스트
 static/js/hud.js       3구역 커맨드 카드(세트 카드·건물 카드·업글 카드) · HUD · 채팅 · 랭킹 · 접속자
 static/js/main.js      상태/네트워크 · setZone/doPick/setBld · 입력(비콘·건물 클릭, RTS) · 이벤트/관전
@@ -80,6 +82,7 @@ tests/test_sim.py      서버 규칙 테스트 (12개)
 tests/test_ui.py       헤드리스 크롬 UI 테스트 (데스크톱·모바일·실시간 4종)
 tests/balance.py       4회 편성+업글 봇 — 15라운드 완주 검증 (5편성 × 5시드 = 25/25 승리)
 screenshots/           UI 테스트 스크린샷 29장 (01_lobby ~ 29_mobile_portrait_rot)
+tools/bld_sprites.py   SCR 건물 이미지 → 배경 제거(마스크 정리)·크립 패치·포지+파일런 합성 → bld_*.png 생성
 ```
 
 ## 5. 테스트 · 검증
