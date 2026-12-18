@@ -585,8 +585,8 @@ body.mobile-land #stageBadge{max-width:130px;overflow:hidden;white-space:nowrap}
 .obChip.watchable:hover,.spOnRow.watchable:hover{border-color:#7fe6c0;box-shadow:0 0 8px rgba(90,230,180,.28)}
 .spOnRow.watchable:hover{background:linear-gradient(#17303a,#0a161c)}
 
-/* ---- 컴팩트 미니맵 (데스크톱 좌측 하단) ---- */
-#miniWrap{position:absolute;left:8px;bottom:8px;z-index:11;padding:3px 4px 4px;
+/* ---- 컴팩트 미니맵 (데스크톱 우측 하단 — 좌측 하단 2섹터 코너 패드를 가리지 않는다) ---- */
+#miniWrap{position:absolute;right:8px;bottom:8px;z-index:11;padding:3px 4px 4px;
   background:linear-gradient(#18222d,#0a1017);border:2px solid var(--line);border-radius:3px;
   box-shadow:inset 0 0 0 1px #000,inset 0 1px 0 #4c657e,0 3px 10px rgba(0,0,0,.55);
   pointer-events:none;line-height:0}
@@ -613,7 +613,7 @@ body.mobile-land #miniWrap{display:none}
 
 /* ---- 모바일 터치: 전체 선택 버튼 ---- */
 #btnSelectAll{display:none}
-body.mobile-land #btnSelectAll{display:block;position:absolute;left:6px;bottom:44px;z-index:17;
+body.mobile-land #btnSelectAll{display:block;position:absolute;right:6px;left:auto;bottom:36px;z-index:17;
   padding:5px 10px;font-size:10.5px;font-weight:800;border-radius:3px;white-space:nowrap;
   border:1px solid #7fe6c0;color:#d8fff2;background:rgba(10,26,26,.92);
   box-shadow:0 2px 8px rgba(0,0,0,.5),inset 0 1px 0 rgba(160,255,230,.25)}
@@ -635,7 +635,7 @@ body.mobile-land #statusPanel .spWatchHint{display:none}
 body.mobile-land #statusPanel{justify-content:flex-start}
 body.mobile-land #stageBadge b{font-size:12.5px}
 body.mobile-land #stageBadge .sbMax{font-size:9px}
-body.mobile-land #btnSelectAll{left:6px;bottom:42px;font-size:10px;padding:4px 9px}
+body.mobile-land #btnSelectAll{right:6px;left:auto;bottom:34px;font-size:10px;padding:4px 9px}
 @media (max-width:760px){
   #specBar{top:60px;font-size:10px;max-width:calc(100% - 12px)}
   #resHud{max-width:calc(100% - 12px)}
