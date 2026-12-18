@@ -640,3 +640,24 @@ body.mobile-land #btnSelectAll{left:6px;bottom:42px;font-size:10px;padding:4px 9
   #specBar{top:60px;font-size:10px;max-width:calc(100% - 12px)}
   #resHud{max-width:calc(100% - 12px)}
 }
+
+
+/* =========================================================================
+   섹터 1/2/3/4 선택 바 — 커맨드 카드(탭) 위 · 배치 한도 표시
+   ========================================================================= */
+#secBar{display:flex;gap:3px;flex:0 0 auto}
+.secBtn{flex:1 1 0;display:flex;align-items:center;justify-content:center;gap:4px;padding:3px 4px;
+  font-size:11px;font-weight:800;color:#c9d8e6;background:linear-gradient(#1b2735,#0d151e);
+  border:1px solid #35506a;border-radius:2px;cursor:pointer;white-space:nowrap;line-height:1.15}
+.secBtn b{font-weight:900;color:#ffe2a6;letter-spacing:-.2px}
+.secBtn i{font-style:normal;font-size:10px;color:#9fb4c7;font-variant-numeric:tabular-nums}
+.secBtn:hover{border-color:#6f93b3}
+.secBtn.on{border-color:#ffd27a;color:#fff0cf;background:linear-gradient(#3d3320,#1e180c);
+  box-shadow:0 0 10px rgba(255,200,110,.35),inset 0 1px 0 rgba(255,240,200,.25)}
+.secBtn.on i{color:#ffe9b8}
+.secBtn.full{border-color:#a25a5a;color:#e0b4b4}
+.secBtn.full i{color:#ff9a9a}
+.secBtn.full.on{border-color:#ffb36b}
+body.mobile-land .secBtn{font-size:9.5px;padding:2px 3px;gap:2px}
+body.mobile-land .secBtn i{font-size:8.5px}
+@media (max-width:760px){ .secBtn{font-size:9.5px;padding:2px 3px} }

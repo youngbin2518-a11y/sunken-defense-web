@@ -148,6 +148,13 @@
         <div class="rb rbSup"><span class="supIco">⬢</span><b id="resSup">0/17</b></div>
         <div class="rb rbLife"><span class="heart">❤</span><b id="hudLife">1000</b></div>
       </div>
+      <!-- 섹터 1/2/3/4 선택 바 — 커맨드 카드(뽑기/유닛 탭) 위. 선택한 섹터로 유닛을 뽑고, 그 섹터에 배치 -->
+      <div id="secBar" title="섹터 선택 — 원하는 섹터를 고른 뒤 뽑기/유닛 구매로 그 섹터에 배치 (섹터별 최대 인원 제한)">
+        <button class="secBtn on" id="sec1" data-sec="1" type="button"><b>1섹터</b><i>0/5</i></button>
+        <button class="secBtn" id="sec2" data-sec="2" type="button"><b>2섹터</b><i>0/5</i></button>
+        <button class="secBtn" id="sec3" data-sec="3" type="button"><b>3섹터</b><i>0/5</i></button>
+        <button class="secBtn" id="sec4" data-sec="4" type="button"><b>4섹터</b><i>0/5</i></button>
+      </div>
       <div id="cmdTabs">
         <button class="ctab on" data-tab="gacha">뽑기</button>
         <button class="ctab" data-tab="shop">유닛</button>
@@ -164,7 +171,7 @@
   <div class="panel bigPanel">
     <div class="logo">
       <div class="logoTitle">개인 물량막기</div>
-      <div class="logoSub">30 ROUND MASS DEFENSE · 실시간 TOP10</div>
+      <div class="logoSub">15 ROUND MASS DEFENSE · 사각 소용돌이 4섹터 · 실시간 TOP10</div>
     </div>
     <div class="lobbyBody">
       <div class="field">
@@ -179,8 +186,10 @@
       <button id="lobbyRankBtn" class="helpLink">TOP 10 랭킹 보기</button>
       <div class="lobbyInfo" id="lobbyInfo">회색 전장에 유닛을 배치해 길을 막고, Round 1 ~ Final 15 적 물량을 막아 생명 건물을 지키세요!</div>
       <div class="lobbyHelp">
-        <p>· <b>뽑기</b>가 핵심! 일반 / 고급 / 영웅 뽑기를 <b>1회당 유닛 1기</b>(등급 차이만)로 뽑으며, 뽑은 유닛은 <b>코어 앞 방어선·중앙 전장에 바로 자동 배치</b>됩니다.</p>
+        <p>· <b>뽑기</b>가 핵심! 일반 / 고급 / 영웅 뽑기를 <b>1회당 유닛 1기</b>(등급 차이만)로 뽑으며, 뽑은 유닛은 <b>선택한 섹터(현재 ▣ 섹터 버튼)의 전장 타일에 바로 자동 배치</b>됩니다. 고른 섹터가 가득 차면 빈 섹터를 자동으로 골라 뽑습니다.</p>
         <p>· 총 <b>Round 1 ~ Final 15</b> (15라운드) — 1라운드부터 <b>60기</b> 단일 물량, 후반엔 <b>100기+</b>가 쏟아집니다. 5·10·15라운드는 <b>보스 + 물량</b>, Final 15는 <b>영웅 아콘 최종 보스</b>입니다.</p>
+        <p>· <b>사각 소용돌이 4섹터</b> — 1섹터(상단 가로: 왼쪽 위 끝 입구→오른쪽 위) → 2섹터(오른쪽 세로) → 3섹터(하단 가로) → 4섹터(왼쪽 세로→안쪽 중앙 생명 건물). 바닥 경계선과 <b>SECTOR 1~4</b> 표식이 각 구역을 나눕니다.</p>
+        <p>· <b>섹터별 배치 한도</b>: 커맨드 카드 위 <b>[1섹터][2섹터][3섹터][4섹터]</b> 버튼으로 섹터를 고르면 그 섹터에 뽑기·구매 유닛이 배치됩니다. 섹터마다 <b>최대 인원(기본 5기, 인구수 확장 시 함께 증가)</b>이 있어 한 곳에 몰아 넣을 수 없습니다 — 4개 섹터를 나눠 막으세요!</p>
         <p>· <b>회색 자갈 바닥은 어디든 배치·이동 가능</b>, 회색 절벽 벽면은 불가! 입구 바로 앞·코어 바로 위 주변만 제외 — 앞줄에 탱커를 세워 <b>길을 막고(개물막)</b>, 뒤에서 원거리·광역으로 받아치세요.</p>
         <p>· <b>인구수 제한</b>이 있습니다(시작 17, 업글 탭 <b>인구수 확장</b> +5씩 최대 40). 유닛은 1기당 인구 1.</p>
         <p>· <b>RTS 유닛 조작</b> — PC: 유닛 클릭/좌드래그 박스 선택 → <b>우클릭</b> 빈 전장으로 이동, 적을 우클릭하면 <b>일점사</b>. 모바일: 유닛 <b>탭</b> 선택 → 빈 칸 <b>탭</b> 이동, 적 <b>탭</b> 일점사, <b>전체 선택</b> 버튼 지원.</p>
@@ -233,7 +242,7 @@
         <p>정비 중 입구 위 <b>다음 웨이브 예고</b>로 나올 적을 미리 확인</p>
         <p>오른쪽 위 <b>가로</b> 버튼 — 가로 고정 / 세로 플레이 전환 · 닉네임 탭 = <b>관전</b></p>
         <h4>팁</h4>
-        <p>회색 전장 <b>어디에든</b> 아군을 세울 수 있습니다(회색 절벽 벽 불가). 적 행군로(점선 화살표) 앞줄에 탱커를 세우면 길이 막힙니다.</p>
+        <p>사각 소용돌이 4섹터 — 섹터 경계선(앰버)과 SECTOR 1~4 표식이 있습니다. 섹터당 최대 인원(기본 5기)을 지켜 4개 섹터를 나눠 막으세요.</p>
         <p>앞줄 탱커(울트라·토라스크·질럿) + 뒷줄 광역(시즈탱크·리버·하이템플러·아콘·러커) 조합이 정석.</p>
         <p>방어력 업글 = 피해 경감 + 자동 수리. 고방어 보스(★)는 하이 템플러 스톰(방어 무시)으로 녹이세요.</p>
       </div>
