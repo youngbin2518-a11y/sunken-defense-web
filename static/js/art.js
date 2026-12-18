@@ -95,14 +95,64 @@ const ART = (() => {
       im.decoding = 'async';
       im.onload = () => {
         SPR[k] = im; sprReady++;
-        // 로드되면 오프스크린으로 8프레임 걷기/날갯짓 스프라이트 시트를 생성해 둔다
-        setTimeout(() => { try { buildAnimFrames(k); } catch (e) { } }, 0);
+        // 실제 리마스터(SCR) 다프레임 시트가 있는 유닛은 그 시트를 쓴다.
+        // 시트가 없는 유닛만 오프스크린 8프레임 걷기/날갯짓 시트(메쉬 워프)를 생성한다.
+        if (ANIM_SHEET[k]) loadSheet(k);
+        else setTimeout(() => { try { buildAnimFrames(k); } catch (e) { } }, 0);
       };
       im.onerror = () => { SPR[k] = null; };
       im.src = '/static/sprites/' + k + '.png';
       SPR[k] = im;
     });
   }
+  // ---------------------------------------------------------------------
+  // 실제 리마스터(SCR) 다프레임 애니메이션 시트
+  // 공개 위키(starcraft.fandom.com)의 SCR 인게임 애니메이션 GIF 에서 프레임을 그대로 추출해
+  // 배경 투명 · 128×128 · 접지선 통일 · 채도/대비 보정한 가로 스트립 시트.
+  //   Zergling     File:Zergling SCR Game1.gif      6프레임
+  //   Goliath      File:Goliath SCR Game1.gif       0~9프레임(걷기)
+  //   DarkTemplar  File:DarkTemplar SCR GameAnim1.gif 6~11프레임(걷기)
+  //   Ultralisk    File:Ultralisk SCR Game1.gif     0~14프레임(걷기) → 토라스크는 같은 프레임 크림슨
+  // static/sprites/{key}_anim.png = 프레임당 128×128 가로 스트립
+  // ---------------------------------------------------------------------
+  const ANIM_SHEET = {
+    zergling:    { src: 'zergling_anim.png',    n: 6,  fps: 12 },
+    goliath:     { src: 'goliath_anim.png',     n: 10, fps: 10 },
+    darktemplar: { src: 'darktemplar_anim.png', n: 6,  fps: 10 },
+    ultralisk:   { src: 'ultralisk_anim.png',   n: 15, fps: 7 },
+    torrasque:   { src: 'torrasque_anim.png',   n: 15, fps: 7 },
+  };
+  // 시트 아트가 바라보는 기본 방향 (스틸 PNG 와 다를 수 있어 따로 둔다)
+  const SHEET_FACE = { goliath: 1, darktemplar: 1 };
+  const SHEET = {};          // key -> true (실제 프레임 로드 완료)
+  const ANIM_FPS = {};       // key -> 실제 시트 재생 fps
+  function loadSheet(key) {
+    const S = ANIM_SHEET[key];
+    if (!S || SHEET[key] != null) return;
+    SHEET[key] = false;
+    const im = new Image();
+    im.decoding = 'async';
+    im.onload = () => {
+      const n = S.n || Math.max(1, Math.floor(im.naturalWidth / 128));
+      const frs = [];
+      for (let i = 0; i < n; i++) {
+        const c = document.createElement('canvas');
+        c.width = 128; c.height = 128;
+        const g = c.getContext('2d');
+        g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+        g.drawImage(im, i * 128, 0, 128, 128, 0, 0, 128, 128);
+        frs.push(c);
+      }
+      ANIM[key] = frs; SHEET[key] = true; ANIM_FPS[key] = S.fps || 10;
+    };
+    im.onerror = () => {           // 시트 실패 시 메쉬 워프 폴백
+      SHEET[key] = false;
+      try { buildAnimFrames(key); } catch (e) { }
+    };
+    im.src = '/static/sprites/' + S.src;
+  }
+  function usesSheet(key) { return SHEET[key] === true; }
+
   function hasSprite(key) {
     const im = SPR[key];
     return !!(im && im.complete && im.naturalWidth > 0);
@@ -122,8 +172,10 @@ const ART = (() => {
     hero_archon: -1, tank: -1, lurker: -1, kerrigan: -1, rayner: -1,
   };
   function sprBaseFace(key) { return (SPR_BASE_FACE[key] || -1); }
+  /** 실제 렌더에 쓰이는 아트(시트 우선)가 바라보는 기본 방향 */
+  function faceOf(key) { return SHEET[key] ? (SHEET_FACE[key] || -1) : sprBaseFace(key); }
   /** 원하는 바라보는 방향(faceRight=true→오른쪽)에 맞춰 좌우 반전이 필요한지 */
-  function flipFor(key, faceRight) { return (sprBaseFace(key) > 0) !== !!faceRight; }
+  function flipFor(key, faceRight) { return (faceOf(key) > 0) !== !!faceRight; }
 
   // 공개 스프라이트 시트(스타크래프트 fandom·spriters-resource·github)를 확인했으나
   // 현재 128×128 리마스터 렌더와 같은 화풍/각도의 걷기 프레임 시트는 구할 수 없었다
@@ -283,14 +335,14 @@ const ART = (() => {
 
   /** 해당 유닛의 애니메이션 프레임 배열(없으면 즉시 생성 시도) */
   function animFrames(key) {
-    if (!ANIM[key] && hasSprite(key)) buildAnimFrames(key);
+    if (!ANIM[key] && hasSprite(key) && !ANIM_SHEET[key]) buildAnimFrames(key);
     return ANIM[key] || null;
   }
   /** 시간·개체 시드에 맞는 애니메이션 프레임 인덱스 */
   function animIdx(key, time, seed) {
     const frs = ANIM[key];
     const n = (frs && frs.length) || ANIM_N;
-    const fps = (ANIM_CFG[key] && ANIM_CFG[key].fps) || 8;
+    const fps = ANIM_FPS[key] || (ANIM_CFG[key] && ANIM_CFG[key].fps) || 8;
     return ((Math.floor(time * fps + (seed || 0)) % n) + n) % n;
   }
   function animFrame(key, idx) {
@@ -299,8 +351,12 @@ const ART = (() => {
     return hasSprite(key) ? SPR[key] : null;
   }
   function animsReady() {
+    // 실제 시트가 정의된 유닛은 시트 로드까지 기다린다(워프 폴백은 실패 시에만)
     return SPR_KEYS.every(k => !hasSprite(k) || (ANIM[k] && ANIM[k].length >= 4));
   }
+  /** 실제 리마스터 프레임(시트)으로 재생 중인 유닛 키 목록 */
+  function sheetKeys() { return Object.keys(ANIM_SHEET); }
+  function sheetReady() { return sheetKeys().every(k => usesSheet(k)); }
 
   // ---------------------------------------------------------------- 색 유틸
   const _rgbCache = new Map();
@@ -2716,7 +2772,8 @@ const ART = (() => {
     drawEntrance, drawPath, drawAlly, drawCreepPulse,
     drawWire, drawCmdIcon, towerSprite, deathDraw, MSPR, MTYPES, TOWER_NAMES, MCOLOR,
     SPR_KEYS, hasSprite, spritesReady, allySize,
-    sprBaseFace, flipFor, animFrames, animIdx, animsReady, ANIM_CFG,
+    sprBaseFace, faceOf, flipFor, animFrames, animIdx, animsReady, ANIM_CFG,
+    ANIM_SHEET, sheetKeys, sheetReady, usesSheet,
     terrain: () => terrain, terrainMini: () => terrainMini,
     raceOf: (ti) => (MSPR[MTYPES[ti]] ? MSPR[MTYPES[ti]].race : 'zerg'),
   };
