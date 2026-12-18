@@ -1,12 +1,13 @@
-"""개인 물량막기 서버 시뮬레이션 자동 테스트 (진짜 개인물량막기 개편판).
+"""개인 물량막기 서버 시뮬레이션 자동 테스트 (회색 애쉬월드 오픈 전장 · 15라운드 · 인구수 · RTS 조작 · 관전 개편판).
 
 실행: python3 tests/test_sim.py
 
-  · 광폭 통로 맵 + 통로 위 직접 배치(길막) + 입구/코어 배치 금지
-  · 대물량 웨이브(1스테이지 40~60기 → 후반 200기+) · 5스테이지마다 보스
-  · 길막 교전(적이 멈춰 서서 아군 공격) · 아군 사망 · 웨이브 클리어 자동 수리
-  · 방어력 업글 시너지 · 스톰 방어 무시 · 고방어 보스
-  · 1x/2x/3x 배속 · 강제 이동/정리 · 중복 정리 · 치명타/뽑기확률 업글
+  · 발판 없는 단일 오픈 전장(회색 바닥) + 회색 절벽 벽(배치 불가) + 3~4칸 통로 + 상단 입구/하단 중앙 코어
+  · BLOCK_R 1.2 — 유닛 1기로 통로 폭 전체를 확실히 길막 (헛되이 새지 않음)
+  · Round 1 ~ Final 15 · 1라운드=적 1종 단일 물량 · 5·10·15 보스 · 15=영웅 아콘 최종 보스
+  · 인구수 제한(17 → 확장 +5 · 최대 40) · 업글 6종(공격/방어/공속/치명/뽑기/인구수)
+  · 뽑기 자동 배치(코어 앞 방어선·중앙 전장) · 다중 선택 이동 · 일점사(focus) · 실시간 관전
+  · 1x/2x/3x 배속 · 강제 이동/정리 · 중복 정리 · 세이브 v6 이어하기(옛 세이브는 새 판 + 최고 기록 유지)
 """
 import os
 import random
@@ -40,95 +41,87 @@ def run(g, seconds, dt=0.05):
         g.tick(dt)
 
 
-def lane_tiles(n, prefer=None):
-    """통로(길막) 타일 n개 — 입구에 가까운 순."""
+def lane_tiles(n):
+    """전장 타일 n개 — 입구(진행거리 0)에서 가까운 순."""
     cand = [(sim.TILE_S[(x, y)], x, y) for y in range(sim.GY) for x in range(sim.GX)
             if sim.LAYOUT[y][x] == '.' and sim.PLACEABLE[y][x] == 1]
     cand.sort()
     return [(x, y) for _d, x, y in cand[:n]]
 
 
-def plat_tiles(n, near=None):
-    """플랫폼(딜러) 타일 n개 — 통로 중앙선에서 가까운 순(=사거리가 닿는 자리)."""
-    cand = [(sim.TILE_S.get((x, y), 999), x, y) for y in range(sim.GY) for x in range(sim.GX)
-            if sim.PLATFORM_ONLY[y][x] == 1 and sim.PLACEABLE[y][x] == 1]
-    cand.sort()
-    return [(x, y) for _d, x, y in cand[:n]]
+def defense_tiles():
+    """코어 앞 길목 방어선 타일 — 진행거리 CL-16 ~ 코어, 앞줄(작은 s) 순."""
+    out = []
+    for y in range(sim.GY):
+        for x in range(sim.GX):
+            if sim.LAYOUT[y][x] == '.' and sim.PLACEABLE[y][x] == 1:
+                d = sim.TILE_S.get((x, y), 999)
+                if d >= sim.CL_LEN - 16:
+                    out.append((d, x, y))
+    out.sort()
+    return [(x, y) for _d, x, y in out]
 
 
-def center_lane_tiles(n):
-    """통로 정중앙 줄(y=2/7/12) 타일 — 폭 전체를 막는 '벽' 자리."""
-    cand = [(sim.TILE_S[(x, y)], x, y) for y in range(sim.GY) for x in range(sim.GX)
-            if sim.LAYOUT[y][x] == '.' and sim.PLACEABLE[y][x] == 1 and y in (2, 7, 12)]
+def center_lane_tiles():
+    """행군 중앙선 위 타일 — 타일 중심이 중앙선에 가장 가까운 순."""
+    cand = []
+    for y in range(sim.GY):
+        for x in range(sim.GX):
+            if sim.LAYOUT[y][x] == '.' and sim.PLACEABLE[y][x] == 1:
+                d = min((x + 0.5 - px) ** 2 + (y + 0.5 - py) ** 2 for px, py in sim.CL_PTS)
+                cand.append((d, sim.TILE_S[(x, y)], x, y))
     cand.sort()
-    return [(x, y) for _d, x, y in cand[:n]]
+    return [(x, y) for d, _s, x, y in cand if d < 0.02]
+
+
+def center_tile_at(s_target):
+    """진행거리 s_target 에 가장 가까운 중앙선 위 타일."""
+    cand = sorted((abs(sim.TILE_S[(x, y)] - s_target), x, y) for (x, y) in center_lane_tiles())
+    return cand[0][1], cand[0][2]
 
 
 # ---------------------------------------------------------------------------
 def test_map():
     assert (sim.GX, sim.GY) == (24, 15), (sim.GX, sim.GY)
+    assert sim.SPAWN == (11, 0) and sim.EXIT == (12, 12), (sim.SPAWN, sim.EXIT)
     path = sim.bfs_path(set())
     assert path and path[0] == sim.SPAWN and path[-1] == sim.EXIT
-    assert sim.EXIT == (22, 12)
-    # 광폭 통로: 직선 구간의 단면이 3칸 이상
+    # 발판('p')·트랙 이원화 없음 — 바닥은 전부 같은 '.' 타일
+    chars = set(''.join(sim.LAYOUT))
+    assert chars == set('#.SE'), chars
+    assert not hasattr(sim, 'PLATFORM_ONLY') and not any('p' in row for row in sim.LAYOUT)
+    # 통로 단면 폭 3칸 이상 (3~4칸 광폭 통로)
     widths = []
     for i in range(2, len(path) - 2):
         x, y = path[i]
         ax, ay = path[i - 2]
         bx, by = path[i + 2]
         if ay == by:
-            n = 1
-            for k in (1, 2, 3):
-                if sim.is_walkable(x, y + k):
-                    n += 1
-                else:
-                    break
-            for k in (1, 2, 3):
-                if sim.is_walkable(x, y - k):
-                    n += 1
-                else:
-                    break
+            n = 1 + sum(1 for k in (1, 2, 3) if sim.is_walkable(x, y + k)) + sum(1 for k in (1, 2, 3) if sim.is_walkable(x, y - k))
             widths.append(n)
         elif ax == bx:
-            n = 1
-            for k in (1, 2, 3):
-                if sim.is_walkable(x + k, y):
-                    n += 1
-                else:
-                    break
-            for k in (1, 2, 3):
-                if sim.is_walkable(x - k, y):
-                    n += 1
-                else:
-                    break
+            n = 1 + sum(1 for k in (1, 2, 3) if sim.is_walkable(x + k, y)) + sum(1 for k in (1, 2, 3) if sim.is_walkable(x - k, y))
             widths.append(n)
     assert widths and min(widths) >= 3, widths
-    # 통로 위 직접 배치 — 길막의 핵심
-    mid = path[len(path) // 2]
-    assert sim.is_unitable(*mid), "통로 위에도 배치할 수 있어야 함(길막)"
-    # 입구·코어 바로 위는 배치 금지
-    assert not sim.is_unitable(*sim.SPAWN), "입구에는 배치 불가"
-    assert not sim.is_unitable(*sim.EXIT), "코어 위에는 배치 불가"
-    assert not sim.is_unitable(0, 0), "절벽 벽에는 배치 불가"
-    # 입구 바로 앞(스폰 캠핑)도 금지
-    assert not sim.is_unitable(1, 2) and not sim.is_unitable(2, 2), "입구 바로 앞 배치 금지"
-    plat = sum(sum(r) for r in sim.PLATFORM_ONLY.values())
+    # 회색 절벽 벽('#')은 이동·배치 불가
+    assert not sim.is_walkable(0, 0) and not sim.is_unitable(0, 0)
+    assert not sim.is_unitable(0, 5) and not sim.is_unitable(18, 4) and not sim.is_unitable(10, 9)   # 절벽 벽 덩어리
+    # 상단 입구 / 하단 중앙 코어 — 바로 위·주변은 배치 금지
+    assert not sim.is_unitable(*sim.SPAWN) and not sim.is_unitable(*sim.EXIT)
+    assert not sim.is_unitable(11, 1) and not sim.is_unitable(11, 2)
+    assert not sim.is_unitable(11, 12) and not sim.is_unitable(12, 11)
+    # 벽이 아닌 모든 바닥은 하나의 전장 — 배치 가능 타일이 바닥 대부분
+    floor_n = sum(1 for row in sim.LAYOUT for ch in row if ch != '#')
     cnt = sum(sum(r) for r in sim.PLACEABLE.values())
-    assert plat >= 70, plat
-    assert cnt > plat, (cnt, plat)
-    assert sim.MAX_UNITS >= 140 and cnt >= sim.MAX_UNITS, (sim.MAX_UNITS, cnt)
-    # 플랫폼 대부분이 트랙에 붙어 있어 사거리가 닿는다
-    adj = 0
-    for gy in range(sim.GY):
-        for gx in range(sim.GX):
-            if sim.PLATFORM_ONLY[gy][gx] != 1:
-                continue
-            if any(sim.is_walkable(gx + dx, gy + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
-                adj += 1
-    assert adj >= plat * 0.6, (adj, plat)
+    assert floor_n - cnt <= 24, (floor_n, cnt)     # 입구/코어 주변만 제외
+    assert cnt >= 150 and cnt >= sim.MAX_UNITS, (cnt, sim.MAX_UNITS)
+    assert sim.MAX_UNITS == sim.SUPPLY_MAX == 40
+    # 지형이 벽으로 구획된 3~4칸 통로 — 중앙선이 모두 바닥 위
+    for px, py in sim.CL_PTS:
+        assert sim.is_walkable(int(px), int(py))
     assert not hasattr(sim, "TOWERS")
-    print("  map OK — %dx%d · 트랙 %d칸(폭 %d~%d) · 배치 가능 %d칸(플랫폼 %d + 통로) · 입구/코어 금지" % (
-        sim.GX, sim.GY, len(path), min(widths), max(widths), cnt, plat))
+    print("  map OK — %dx%d · 회색 전장 바닥 %d칸(배치 가능 %d칸) · 통로 폭 %d~%d칸 · 절벽 벽 %d칸 · 입구/코어 주변만 제외" % (
+        sim.GX, sim.GY, floor_n, cnt, min(widths), max(widths), sim.GX * sim.GY - floor_n))
 
 
 def test_layout_matches_js():
@@ -137,6 +130,12 @@ def test_layout_matches_js():
     assert m, "art.js MAP_LAYOUT 없음"
     rows = re.findall(r"'([^']+)'", m.group(1))
     assert rows == sim.LAYOUT, "art.js MAP_LAYOUT 과 sim.LAYOUT 이 다릅니다"
+    # 회색 애쉬월드 지형 — 파란 발판/붉은 네온 트랙 제거
+    assert "애쉬월드" in art and "isFloorAt" in art and "isPlatAt" not in art and "isTrackAt" not in art
+    assert "#ff3d6e" not in art, "붉은 네온 트랙이 남아 있음"
+    assert "shadowSprite" in art and "_shadowCache" in art, "art.js 그림자 캐시 없음"
+    assert "mtypeIndex" in art, "art.js 아군 사망 모션 인덱스 없음"
+    assert "kind === 11" in art, "art.js 인구수 확장 아이콘 없음"
     rend = open(os.path.join(ROOT, "static/js/render.js"), encoding="utf-8").read()
     assert "dispX" in rend and "dispY" in rend
     assert "state.next" in rend and "drawNextPreview" in rend
@@ -144,17 +143,17 @@ def test_layout_matches_js():
     assert mk, "render.js SHOP_KEYS 없음"
     keys = re.findall(r"'([^']+)'", mk.group(1))
     assert keys == [s["key"] for s in sim.SHOP], "render.js SHOP_KEYS 순서 불일치"
-    # 물량 렌더 최적화 · 길막/아군 체력바 · 보스 스케일
     assert "화면 밖은 그리지 않는다" in rend and "vL" in rend, "render.js 컬링 없음"
     assert "adaptQuality" in rend and "dprCap" in rend, "render.js 적응형 해상도 없음"
     assert "아군 체력바" in rend and "u.hp" in rend, "render.js 아군 체력바 없음"
     assert "m.sc || 1" in rend, "render.js 보스 스케일 없음"
     assert "FX_MAX" in rend and "PART_MAX" in rend, "render.js 이펙트 상한 없음"
-    assert "lane ? 'rgba(255,235,205,0.85)'" in rend or "lane" in rend, "render.js 통로/플랫폼 배치 구분"
-    # 스프라이트 그림자 캐시(수백 기 60fps)
-    assert "shadowSprite" in art and "_shadowCache" in art, "art.js 그림자 캐시 없음"
-    assert "mtypeIndex" in art, "art.js 아군 사망 모션 인덱스 없음"
-    # hud.js — 상점/업글/관리 탭 동기화
+    # 단일 전장 배치 그리드 (주황/청록 구분 없음) + 일점사 링 + 미니맵 + 관전 구역 + 드래그 박스
+    assert "단일 전장 배치 그리드" in rend and "rgba(255,236,190" in rend, "render.js 단일 배치 그리드 없음"
+    assert "focusIds" in rend and "일점사" in rend, "render.js 일점사 표시 없음"
+    assert "function drawMinimap" in rend and "state.specMe" in rend, "render.js 미니맵/관전 렌더 없음"
+    assert "state.dragSel" in rend, "render.js 드래그 박스 없음"
+    # hud.js — 상점/업글(6종: 인구수 확장 포함)/관리 탭 + 상단 HUD + 관전 클릭
     hud = open(os.path.join(ROOT, "static/js/hud.js"), encoding="utf-8").read()
     hk = re.findall(r"\{ key: '([a-z]+)', name: '([^']+)', cost: (\d+),", hud)
     assert len(hk) == len(sim.SHOP), (len(hk), len(sim.SHOP))
@@ -162,65 +161,78 @@ def test_layout_matches_js():
         assert k == sp["key"] and nm == sp["name"] and int(cm) == sp["cost"], (k, sp["key"], cm, sp["cost"])
     for k in ("hp", "armor"):
         assert "hp: 70, armor: 0" in hud and "%s" % k in hud, "hud.js 유닛 %s 표시 없음" % k
-    # 업그레이드 5종 + 관리 5종 + 배속 토글
-    assert "kind: 'crit'" in hud and "kind: 'luck'" in hud, "hud.js 치명타/뽑기확률 업글 없음"
+    assert "kind: 'crit'" in hud and "kind: 'luck'" in hud and "kind: 'supply'" in hud, "hud.js 업글 6종(치명타/뽑기확률/인구수) 없음"
+    assert "인구수 확장" in hud and "supply: 5" in hud
     assert "중복정리" in hud and "강제정리" in hud, "hud.js 관리 버튼 없음"
     assert "renderSpeed" in hud and "spd1" in hud, "hud.js 배속 토글 없음"
+    assert "watchable" in hud and "data-wid" in hud and "onWatch" in hud, "hud.js 관전 클릭 없음"
+    assert "topSup" in hud and "topLife" in hud and "spRound" in hud and "Final 15" in hud, "hud.js 상단 HUD/라운드 표시 없음"
     mainjs = open(os.path.join(ROOT, "static/js/main.js"), encoding="utf-8").read()
-    assert "case 'afall'" in mainjs and "case 'push'" in mainjs and "case 'dedupe'" in mainjs, "main.js 새 이벤트 없음"
-    assert "t: 'speed'" in mainjs and "t: 'push'" in mainjs and "t: 'dedupe'" in mainjs, "main.js 새 명령 없음"
-    assert "통로 위 배치" in mainjs or "길막" in mainjs, "main.js 길막 안내 없음"
+    assert "case 'afall'" in mainjs and "case 'push'" in mainjs and "case 'dedupe'" in mainjs
+    assert "t: 'speed'" in mainjs and "t: 'push'" in mainjs and "t: 'dedupe'" in mainjs
+    assert "t: 'focus'" in mainjs and "t: 'move'" in mainjs and "ids" in mainjs, "main.js 다중 이동/일점사 없음"
+    assert "boxSelect" in mainjs and "rightClick" in mainjs, "main.js 박스 선택/우클릭 없음"
+    assert "watchPlayer" in mainjs and "t: 'spectate'" in mainjs and "specMe" in mainjs, "main.js 관전 없음"
+    assert "selectAllToggle" in mainjs and "onSelectAll" in mainjs, "main.js 전체 선택 없음"
+    assert "회색 전장" in mainjs and "플랫폼" not in mainjs
     html = open(os.path.join(ROOT, "static/index.html"), encoding="utf-8").read()
-    assert 'id="resBar"' in html and 'id="onlineBar"' in html and 'id="statusPanel"' in html, "기존 UI 유지 실패"
-    assert 'id="speedBar"' in html and 'id="spd2"' in html and 'id="spd3"' in html, "index.html 배속 토글 없음"
-    assert 'id="stageNum"' in html and 'id="nextWave"' in html and 'id="btnStart"' in html, "필수 UI 유지 실패"
+    for id_ in ('id="resBar"', 'id="onlineBar"', 'id="statusPanel"', 'id="speedBar"', 'id="spd2"', 'id="spd3"',
+                'id="stageNum"', 'id="nextWave"', 'id="btnStart"', 'id="minimap"', 'id="miniWrap"',
+                'id="specBar"', 'id="specBack"', 'id="btnSelectAll"', 'id="topSup"', 'id="topLife"',
+                'id="hudRem"', 'id="spRound"', 'id="specText"'):
+        assert id_ in html, "index.html %s 없음" % id_
+    assert "Round 1" in html and "Final 15" in html
+    assert "플랫폼" not in html and "밝은" not in html, "index.html 에 옛 플랫폼 안내가 남음"
     css = open(os.path.join(ROOT, "static/style.css"), encoding="utf-8").read()
-    assert "#speedBar" in css, "style.css 배속 토글 스타일 없음"
+    assert "#speedBar" in css and "#specBar" in css and "#miniWrap" in css and "#btnSelectAll" in css
     save = open(os.path.join(ROOT, "static/js/save.js"), encoding="utf-8").read()
-    assert "sd_solo_v5" in save and "crit: me.cr" in save, "save.js v5 세이브 없음"
-    print("  js sync OK — 스프라이트·상점 %d종·업글5·관리5·배속·컬링·적응해상도" % len(hk))
+    assert "sd_solo_v6" in save and "crit: me.cr" in save and "supply: me.supl" in save and "v: 6" in save
+    print("  js sync OK — 회색 전장 지형·상점 %d종·업글6(인구수)·관리5·미니맵·관전·박스선택·배속" % len(hk))
 
 
-def test_mass_waves():
-    """진짜 물량: 1스테이지 40~60기, 후반 200기+, 5스테이지마다 보스."""
+def test_fifteen_rounds():
+    """15라운드: 1라운드=적 1종 단일 물량 · 5·10·15 보스 · Final 15 영웅 아콘 + 대물량."""
+    assert sim.WAVE_MAX == 15
     c1 = sum(c for _k, c in sim._wave_def(1))
-    assert 40 <= c1 <= 60, c1
-    mid = sum(c for _k, c in sim._wave_def(19))
-    assert mid >= 100, mid
-    late = [sum(c for _k, c in sim._wave_def(n)) for n in (22, 24, 26, 28, 29)]
-    assert max(late) >= 150, late
-    for n in (5, 10, 15, 20, 25, 30):
-        assert sim.stage_info(n)["boss"], n
-        assert sim._boss_def(n), n
-    for n in (1, 2, 3, 4, 6, 7, 8, 9):
+    assert 50 <= c1 <= 80, c1
+    total = sum(sum(c for _k, c in sim._wave_def(n)) for n in range(1, 16))
+    assert total >= 700, total
+    maxc = max(sum(c for _k, c in sim._wave_def(n)) for n in range(1, 16))
+    assert maxc >= 100, maxc
+    for n in (5, 10, 15):
+        assert sim.stage_info(n)["boss"] and sim._boss_def(n), n
+    for n in (1, 2, 3, 4, 6, 7, 8, 9, 11, 12, 13, 14):
         assert not sim.stage_info(n)["boss"], n
-    # 1스테이지 = 적 유닛 1종 (물량 디펜스의 기본) — 보스 스테이지도 같은 유닛 계열만
-    for n in range(1, 31):
+    # 1라운드~15라운드 전부 단일 유닛 계열 (Final 15 = 아콘 + 영웅 아콘)
+    for n in range(1, 16):
         st = sim.STAGES[n]
         kinds = [k for k, _c in st["comp"]]
         assert len(set(kinds)) == 1, (n, kinds)
         for k, _c, _hm, _sc, _ab in sim._boss_def(n):
-            assert k == kinds[0] or n == 30, (n, k, kinds)   # S30=아콘 계열(영웅 아콘 + 아콘)
-    hp1, hp30 = sim.stage_hp(1), sim.stage_hp(30)
-    assert hp30 > hp1 * 60, (hp1, hp30)
-    # 고방어 보스 — 방어력 보너스가 확실히 크다
-    assert sim._boss_def(30)[0][4] >= 15, sim._boss_def(30)
-    # 스테이지별 스폰 간격이 후반으로 갈수록 짧아진다
+            assert k == kinds[0] or n == 15, (n, k, kinds)
+    assert sim.stage_info(15)["final"] and sim._boss_def(15)[0][0] == "hero_archon"
+    assert sim._boss_def(15)[0][4] >= 15, sim._boss_def(15)
+    assert sim.stage_info(15)["label"] == "Final 15" and sim.stage_info(1)["label"] == "Round 1"
+    hp1, hp15 = sim.stage_hp(1), sim.stage_hp(15)
+    assert hp15 > hp1 * 40, (hp1, hp15)
+    # 라운드별 총 체력이 대체로 우상향 (뒤로 갈수록 중압감)
+    hps = [sim.stage_hp(n) for n in range(1, 16)]
+    assert hps[7] > hps[5] and hps[10] > hps[8] and hps[14] > hps[11], hps
+    # 스폰 간격이 후반으로 갈수록 짧아진다
     s = sim.Session("x", "n", "terran", 0, "t")
-    assert s.spawn_interval_for(1) > s.spawn_interval_for(20) > s.spawn_interval_for(30) - 1e-9
-    assert s.spawn_interval_for(30) <= 0.08
-    # 실제로 한 화면에 수백 기가 뜨는지 (유닛 없이 30초)
+    assert s.spawn_interval_for(1) > s.spawn_interval_for(10) > s.spawn_interval_for(15) - 1e-9
+    # 실제로 한 화면에 대물량 (Round 9 뮤탈 80기 — 유닛 없이 12초)
     g = new_game()
     p = start(g)
-    p.stage = 28
+    p.stage = 8
     g.cmd(p, {"t": "start"})
     peak = 0
-    for _ in range(300):
+    for _ in range(280):
         g.tick(0.05)
         peak = max(peak, len(p.monsters))
-    assert peak >= 100, peak
-    print("  mass waves OK — S1 %d기 · S19 %d기 · 후반 최대 %d기 · 동시 스폰 %d기 · 보스 5/10/15/20/25/30 · 전 구간 단일 유닛" % (
-        c1, mid, max(late), peak))
+    assert peak >= 45, peak
+    print("  rounds OK — Round 1 %d기 · 전체 %d기 · 최대 %d기 · 동시 스폰 %d기 · 보스 5/10/15 · Final 15 영웅 아콘" % (
+        c1, total, maxc, peak))
 
 
 def test_manual_start():
@@ -233,9 +245,8 @@ def test_manual_start():
     assert p.wave_active and p.stage == 1 and not p.ready
     assert g.cmd(p, {"t": "start"}) is not None
     snap = g.snapshot(p)
-    assert snap["wa"] == 1 and snap["rdy"] == 0
-    assert snap["p"]["lm"] == sim.BASE_HP and snap["p"]["l"] > 0
-    # 클리어하면 정비 대기로 (자동 시작 없음)
+    assert snap["wa"] == 1 and snap["rdy"] == 0 and snap["sm"] == 15
+    assert snap["label"] == "Round 1" and snap["p"]["lm"] == sim.BASE_HP and snap["p"]["l"] > 0
     p.stage = 1
     p.queue = []
     p.monsters = []
@@ -243,104 +254,229 @@ def test_manual_start():
     assert p.ready and not p.wave_active and p.cleared >= 1
     run(g, 30)
     assert not p.wave_active and p.stage == 1
-    # 자동진행 토글
     g2 = new_game()
     p2 = start(g2)
     assert g2.cmd(p2, {"t": "auto", "on": 1}) is None and p2.auto_start
     run(g2, sim.PREP_NEXT + 0.5)
     assert p2.wave_active and p2.stage == 1
-    print("  manual start OK — 정비 대기 → [시작] · 클리어 후 자동시작 없음 · 자동진행 토글")
+    print("  manual start OK — 정비 대기 → [시작] · 클리어 후 자동시작 없음 · 자동진행 토글 · Round 1/Final 15")
 
 
-def test_placement_lane_blocking():
-    """통로 위 배치 + 재배치 (길막) + 입구/코어 거부."""
+def test_placement_open_battlefield():
+    """단일 오픈 전장 — 벽이 아닌 어디든 배치·재배치, 벽/입구/코어 주변만 거부."""
     g = new_game()
     p = start(g)
     p.minerals = 5000
-    lanes = lane_tiles(6)
-    (x, y) = lanes[0]
-    assert p.summon("zealot", x, y) is None, "통로 위 배치가 되어야 함"
+    (x, y) = (15, 2)                  # 위 통로 한가운데 (중앙선)
+    assert p.summon("zealot", x, y) is None
     assert len(p.units) == 1
     u = list(p.units.values())[0]
     assert abs(u.x - (x + 0.5)) < 1e-6
     assert p.summon("zealot", x, y) is not None, "같은 타일 중복 배치 거부"
+    # 어디든(통로 구분 없이) — 코너·아래 통로·좁은 곳 모두 배치 가능
+    for t in ((20, 5), (2, 9), (5, 7), (10, 12)):
+        assert p.summon("marine", *t) is None, t
     # 입구/코어 위 거부
     err = p.summon("marine", *sim.SPAWN)
     assert err and "입구" in err, err
     err = p.summon("marine", *sim.EXIT)
     assert err and ("코어" in err or "입구" in err), err
-    # 통로 → 통로 재배치 (앞줄 이동)
-    (x2, y2) = lanes[1]
-    assert p.move_unit(u.id, x2, y2) is None
-    assert (int(u.x - 0.5), int(u.y - 0.5)) == (x2, y2)
-    # 최대 유닛 수
-    p.minerals = 99999
-    for (tx, ty) in lane_tiles(200) + plat_tiles(200):
-        if len(p.units) >= sim.MAX_UNITS:
+    # 절벽 벽 거부
+    err = p.summon("marine", 0, 5)
+    assert err and "절벽" in err, err
+    err = p.summon("marine", 10, 4)
+    assert err and "절벽" in err, err
+    # 입구 바로 앞 · 코어 바로 위 주변 거부
+    err = p.summon("marine", 11, 1)
+    assert err and ("입구" in err or "코어" in err), err
+    err = p.summon("marine", 12, 11)
+    assert err and ("입구" in err or "코어" in err), err
+    # 단일 이동
+    assert p.move_unit(u.id, 14, 2) is None
+    assert (int(u.x - 0.5), int(u.y - 0.5)) == (14, 2)
+    err = p.move_unit(u.id, 10, 4)
+    assert err and "절벽" in err, err
+    # 다중 선택 이동 — 첫 유닛은 목표 타일, 나머지는 주변 빈 타일
+    p.minerals = 5000
+    assert p.summon("marine", 5, 12) is None
+    assert p.summon("marine", 6, 12) is None
+    m1 = p.unit_at(5, 12)
+    m2 = p.unit_at(6, 12)
+    assert p.move_units([m1.id, m2.id], 8, 12) is None
+    got = {(int(round(u.x - 0.5)), int(round(u.y - 0.5))) for u in (m1, m2)}
+    assert (8, 12) in got and len(got) == 2, got
+    assert max(abs(t[0] - 8) + abs(t[1] - 12) for t in got) <= 2, got
+    print("  placement OK — 단일 전장 어디든 배치·재배치 · 절벽/입구/코어 주변 거부 · 다중 이동")
+
+
+def test_supply_limit_and_expansion():
+    """인구수 제한 17 → 인구수 확장(+5)으로 최대 40까지."""
+    g = new_game()
+    p = start(g)
+    p.minerals = 100000
+    assert p.supply_cap() == 17 and p.supply_used() == 0
+    assert p.net()["sup"] == 0 and p.net()["supm"] == 17 and p.net()["supl"] == 0
+    tiles = lane_tiles(250)
+    n = 0
+    for (x, y) in tiles:
+        err = p.summon("zergling", x, y)
+        if err:
             break
-        p.summon("zergling", tx, ty)
-    assert len(p.units) == sim.MAX_UNITS, len(p.units)
-    cnt = sum(sum(r) for r in sim.PLACEABLE.values())
-    assert cnt > sim.MAX_UNITS, (cnt, sim.MAX_UNITS)
-    err = p.summon("zergling", *[q for q in lane_tiles(300) if not p.unit_at(*q)][0])
-    assert err and "많" in err, err
-    print("  placement OK — 통로 배치·재배치 · 입구/코어 거부 · 최대 %d기(배치 가능 %d칸)" % (sim.MAX_UNITS, cnt))
+        n += 1
+    assert n == 17 and len(p.units) == 17, (n, len(p.units))
+    assert "인구" in err and "17/17" in err, err
+    # 가득 차면 뽑기도 거부
+    err = g.cmd(p, {"t": "gacha", "kind": "unit"})
+    assert err and "인구" in err, err
+    # 인구수 확장 업글 5단계 → 17 → 22 → 27 → 32 → 37 → 40
+    caps = []
+    for _ in range(5):
+        assert g.cmd(p, {"t": "up", "kind": "supply"}) is None
+        caps.append(p.supply_cap())
+    assert caps == [22, 27, 32, 37, 40], caps
+    assert p.net()["supl"] == 5 and p.net()["supm"] == 40
+    # 최대치면 더 확장 불가
+    err = g.cmd(p, {"t": "up", "kind": "supply"})
+    assert err and "최대" in err, err
+    # 40기까지 채우고 41번째 거부
+    filled = 0
+    for (x, y) in lane_tiles(250):
+        if p.unit_at(x, y):
+            continue
+        err = p.summon("zergling", x, y)
+        if err:
+            break
+        filled += 1
+    assert len(p.units) == 40 and filled == 23, (len(p.units), filled)
+    assert "인구" in err and "40/40" in err, err
+    # 판매하면 자리가 빈다
+    uid = next(iter(p.units))
+    assert g.cmd(p, {"t": "sell", "id": -uid}) is None
+    assert p.supply_used() == 39
+    # 세이브/복원에 인구수 확장 레벨이 남는다
+    save = p.save_state()
+    assert save["supply"] == 5
+    norm = sim.normalize_save(save)
+    assert norm["supply"] == 5 and len(norm["units"]) == 39
+    print("  supply OK — 시작 17/17 제한 · 확장 %s → 최대 40 · 40기에서 거부 · 판매로 해제" % caps)
 
 
 def test_blocking_combat():
-    """적이 아군 유닛 앞에서 멈춰 서서 공격하고, 유닛이 죽으면 다시 진격한다."""
+    """BLOCK_R 1.2 — 통로 위 유닛 1기로 적 물량이 옆으로 새지 않고 확실히 멈춰 교전한다."""
+    assert 1.15 <= sim.BLOCK_R <= 1.25, sim.BLOCK_R
+    # 1) 유닛 1기(토라스크)로 Round 1 저글링 60기 전부를 중앙선 한 곳에서 확실히 길막
     g = new_game()
     p = start(g)
     p.minerals = 5000
-    # 통로 정중앙(적이 지나는 줄)에 질럿 하나
-    lane = center_lane_tiles(6)[3]
-    assert p.summon("zealot", lane[0], lane[1]) is None
+    lane = center_tile_at(sim.CL_LEN * 0.55)
+    assert p.summon("torrasque", *lane) is None
     u = list(p.units.values())[0]
+    blocker_s = sim.nearest_dist(sim.CL_PTS, u.x, u.y)
     hp0 = u.hp
     g.cmd(p, {"t": "start"})
-    stopped_seen, hit_seen, att_seen = False, False, False
-    for _ in range(1200):
+    stopped_seen, att_seen, hit_seen, bypass = False, False, False, 0
+    for _ in range(2400):
         g.tick(0.05)
         for m in p.monsters:
             if m.att == 2:
                 att_seen = True
-                break
+            if m.s > blocker_s + 1.05:
+                bypass += 1
         if p.blocked_n > 0:
             stopped_seen = True
         if u.hp < hp0:
             hit_seen = True
-        if not p.units or p.over:
+        if not p.units or p.ready or p.over:
             break
     assert stopped_seen and att_seen, (stopped_seen, att_seen)
     assert hit_seen, "길막 유닛이 적에게 피해를 받아야 함"
-    assert not p.units, "한 기뿐인 앞줄 유닛은 결국 부서져야 함"
-    af = [e for e in p.events if e["k"] == "afall"]
+    assert bypass == 0, ("적이 길막을 옆으로 빠져나감", bypass)
+    assert p.ready and p.kills == 60 and p.lives == sim.BASE_HP, (p.kills, p.lives, p.ready)
+    # 2) 여러 라운드·여러 길목 자리에서도 단일 무적 길막으로 0 통과
+    for rnd, tile in ((5, (15, 2)), (10, (20, 5)), (12, (5, 7)), (14, (2, 10))):
+        random.seed(7)
+        g2 = new_game()
+        q = start(g2)
+        q.minerals = 5000
+        assert q.summon("torrasque", *tile) is None, (rnd, tile)
+        uu = list(q.units.values())[0]
+        uu.hp = uu.maxhp = 1e12            # 무적 길막 — 통과 여부만 본다
+        bs = sim.nearest_dist(sim.CL_PTS, uu.x, uu.y)
+        q.stage = rnd - 1
+        g2.cmd(q, {"t": "start"})
+        leaked, passed = False, 0
+        for _ in range(5000):
+            g2.tick(0.05)
+            for m in q.monsters:
+                if not sim.MONSTERS[sim.MTYPES[m.ti]]["air"] and m.s > bs + 1.05:
+                    passed += 1
+            if q.lives < sim.BASE_HP:
+                leaked = True
+                break
+            if q.ready or q.over:
+                break
+        assert not leaked and passed == 0, ("Round", rnd, tile, "leak", leaked, "passed", passed)
+    # 3) 유닛이 부서지면 적이 다시 코어로 진격한다
+    g3 = new_game()
+    r = start(g3)
+    r.minerals = 5000
+    weak_t = center_tile_at(sim.CL_LEN * 0.55)
+    r.summon("marine", *weak_t)     # 80 HP — 곧 부서진다
+    g3.cmd(r, {"t": "start"})
+    for _ in range(4000):
+        g3.tick(0.05)
+        if r.over or r.lives < sim.BASE_HP:
+            break
+    assert not r.units and r.lives < sim.BASE_HP, (len(r.units), r.lives)
+    af = [e for e in r.events if e["k"] == "afall"]
     assert af and af[0]["x"] and af[0]["uk"] is not None, "아군 사망 이벤트"
-    # 유닛이 부서진 뒤에는 적이 다시 코어로 진격한다
-    for _ in range(2000):
-        g.tick(0.05)
-        if p.over or p.lives < sim.BASE_HP:
-            break
-    assert p.lives < sim.BASE_HP, "길막이 뚫리면 생명 건물이 공격받아야 함"
-    # 웨이브 클리어 시 자동 수리
-    g2 = new_game()
-    p2 = start(g2)
-    p2.minerals = 4000
-    for t in lane_tiles(6):
-        p2.summon("torrasque", *t)
-    for t in plat_tiles(10):
-        p2.summon("tank", *t)
-    g2.cmd(p2, {"t": "start"})
+    # 4) 웨이브 클리어 시 자동 수리
+    g4 = new_game()
+    p4 = start(g4)
+    p4.minerals = 5000
+    dt = defense_tiles()
+    for t in dt[:6]:
+        p4.summon("torrasque", *t)
+    for t in dt[8:16]:
+        p4.summon("tank", *t)
+    g4.cmd(p4, {"t": "start"})
     for _ in range(6000):
-        g2.tick(0.05)
-        if p2.ready and not p2.wave_active:
+        g4.tick(0.05)
+        if p4.ready and not p4.wave_active:
             break
-    assert p2.cleared >= 1
-    hurt = [u for u in p2.units.values() if u.hp < u.maxhp]
-    heal_ev = [e for e in p2.events if e["k"] == "clear"][-1]
+    assert p4.cleared >= 1
+    heal_ev = [e for e in p4.events if e["k"] == "clear"][-1]
     assert "heal" in heal_ev, heal_ev
-    print("  blocking OK — 적 정지/공격 · 아군 사망 %d회 · 클리어 수리 %d기 · 생명 %.0f" % (
-        len(af), heal_ev.get("heal", 0), p.lives))
+    print("  blocking OK — BLOCK_R %.2f · 1기 길막 통과 0 · Round 5/10/12/14 길목 0통과 · 아군 사망 %d회 · 수리 %d기" % (
+        sim.BLOCK_R, len(af), heal_ev.get("heal", 0)))
+
+
+def test_gacha_auto_defense_line():
+    """뽑기 유닛은 코어 앞 방어선/중앙 전장 위에 바로 자동 배치된다."""
+    random.seed(11)
+    g = new_game()
+    p = start(g)
+    p.minerals = 50000
+    for _ in range(6):
+        assert g.cmd(p, {"t": "gacha", "kind": "unit"}) is None
+    assert len(p.units) == 6
+    for u in p.units.values():
+        assert sim.is_unitable(int(u.x - 0.5), int(u.y - 0.5))
+        s = sim.nearest_dist(sim.CL_PTS, u.x, u.y)
+        assert s >= sim.CL_LEN * 0.35, ("코어 앞·중앙 전장이 아닌 곳에 배치", s)
+        lat = min(((u.x - px) ** 2 + (u.y - py) ** 2) ** 0.5 for px, py in sim.CL_PTS)
+        assert lat <= 2.0, ("행군로에서 너무 먼 자리", lat)
+    # 1회 1기 · 일반/고급/영웅 비용 차감
+    m1 = p.minerals
+    assert g.cmd(p, {"t": "gacha", "kind": "adv"}) is None
+    assert p.minerals <= m1 - sim.GACHA_COST["adv"]
+    assert len(p.units) == 7
+    m2 = p.minerals
+    assert g.cmd(p, {"t": "gacha", "kind": "hero"}) is None
+    assert p.minerals <= m2 - sim.GACHA_COST["hero"] and len(p.units) == 8
+    p.minerals = 0
+    assert g.cmd(p, {"t": "gacha", "kind": "hero"}) is not None
+    print("  gacha OK — 1회 1기 · 코어 앞/중앙 전장 자동 배치 · 일반/고급/영웅 비용")
 
 
 def test_armor_synergy_and_storm():
@@ -350,26 +486,24 @@ def test_armor_synergy_and_storm():
     assert abs(p.ally_regen() - 0.004) < 1e-9
     p.armor_lv = sim.MAX_ARMOR_LV
     assert p.ally_regen() > 0.015, p.ally_regen()
-    # 같은 적에게 같은 시간 맞았을 때 방업이 높으면 체력이 더 많이 남는다
+
     def dmg_taken(armor_lv):
-        s = sim.Session("x", "n", "terran", 0, "t")
-        s.armor_lv = armor_lv
         g2 = new_game()
         q = start(g2)
         q.armor_lv = armor_lv
         q.minerals = 3000
-        lane = lane_tiles(12)[5]
-        q.summon("zealot", lane[0], lane[1])
+        lane = center_tile_at(sim.CL_LEN * 0.25)
+        q.summon("zealot", *lane)
         u = list(q.units.values())[0]
         g2.cmd(q, {"t": "start"})
-        for _ in range(200):
+        for _ in range(400):
             g2.tick(0.05)
         return u.maxhp - u.hp
     low = dmg_taken(0)
     high = dmg_taken(sim.MAX_ARMOR_LV)
     assert high < low * 0.8, (low, high)
     # 스톰은 방어력을 무시한다
-    m = sim.Monster(0, sim.MIDX["hero_archon"], 20, elite_mul=1.0, scale=1.0, arm_bonus=18)
+    m = sim.Monster(0, sim.MIDX["hero_archon"], 15, elite_mul=1.0, scale=1.0, arm_bonus=18)
     m.hp, m.shield = m.maxhp, 0
     hp0 = m.hp
     p.damage(None, m, 42, ignore_armor=True)
@@ -381,43 +515,50 @@ def test_armor_synergy_and_storm():
     # 스톰 유닛(하이 템플러)이 실제 전투에서 방어 무시 피해를 준다
     g3 = new_game()
     q3 = start(g3)
-    q3.stage = 14
-    q3.minerals = 3000
-    for t in plat_tiles(4)[:2]:
-        q3.summon("hightemplar", *t)
+    q3.stage = 11          # Round 12 다크 템플러 (지상·방어력)
+    q3.minerals = 5000
+    dt = defense_tiles()
+    q3.summon("hightemplar", *dt[10])
+    q3.summon("hightemplar", *dt[11])
+    q3.summon("torrasque", *dt[0])
     g3.cmd(q3, {"t": "start"})
-    for _ in range(800):
+    seen_ia = False
+    for _ in range(3000):
         g3.tick(0.05)
-    assert any(e["k"] == "hit" and e.get("ia") for e in q3.events), "스톰 방어 무시 피해 이벤트"
+        if any(e["k"] == "hit" and e.get("ia") for e in q3.events):
+            seen_ia = True
+            break
+        if q3.over or q3.ready:
+            break
+    assert seen_ia, "스톰 방어 무시 피해 이벤트"
     print("  armor/storm OK — 방업 피해 %d → %d · 스톰 42 고정 · 고방어 보스 방어 18" % (low, high))
 
 
 def test_upgrades_all():
     g = new_game()
     p = start(g)
-    p.minerals = 200000
+    p.minerals = 300000
     for kind, mx in (("weapon", sim.MAX_WEAPON_LV), ("armor", sim.MAX_ARMOR_LV),
                      ("adrenal", sim.MAX_ADRENAL_LV), ("crit", sim.MAX_CRIT_LV),
-                     ("luck", sim.MAX_LUCK_LV)):
+                     ("luck", sim.MAX_LUCK_LV), ("supply", sim.MAX_SUPPLY_LV)):
         for _ in range(mx + 3):
             p.global_up(kind)
         assert p.up_lv(kind) == mx, (kind, p.up_lv(kind))
         assert "최대" in p.global_up(kind), kind
+    assert p.supply_cap() == sim.SUPPLY_MAX == 40
     assert abs(p.weapon_mult() - (1 + 0.12 * sim.MAX_WEAPON_LV)) < 1e-9
     assert abs(p.cd_mult() - max(0.45, 1 - 0.07 * sim.MAX_ADRENAL_LV)) < 1e-9
     assert 0.3 < p.crit_chance() <= 0.45, p.crit_chance()
-    # 뽑기확률 업글 — 같은 난수라도 더 높은 등급이 나온다
     a = sim.Session("a", "n", "terran", 0, "a")
     b = sim.Session("b", "n", "terran", 0, "b")
     b.luck = sim.MAX_LUCK_LV
     ta = [a.gacha_tier("unit", r / 100) for r in range(0, 100)]
     tb = [b.gacha_tier("unit", r / 100) for r in range(0, 100)]
     assert sum(tb) > sum(ta), (sum(ta), sum(tb))
-    print("  upgrades OK — 공격10/방어8/공속8/치명8/뽑기6 · 치명 %.0f%% · 뽑기확률 상승" % (p.crit_chance() * 100))
+    print("  upgrades OK — 공격10/방어8/공속8/치명8/뽑기6/인구5(최대 40) · 치명 %.0f%% · 뽑기확률 상승" % (p.crit_chance() * 100))
 
 
 def test_crit_damage():
-    """치명타 업글 — 확률만큼 ×2.2 피해, 실제 전투에서도 터진다."""
     g = new_game()
     p = start(g)
     p.crit = sim.MAX_CRIT_LV
@@ -428,15 +569,16 @@ def test_crit_damage():
     assert p.events[-1].get("c") == 1 and p.events[-1]["d"] == 100, p.events[-1]
     p.damage(None, m, 100)
     assert p.events[-1].get("c") is None and p.events[-1]["d"] == 100, p.events[-1]
-    # 실제 전투(앞줄 벽 + 마린)에서도 치명타가 터진다
-    p.minerals = 20000
-    for t in center_lane_tiles(6):
+    # 실제 전투(코어 앞 방어선: 앞줄 토라스크 + 뒤 마린)에서도 치명타가 터진다
+    p.minerals = 5000
+    dt = defense_tiles()
+    for t in dt[:4]:
         p.summon("torrasque", *t)
-    for t in plat_tiles(14)[:12]:
+    for t in dt[8:20]:
         p.summon("marine", *t)
-    p.stage = 6
+    p.stage = 5                 # Round 6 히드라 85기
     g.cmd(p, {"t": "start"})
-    for _ in range(3000):
+    for _ in range(6000):
         g.tick(0.05)
         if p.ready and not p.wave_active:
             break
@@ -455,7 +597,6 @@ def test_speed_toggle():
     assert p.speed == 1
     assert g.cmd(p, {"t": "speed", "v": 2}) is None and p.speed == 2
     assert g.snapshot(p)["p"]["sp"] == 2
-    # 2배속이면 같은 실시간에 2배 진행된다 (1x 세션과 비교)
     g1 = new_game()
     r = start(g1)
     g1.cmd(r, {"t": "start"})
@@ -475,11 +616,10 @@ def test_speed_toggle():
 def test_force_push():
     g = new_game()
     p = start(g)
-    p.stage = 28
+    p.stage = 7                 # Round 8 벌쳐 110기
     g.cmd(p, {"t": "start"})
     run(g, 20)
-    assert len(p.monsters) > 100
-    # 인위적으로 한 지점에 뭉쳐 끼게 만든다
+    assert len(p.monsters) > 50, len(p.monsters)
     for m in p.monsters:
         m.s = 12.0
     assert g.cmd(p, {"t": "push"}) is None
@@ -496,9 +636,10 @@ def test_dedupe():
     g = new_game()
     p = start(g)
     p.minerals = 20000
-    for t in lane_tiles(6):
+    tiles = lane_tiles(20)
+    for t in tiles[:6]:
         p.summon("zealot", *t)
-    for t in plat_tiles(4):
+    for t in tiles[8:12]:
         p.summon("marine", *t)
     m0 = p.minerals
     assert g.cmd(p, {"t": "dedupe", "keep": 2}) is None
@@ -509,32 +650,12 @@ def test_dedupe():
     assert p.minerals >= m0 + refund - 1, (p.minerals, m0, refund)
     # 종류 지정 정리
     p.minerals = 20000
-    for t in lane_tiles(10)[6:]:
+    for t in tiles[13:19]:
         p.summon("zealot", *t)
     assert len([u for u in p.units.values() if u.key == "zealot"]) > 2
     g.cmd(p, {"t": "dedupe", "key": "zealot", "keep": 1})
     assert len([u for u in p.units.values() if u.key == "zealot"]) == 1
     print("  dedupe OK — 종류별 2기 유지 · 60%% 환급 · 종류 지정 정리")
-
-
-def test_gacha():
-    g = new_game()
-    p = start(g)
-    p.minerals = 5000
-    before = len(p.units)
-    assert g.cmd(p, {"t": "gacha", "kind": "unit"}) is None
-    assert len(p.units) == before + 1
-    m1 = p.minerals
-    assert g.cmd(p, {"t": "gacha", "kind": "adv"}) is None
-    assert p.minerals <= m1 - sim.GACHA_COST["adv"]
-    m2 = p.minerals
-    assert g.cmd(p, {"t": "gacha", "kind": "hero"}) is None
-    assert p.minerals <= m2 - sim.GACHA_COST["hero"]
-    for u in p.units.values():
-        assert sim.is_unitable(int(u.x - 0.5), int(u.y - 0.5))
-    p.minerals = 0
-    assert g.cmd(p, {"t": "gacha", "kind": "hero"}) is not None
-    print("  gacha OK — 일반/고급/영웅 · 1회 1기 · 비용 차감")
 
 
 def test_enemy_attacks_life_building_and_defeat():
@@ -561,32 +682,35 @@ def test_units_defend_and_clear():
     g = new_game()
     p = start(g)
     p.minerals = 20000
-    # 앞줄 탱커(통로) + 뒷줄 광역(플랫폼)
-    for i, t in enumerate(lane_tiles(8)[4:10]):
+    dt = defense_tiles()
+    # 앞줄 탱커 + 뒷줄 광역 (방어선 15기 — 인구 17 안)
+    for i, t in enumerate(dt[:6]):
         p.summon(["zealot", "torrasque", "goliath", "dragoon", "zealot", "dragoon"][i], *t)
-    for i, t in enumerate(plat_tiles(9)):
+    for i, t in enumerate(dt[8:17]):
         p.summon(["tank", "reaver", "hightemplar", "archon", "tank", "reaver", "guardian", "tank", "reaver"][i], *t)
+    assert len(p.units) == 15
     g.cmd(p, {"t": "start"})
     for _ in range(5000):
         g.tick(0.05)
         if p.ready and not p.wave_active:
             break
     assert p.cleared >= 1 and not p.over
-    assert p.kills >= 40, p.kills
-    print("  defend/clear OK — 킬 %d · 생명 %.0f · STAGE %d 돌파" % (p.kills, p.lives, p.cleared))
+    assert p.kills >= 50, p.kills
+    print("  defend/clear OK — 킬 %d · 생명 %.0f · Round %d 돌파" % (p.kills, p.lives, p.cleared))
 
 
 def test_next_wave_preview():
     g = new_game()
     p = start(g)
     nx = g.snapshot(p)["nx"]
-    assert nx and nx["n"] == 1 and nx["total"] >= 40 and nx["name"]
+    assert nx and nx["n"] == 1 and nx["total"] >= 50 and nx["name"] and nx["label"] == "Round 1"
+    p.stage = 9
+    nx10 = g.snapshot(p)["nx"]
+    assert nx10["n"] == 10 and nx10["boss"] == 1, nx10
     p.stage = 14
     nx15 = g.snapshot(p)["nx"]
-    assert nx15["n"] == 15 and nx15["boss"] == 1, nx15
-    p.stage = 29
-    nx30 = g.snapshot(p)["nx"]
-    assert nx30["n"] == 30 and nx30["boss"] == 1 and nx30["final"] == 1 and nx30["key"] == "hero_archon", nx30
+    assert nx15["n"] == 15 and nx15["boss"] == 1 and nx15["final"] == 1 and nx15["key"] == "hero_archon", nx15
+    assert nx15["label"] == "Final 15"
     p.stage = 4
     nx5 = g.snapshot(p)["nx"]
     assert nx5["n"] == 5 and nx5["boss"] == 1, nx5
@@ -594,44 +718,139 @@ def test_next_wave_preview():
     g.cmd(p, {"t": "start"})
     g.tick(0.1)
     assert g.snapshot(p).get("nx") is None
-    print("  next preview OK — S1 '%s x%d' · S5 보스 · S30 최종보스 영웅 아콘" % (nx["name"], nx["cnt"]))
+    print("  next preview OK — R1 '%s x%d' · R5 보스 · Final 15 최종보스 영웅 아콘" % (nx["name"], nx["cnt"]))
+
+
+def test_focus_attack():
+    """일점사 — 지정한 적을 사거리 안의 다른 적보다 최우선으로 공격한다."""
+    g = new_game()
+    p = start(g)
+    p.minerals = 5000
+    tx, ty = center_tile_at(sim.CL_LEN * 0.35)
+    assert p.summon("marine", tx, ty) is None
+    u = list(p.units.values())[0]
+    us = sim.nearest_dist(sim.CL_PTS, u.x, u.y)
+    g.cmd(p, {"t": "start"})
+    p.queue = []
+    p.monsters = []
+    # 두 적: m1 이 코어에 더 가깝고(앞), m2 는 더 멂(뒤) — 기본 타깃은 m1
+    m1 = sim.Monster(101, sim.MIDX["zergling"], 1)
+    m2 = sim.Monster(102, sim.MIDX["zergling"], 1)
+    m1.s, m2.s = us + 1.2, us - 1.4
+    m1.lane = m2.lane = 0.0
+    m1.x, m1.y, m1.dirx, m1.diry = sim.centerline_sample(m1.s, 0.0)
+    m2.x, m2.y, m2.dirx, m2.diry = sim.centerline_sample(m2.s, 0.0)
+    p.monsters = [m1, m2]
+    tgt = p.pick_target(u.x, u.y, 4.4, True)
+    assert tgt is m1, "기본 타깃은 코어에 가까운 적"
+    # 일점사 지정 → m2 최우선
+    assert g.cmd(p, {"t": "focus", "ids": [u.id], "mid": m2.id}) is None
+    assert u.focus == m2.id
+    assert p.pick_target(u.x, u.y, 4.4, True, None, 2.0, u.focus) is m2
+    # 실제 발사 이벤트도 m2 좌표로 향한다
+    p.events = []
+    u.cd = 0
+    g.tick(0.05)
+    sh = [e for e in p.events if e["k"] == "sh" and e["t"] == -u.id]
+    assert sh and sh[0]["tx"] == round(m2.x, 2) and sh[0]["ty2"] == round(m2.y, 2), ("일점사 발사 대상 불일치", sh[:1], (m2.x, m2.y))
+    # 없는 적 지정은 거부, 0 으로 해제
+    assert g.cmd(p, {"t": "focus", "ids": [u.id], "mid": 99999}) is not None
+    assert g.cmd(p, {"t": "focus", "ids": [u.id], "mid": 0}) is None and u.focus == 0
+    print("  focus OK — 일점사 대상 최우선 타깃 · 실제 발사 좌표 일치 · 해제/오류 처리")
+
+
+def test_spectate():
+    """실시간 관전 — 상대 구역 스냅샷이 함께 내려오고, 관전 중 내 구역은 일시 정지·조작 잠금."""
+    g = new_game()
+    a = one_player(g, "관객")
+    b = one_player(g, "선수")
+    g.new_run(a, 1)
+    g.new_run(b, 1)
+    a.minerals = 5000
+    b.minerals = 5000
+    a.summon("marine", 10, 12)
+    b.summon("zealot", 15, 2)
+    b.summon("tank", 5, 12)
+    # 접속자 목록에 세션 id 포함 (클릭 → 관전 대상)
+    ol = g.online_list(a.token)
+    b_row = [q for q in ol if q["n"] == "선수"][0]
+    assert b_row["id"] == b.id and b_row["me"] == 0
+    # 관전 시작
+    assert g.cmd(a, {"t": "spectate", "id": b.id}) is None
+    assert a.watch_id == b.id and a.watch_nick == "선수"
+    # B 가 웨이브 시작 → A 스냅샷에 B 구역이 실시간으로 실린다
+    g.cmd(b, {"t": "start"})
+    g.tick(0.05)
+    for _ in range(5):
+        g.tick(0.05)
+    snap = g.snapshot(a)
+    assert snap["watch"] == b.id and snap.get("spec")
+    sp = snap["spec"]
+    assert sp["t"] == "spec" and sp["watch"]["id"] == b.id and sp["watch"]["n"] == "선수"
+    assert sp["p"]["n"] == "선수" and len(sp["p"]["un"]) == 2 and len(sp["p"]["mo"]) >= 1
+    assert sp["p"]["i"] == b.id and sp["wa"] == 1 and sp["stage"] == 1
+    assert "lb" not in sp and "online" not in sp and sp.get("ev") is not None
+    # 관전 중 내 구역은 일시 대기 (웨이브가 흐르지 않는다) + 조작 잠금
+    a.minerals = 5000
+    g.cmd(a, {"t": "start"})
+    # start 는 관전 중 잠겨 있으므로 실패해야 한다
+    assert not a.wave_active
+    assert "관전" in (g.cmd(a, {"t": "summon", "k": "marine", "x": 9, "y": 12}) or "")
+    assert "관전" in (g.cmd(a, {"t": "move", "ids": [1], "x": 9, "y": 12}) or "")
+    # B 를 관전 중 A 의 기존 유닛/자원 상태는 그대로
+    assert len(a.units) == 1 and a.units[1].x == 10.5
+    # 관전 종료 → 내 구역 복귀
+    assert g.cmd(a, {"t": "spectate", "id": None}) is None
+    assert a.watch_id is None and g.snapshot(a).get("spec") is None and g.snapshot(a)["watch"] is None
+    # 존재하지 않는 대상/자기 자신은 거부
+    assert g.cmd(a, {"t": "spectate", "id": "nope"}) is not None
+    assert g.cmd(a, {"t": "spectate", "id": a.id}) is not None
+    # 관전 중 대상이 사라지면 specGone
+    g.cmd(a, {"t": "spectate", "id": b.id})
+    g.sessions.pop(b.id, None)
+    assert g.snapshot(a).get("specGone") == 1
+    print("  spectate OK — 실시간 상대 유닛 %d·적 %d · 관전 중 내 구역 정지/조작 잠금 · 복귀 · specGone" % (
+        len(sp["p"]["un"]), len(sp["p"]["mo"])))
 
 
 def test_save_restore():
     g = new_game()
     p = start(g)
     p.minerals = 2000
-    p.summon("marine", *plat_tiles(1)[0])
-    p.summon("zealot", *lane_tiles(1)[0])
-    p.weapon, p.armor_lv, p.adrenal, p.crit, p.luck = 3, 2, 1, 4, 2
+    p.summon("marine", *lane_tiles(2)[1])
+    p.summon("zealot", *center_tile_at(sim.CL_LEN * 0.55))
+    p.weapon, p.armor_lv, p.adrenal, p.crit, p.luck, p.supply = 3, 2, 1, 4, 2, 2
     p.lives = 640
     p.speed = 3
     u = list(p.units.values())[0]
     u.hp = u.maxhp * 0.5
     save = p.save_state()
-    assert save["v"] == sim.SAVE_VERSION and len(save["units"]) == 2
+    assert save["v"] == sim.SAVE_VERSION == 6 and len(save["units"]) == 2 and save["supply"] == 2
     norm = sim.normalize_save(save)
     assert norm["lives"] == 640 and norm["armor"] == 2 and norm["crit"] == 4 and norm["luck"] == 2
-    assert norm["speed"] == 3 and len(norm["units"]) == 2
+    assert norm["supply"] == 2 and norm["speed"] == 3 and len(norm["units"]) == 2
     assert norm["units"][0][3] <= 1.0
-    # 통로 위 유닛도 세이브에 남는다
-    assert any(sim.LAYOUT[r[2]][r[1]] == "." for r in norm["units"]), norm["units"]
+    # 회색 전장 바닥(어디든) 유닛도 세이브에 남는다
+    assert all(sim.LAYOUT[r[2]][r[1]] == '.' for r in norm["units"]), norm["units"]
     g2 = new_game()
     p2 = start(g2)
     assert g2.cmd(p2, {"t": "restore", "save": save}) is None
-    assert len(p2.units) == 2 and p2.weapon == 3 and p2.crit == 4 and p2.speed == 3
+    assert len(p2.units) == 2 and p2.weapon == 3 and p2.crit == 4 and p2.speed == 3 and p2.supply == 2
+    assert p2.supply_cap() == 27
     assert p2.ready and not p2.wave_active and p2.stage == 0
-    # 옛 버전 세이브는 새 판으로 (최고 기록 유지)
+    # 옛 버전 세이브(v3·v4·v5)는 새 판으로 (최고 기록 유지)
     for old in ({"v": 3, "stage": 12, "lives": 12, "minerals": 5000, "weapon": 4, "armor": 3,
                  "adrenal": 2, "kills": 300, "best": 11, "units": [["marine", 5, 4]]},
                 {"v": 4, "stage": 20, "lives": 900, "minerals": 900, "weapon": 5, "armor": 4,
-                 "adrenal": 3, "kills": 900, "best": 19, "units": [["tank", 7, 4]]}):
+                 "adrenal": 3, "kills": 900, "best": 15, "units": [["tank", 7, 4]]},
+                {"v": 5, "stage": 24, "lives": 700, "minerals": 1500, "weapon": 6, "armor": 5,
+                 "adrenal": 4, "crit": 2, "luck": 1, "kills": 1200, "best": 23, "units": [["marine", 4, 4]]}):
         no = sim.normalize_save(old)
         assert no["v"] == sim.SAVE_VERSION and no["units"] == [] and no["stage"] == 1
-        assert no["best"] == old["best"]
-    print("  save/restore OK — v%d · 유닛 %d(통로 포함) · 공격%d/방어%d/공속%d/치명%d/뽑기%d · 배속%d" % (
-        save["v"], len(norm["units"]), norm["weapon"], norm["armor"], norm["adrenal"],
-        norm["crit"], norm["luck"], norm["speed"]))
+        assert no["best"] == min(15, old["best"]) or no["best"] == old["best"]
+    print("  save/restore OK — v6 · 유닛 %d · 공격%d/방어%d/공속%d/치명%d/뽑기%d/인구%d · 배속%d · 옛 세이브는 새 판" % (
+        len(norm["units"]), norm["weapon"], norm["armor"], norm["adrenal"],
+        norm["crit"], norm["luck"], norm["supply"], norm["speed"]))
 
 
 def test_online_and_board():
@@ -640,13 +859,15 @@ def test_online_and_board():
     b = one_player(g, "둘째")
     run(g, 0.2)
     lst = g.online_list(a.token)
-    assert len(lst) == 2 and any(q["me"] for q in lst)
+    assert len(lst) == 2 and any(q["me"] for q in lst) and all(q.get("id") for q in lst)
     p = a
     p.minerals = 30000
-    for i, t in enumerate(plat_tiles(12)):
-        p.summon(["battlecruiser", "reaver", "tank", "archon"][i % 4], *t)
-    for t in lane_tiles(6):
+    dt = defense_tiles()
+    for i, t in enumerate(dt[8:17]):
+        p.summon(["battlecruiser", "reaver", "tank", "archon", "battlecruiser", "reaver", "tank", "archon", "battlecruiser"][i], *t)
+    for t in dt[:5]:
         p.summon("torrasque", *t)
+    assert len(p.units) == 14
     g.cmd(p, {"t": "start"})
     for _ in range(6000):
         g.tick(0.05)
@@ -654,39 +875,20 @@ def test_online_and_board():
             break
     assert p.cleared >= 1
     top = g.leaderboard(10, p.token)
-    assert top and top[0]["b"] >= 1
+    assert top and top[0]["b"] >= 1 and top[0]["b"] <= 15
     ann = g.ann[-1]
-    assert "돌파" in ann["msg"] and "테스터" in ann["msg"]
-    print("  announce/board OK — '%s' · TOP1 %s(%d)" % (ann["msg"], top[0]["n"], top[0]["b"]))
+    assert "돌파" in ann["msg"] and "테스터" in ann["msg"] and "Round 1" in ann["msg"]
+    print("  announce/board OK — '%s' · TOP1 %s(R%d)" % (ann["msg"], top[0]["n"], top[0]["b"]))
 
 
-def test_thirty_stages_clearable():
-    """봇: 앞줄 탱커 + 뒷줄 광역 + 업글로 30라운드 최종 보스까지."""
-    random.seed(3)
-    g = new_game()
-    p = start(g)
-    p.minerals = 100000
-    for i, t in enumerate(lane_tiles(30)[:26]):
-        p.summon(["torrasque", "zealot", "goliath", "dragoon", "zealot"][i % 5], *t)
-    for i, t in enumerate(plat_tiles(60)[:52]):
-        p.summon(["tank", "reaver", "hightemplar", "archon", "guardian", "kerrigan",
-                  "battlecruiser", "tank"][i % 8], *t)
-    for _ in range(12):
-        for kind in ("weapon", "armor", "adrenal", "crit", "luck"):
-            p.global_up(kind)
-    for n in range(1, 31):
-        p.minerals = 100000
-        assert p.ready and not p.wave_active, n
-        assert g.cmd(p, {"t": "start"}) is None
-        for _ in range(14000):
-            g.tick(0.05)
-            if p.over or (p.ready and not p.wave_active):
-                break
-        assert not (p.over and not p.victory), "STAGE %d 패배 (킬 %d, HP %.0f)" % (n, p.kills, p.lives)
-        if p.victory:
-            break
-    assert p.victory, "30라운드 최종 클리어 실패"
-    print("  30 stage clear OK — 킬 %d · 생명 %.0f/%.0f · 유닛 %d" % (p.kills, p.lives, sim.BASE_HP, len(p.units)))
+def test_fifteen_rounds_clearable():
+    """밸런스 봇: 15라운드(Round 1 ~ Final 15) 완주 확인."""
+    import balance
+    for sd in (0, 3):
+        p = balance.run_seed(sd)
+        assert p.victory and p.cleared == sim.WAVE_MAX == 15, ("seed", sd, "Round", p.cleared, "lives", p.lives)
+    print("  Final 15 clear OK — 봇 15라운드 완주 (seed 0/3) · 유닛 %d/%d · 생명 %.0f" % (
+        len(p.units), p.supply_cap(), p.lives))
 
 
 if __name__ == "__main__":
