@@ -316,7 +316,7 @@ PREP_FIRST = 25.0
 PREP_NEXT = 16.0
 WAVE_MAX = 30
 TICK = 0.05
-SAVE_VERSION = 3         # v3: 성큰·포탑 제거 — 순수 개인 물량막기(유닛 배치 + 생명 건물 HP)
+SAVE_VERSION = 4         # v4: 광폭(3칸) 통로 맵 개편 — 옛 세이브는 새 판으로 시작(최고 기록은 유지)
 # 소용돌이 맵 경로(145칸)에 맞춘 이동속도·스폰 간격 배율 (render.js MSPEED_SCALE 과 맞춤)
 SPEED_SCALE = 1.6
 SPAWN_INT_EARLY = 0.45
@@ -433,11 +433,21 @@ def normalize_save(save):
     except Exception:
         return None
     stage = max(1, min(999, stage))
-    old_layout = False
     try:
-        old_layout = "v" in save and int(save["v"]) != SAVE_VERSION
+        ver = int(save.get("v"))
     except Exception:
-        old_layout = True
+        ver = 0
+    # 맵이 바뀌었으니 옛 버전 세이브는 진행을 이어가지 않고 '새 판'으로 안전하게 시작한다.
+    # (TOP10 최고 기록은 저장된 best 로 유지)
+    if ver != SAVE_VERSION:
+        return {
+            "v": SAVE_VERSION, "stage": 1,
+            "best": _num(save.get("best"), 0, 999, max(0, stage - 1)),
+            "lives": int(BASE_HP), "minerals": START_MIN,
+            "weapon": 0, "armor": 0, "adrenal": 0,
+            "civ": START_CIV, "kills": 0, "units": [],
+        }
+    old_layout = False
     units, useen = [], set()
     for row in ([] if old_layout else (save.get("units") or []))[:140]:
         if not isinstance(row, (list, tuple)) or len(row) < 3:
