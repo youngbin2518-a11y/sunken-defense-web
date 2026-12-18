@@ -549,3 +549,18 @@ body.tiny-land #selPanel{display:none}
 #nextWave .bd.air{border-color:#7fd6ff;color:#bfeaff}
 #nextWave .bd.mini{border-color:#c79aff;color:#e2ccff}
 @keyframes nwIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* ---- 배속 토글 1x/2x/3x (STAGE 배지 오른쪽) ---- */
+#speedBar{position:absolute;top:9px;left:250px;z-index:12;display:flex;gap:3px;
+  background:rgba(10,16,24,.72);border:1px solid var(--line);border-radius:7px;padding:2px}
+#speedBar .spd{width:30px;height:19px;padding:0;border:1px solid transparent;border-radius:5px;
+  background:transparent;color:#8b9bad;font:900 10.5px/1 monospace;letter-spacing:.5px;cursor:pointer}
+#speedBar .spd:hover{color:var(--txt);background:rgba(90,120,150,.22)}
+#speedBar .spd.on{color:#0b1016;background:linear-gradient(#ffe9a3,#e8c877);border-color:#fff0c0;
+  box-shadow:0 0 8px rgba(232,200,119,.45)}
+#hudBlock{font-size:9.5px;color:#8b9bad}
+#hudBlock b{color:var(--teal)}
+body.mobile-land #speedBar{position:fixed;top:3px;left:238px;padding:1px;z-index:34}
+body.mobile-land #stageBadge{max-width:132px;overflow:hidden;white-space:nowrap}
+body.mobile-land #speedBar .spd{width:26px;height:17px;font-size:9.5px}
+@media (max-width:520px){ #speedBar{left:auto;right:96px;top:6px} #speedBar .spd{width:26px;height:18px;font-size:9.5px} }
