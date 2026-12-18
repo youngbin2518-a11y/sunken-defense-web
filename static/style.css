@@ -406,3 +406,101 @@ button{font-family:inherit;color:inherit;cursor:pointer}
   #cmdTabs .ctab{font-size:9px;letter-spacing:0;padding:2px 0}
   #cmdCard.scroll{grid-auto-rows:minmax(44px,1fr)}
 }
+
+/* =========================================================================
+   가로 모드 (모바일) — 90도 강제 회전 + 왼쪽 큰 맵 / 오른쪽 컴팩트 레일
+   ========================================================================= */
+body.land-rot{position:fixed;top:0;left:0;overflow:hidden;transform-origin:0 0;
+  background:#04070b}
+body.land-rot #app{width:100%;height:100%}
+body.land-rot .overlay{position:absolute;inset:0}
+
+body.mobile-land{--rail-w:300px}
+body.mobile-land #app{display:grid;grid-template-columns:minmax(0,1fr) var(--rail-w);
+  grid-template-rows:auto minmax(0,1fr);height:100%;width:100%}
+body.mobile-land #topbar{grid-column:1 / span 2;grid-row:1;height:27px;gap:6px;padding:0 8px}
+body.mobile-land .brand .b1{font-size:11.5px}
+body.mobile-land .brand .b2{display:none}
+body.mobile-land #annTicker{font-size:9.5px;padding:2px 8px}
+body.mobile-land .tbtn{width:25px;height:21px;font-size:11px}
+body.mobile-land .tbtn.wide{width:auto;font-size:9px;padding:0 7px;white-space:nowrap}
+body.mobile-land #midRow{grid-column:1;grid-row:2;min-height:0}
+body.mobile-land #stage{min-height:0;height:100%}
+body.mobile-land #console{
+  grid-column:2;grid-row:2;min-height:0;height:100%;
+  display:flex;flex-direction:column;gap:4px;padding:5px;
+  background:linear-gradient(#101923,#070c12 62%);
+  border-left:2px solid #26343f;border-top:none;
+  box-shadow:inset 1px 0 0 #3a4c60}
+body.mobile-land #miniWrap{display:flex;order:3;flex:1 1 auto;min-height:0;border-width:1.5px;overflow:hidden}
+body.mobile-land #minimap{flex:1 1 auto;min-height:0;width:100%;height:auto}
+body.mobile-land #console.shop-open #miniWrap{display:none}
+body.mobile-land #selPanel{order:1;flex:0 0 auto;padding:4px 7px;gap:6px;max-height:62px;overflow:hidden}
+body.mobile-land .wireBox{display:none}
+body.mobile-land .selName{font-size:11.5px}
+body.mobile-land .selGrid{font-size:9.5px;gap:0 8px}
+body.mobile-land .selGrid .ll{display:none}
+body.mobile-land .selGrid .ls{display:inline}
+body.mobile-land .selHint{display:none}
+body.mobile-land #cmdWrap{order:2;flex:0 0 auto;min-height:0;height:auto}
+body.mobile-land #console.shop-open #cmdWrap{flex:1 1 auto;min-height:0}
+body.mobile-land #cmdCard:not(.scroll){flex:0 0 auto;height:82px;grid-template-rows:1fr}
+body.mobile-land #cmdCard.scroll{flex:1 1 auto;min-height:0}
+body.mobile-land #resBar{order:0;flex:0 0 auto;height:27px;font-size:12.5px;padding:1px 6px;gap:4px}
+body.mobile-land #cmdTabs{order:1;flex:0 0 auto}
+body.mobile-land #cmdTabs .ctab{font-size:10px;letter-spacing:0;padding:3px 0}
+body.mobile-land #cmdCard{flex:1 1 auto;min-height:0;gap:5px;padding:5px;
+  grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr)}
+body.mobile-land #cmdCard.scroll{grid-template-rows:none;grid-auto-rows:minmax(50px,1fr)}
+body.mobile-land .cmdBtn .lb{font-size:10px}
+body.mobile-land .cmdBtn .key,body.mobile-land .cmdBtn .cost{font-size:9.5px}
+body.mobile-land #btnStart{bottom:12px;font-size:14px;padding:9px 20px}
+body.mobile-land #btnAuto{right:8px;bottom:8px;font-size:9px;padding:2px 8px}
+body.mobile-land #buildHint{left:8px;right:8px;bottom:8px;transform:none;max-width:none;text-align:center;font-size:10px}
+body.mobile-land #toasts{bottom:46px}
+body.mobile-land .toast{font-size:10.5px}
+body.mobile-land #banner{font-size:22px;top:26%}
+body.mobile-land #banner .sub{font-size:11px}
+body.mobile-land #annBanner{top:5px;font-size:10.5px;padding:3px 10px}
+/* 상단 HUD(스테이지/접속자)는 탑바 빈 공간으로 옮겨 맵을 가리지 않게 한다 */
+body.mobile-land #annTicker{display:none}
+body.mobile-land #stageBadge{position:fixed;top:2px;left:98px;z-index:32;padding:2px 7px;
+  background:rgba(8,14,20,.92);border-color:#35495e;gap:5px}
+body.mobile-land #stageBadge b{font-size:14px}
+body.mobile-land #stageName{display:inline;font-size:10px;max-width:112px;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap;margin-left:2px}
+body.mobile-land #onlineBar{position:fixed;top:3px;left:292px;z-index:32;height:21px;
+  font-size:9px;max-width:calc(100% - 470px);gap:4px;background:rgba(8,14,20,.9)}
+body.mobile-land .obChip{font-size:9px;padding:0 6px}
+body.mobile-land #resHud{top:5px;right:5px;min-width:104px;font-size:9.5px;padding:3px 6px;gap:1px}
+body.mobile-land #resHud .res-row.small{font-size:8.5px}
+body.mobile-land #nextWave{font-size:10px;padding:2px 7px;gap:4px}
+body.mobile-land #nextWave .nwName{font-size:10.5px}
+body.mobile-land #rankPanel{position:fixed;top:0;right:0;bottom:0;left:auto;
+  width:min(300px,86vw);transform:translateX(103%);border-left:2px solid #4a6076;z-index:45}
+body.mobile-land #rankPanel.open{transform:none}
+body.mobile-land .rankClose{display:block}
+body.mobile-land .helpGrid{grid-template-columns:1fr 1fr;gap:10px;font-size:11px}
+body.mobile-land .bigPanel{max-height:96%;padding:10px 14px;gap:8px}
+body.mobile-land .logoTitle{font-size:19px}
+body.mobile-land .lobbyHelp p{font-size:10.5px}
+body.tiny-land{--rail-w:262px}
+body.tiny-land #selPanel{display:none}
+
+/* 다음 웨이브 예고 칩 (입구 위) */
+#nextWave{position:absolute;z-index:12;display:flex;align-items:center;gap:5px;pointer-events:none;
+  padding:3px 9px;border-radius:12px;font-size:11px;color:#ffe9c0;white-space:nowrap;
+  background:linear-gradient(180deg,rgba(42,26,10,.94),rgba(18,11,5,.94));
+  border:1px solid #a8792c;box-shadow:0 2px 12px rgba(0,0,0,.55),0 0 16px rgba(232,180,90,.22);
+  animation:nwIn .3s ease-out}
+#nextWave.boss{border-color:#ff6a4a;color:#ffd6c8;box-shadow:0 2px 12px rgba(0,0,0,.55),0 0 18px rgba(255,90,60,.4)}
+#nextWave .nwTag{font-size:8.5px;letter-spacing:1px;color:#ffcf8a;background:rgba(120,80,20,.55);
+  border-radius:8px;padding:1px 6px}
+#nextWave .nwName{font-weight:800;font-size:11.5px}
+#nextWave .nwCount{color:#ffd166;font-weight:800}
+#nextWave .bd{font-style:normal;font-size:8.5px;padding:1px 5px;border-radius:8px;
+  border:1px solid #6d8ba6;color:#cfe6ff}
+#nextWave .bd.boss{border-color:#ff7a5a;color:#ffc0b0}
+#nextWave .bd.air{border-color:#7fd6ff;color:#bfeaff}
+#nextWave .bd.mini{border-color:#c79aff;color:#e2ccff}
+@keyframes nwIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
