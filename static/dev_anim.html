@@ -9,7 +9,7 @@
 </style>
 </head>
 <body>
-<canvas id="sheet" width="1400" height="1180"></canvas>
+<canvas id="sheet" width="1480" height="1180"></canvas>
 <script src="/static/js/art.js"></script>
 <script>
   ART.init();
@@ -18,7 +18,7 @@
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
   window.__animSheetReady = false;
 
-  // 원작 스프라이트 25종 전체 — 각 유닛의 8프레임 걷기/비행 시트
+  // 원작 스프라이트 25종 전체 — 실제 리마스터(SCR) 다프레임 + 부위별 메시 워프 8프레임
   const KEYS = ['zergling', 'marine', 'zealot', 'firebat', 'vulture', 'hydralisk', 'dragoon', 'goliath',
     'ghost', 'mutalisk', 'darktemplar', 'hightemplar', 'tank', 'lurker', 'reaver', 'archon', 'guardian',
     'ultralisk', 'torrasque', 'rayner', 'kerrigan', 'battlecruiser', 'scourge', 'siegetank', 'hero_archon'];
@@ -35,20 +35,31 @@
     bg.addColorStop(0, '#1b2533'); bg.addColorStop(0.55, '#0d131c'); bg.addColorStop(1, '#05070c');
     g.fillStyle = bg; g.fillRect(0, 0, cv.width, cv.height);
     g.fillStyle = '#e8c877'; g.font = 'bold 16px monospace';
-    g.fillText('MULTI-FRAME MOTION SHEETS — 8프레임 걷기 · 뛰기 · 날갯짓 (부위별 메시 워프)', 16, 28);
+    g.fillText('MULTI-FRAME MOTION SHEETS — 실제 리마스터(SCR) 프레임 + 부위별 메시 워프', 16, 28);
     g.fillStyle = '#9fb4c7'; g.font = '11px monospace';
-    g.fillText('각 줄: 8프레임 시트 (다리 교차 · 몸통 바운스/신축 · 꼬리 물결 · 날개 퍼덕임 · 포탑/머리 흔들)', 16, 46);
+    g.fillText('★ = starcraft.fandom.com SCR 인게임 GIF 에서 추출한 실제 다프레임 (배경 투명 · 128×128 · 접지선 통일)', 16, 46);
+    g.fillStyle = '#7f93a8'; g.font = '11px monospace';
+    g.fillText('나머지 = 128×128 리마스터 고화질 스틸을 부위별로 변형한 8프레임 걷기·날갯짓 시트', 16, 62);
 
-    const cell = 42, rowH = 84, perCol = 13, colW = 692;
+    const rows = 13, perCol = rows, colW = 732;
+    const maxF = Math.max(...KEYS.map(k => (ART.animFrames(k) || []).length), 8);
+    const cell = Math.min(46, Math.floor((colW - 118) / maxF)) - 3;
+    const rowH = Math.max(cell + 30, 72);
+    g.fillStyle = '#dfe9f2'; g.font = '10px monospace';
+    g.fillText('실제 리마스터 프레임: ' + ART.sheetKeys().filter(k => ART.usesSheet(k)).join(', '), 16, 84);
+
     KEYS.forEach((k, idx) => {
       const col = Math.floor(idx / perCol), row = idx % perCol;
-      const ox = 14 + col * colW, oy = 62 + row * rowH;
+      const ox = 14 + col * colW, oy = 96 + row * rowH;
       const frs = ART.animFrames(k) || [];
-      g.fillStyle = 'rgba(30,44,60,0.35)'; g.fillRect(ox, oy, colW - 14, rowH - 6);
-      g.fillStyle = '#cfe0ee'; g.font = 'bold 10.5px monospace';
-      g.fillText(k + ' (' + frs.length + 'f)', ox + 4, oy + 12);
+      const real = ART.usesSheet(k);
+      g.fillStyle = real ? 'rgba(60,52,22,0.55)' : 'rgba(30,44,60,0.35)';
+      g.fillRect(ox, oy, colW - 14, rowH - 5);
+      if (real) { g.strokeStyle = 'rgba(232,200,119,0.75)'; g.lineWidth = 1; g.strokeRect(ox + 0.5, oy + 0.5, colW - 15, rowH - 6); }
+      g.fillStyle = real ? '#ffe6a3' : '#cfe0ee'; g.font = 'bold 10.5px monospace';
+      g.fillText((real ? '★ ' : '') + k + ' (' + frs.length + 'f' + (real ? ' 실제' : '') + ')', ox + 4, oy + 13);
       for (let i = 0; i < frs.length; i++) {
-        const x = ox + 104 + i * (cell + 4), y = oy + 4;
+        const x = ox + 108 + i * (cell + 3), y = oy + 4;
         g.fillStyle = 'rgba(120,160,200,0.07)'; g.fillRect(x, y, cell, cell);
         g.drawImage(frs[i], x, y, cell, cell);
         if (i === 0) { g.strokeStyle = 'rgba(232,200,119,0.7)'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, cell - 1, cell - 1); }
