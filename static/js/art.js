@@ -88,6 +88,32 @@ const ART = (() => {
   const TAU = Math.PI * 2;
   const OUT = 'rgba(5,7,12,0.78)';
 
+  // =====================================================================
+  // 원작 스타크래프트(리마스터) 유닛 스프라이트 — static/sprites/{key}.png
+  // 로드 완료된 스프라이트를 우선 사용하고, 로딩 중/누락 시에만 기존 벡터 폴백
+  // =====================================================================
+  const SPR_KEYS = ['zergling', 'marine', 'zealot', 'firebat', 'vulture', 'hydralisk', 'dragoon', 'goliath',
+    'ghost', 'mutalisk', 'darktemplar', 'hightemplar', 'tank', 'siegetank', 'lurker', 'reaver', 'archon',
+    'guardian', 'ultralisk', 'torrasque', 'rayner', 'kerrigan', 'battlecruiser', 'scourge', 'hero_archon'];
+  const SPR = {};
+  let sprReady = 0;
+  function preloadSprites() {
+    SPR_KEYS.forEach((k) => {
+      if (SPR[k]) return;
+      const im = new Image();
+      im.decoding = 'async';
+      im.onload = () => { SPR[k] = im; sprReady++; };
+      im.onerror = () => { SPR[k] = null; };
+      im.src = '/static/sprites/' + k + '.png';
+      SPR[k] = im;
+    });
+  }
+  function hasSprite(key) {
+    const im = SPR[key];
+    return !!(im && im.complete && im.naturalWidth > 0);
+  }
+  function spritesReady() { return SPR_KEYS.every(hasSprite); }
+
   // ---------------------------------------------------------------- 색 유틸
   const _rgbCache = new Map();
   function rgb(hex) {
@@ -642,19 +668,23 @@ const ART = (() => {
   // 유닛 스프라이트
   // =====================================================================
   const AD_HOC = {
-    kerrigan: { w: 36, h: 40, pw: 32, ph: 35, bar: 36, fly: 0, race: 'zerg', name: '케리건' },
-    rayner: { w: 26, h: 34, pw: 18, ph: 24, bar: 22, fly: 0, race: 'terran', name: '짐 레이너' },
+    kerrigan: { w: 36, h: 40, pw: 34, ph: 38, bar: 36, fly: 1, race: 'zerg', name: '케리건' },
+    rayner: { w: 26, h: 34, pw: 20, ph: 26, bar: 22, fly: 0, race: 'terran', name: '짐 레이너' },
+    tank: { w: 34, h: 38, pw: 34, ph: 30, bar: 30, fly: 0, race: 'terran', name: '시즈 탱크' },
+    lurker: { w: 32, h: 26, pw: 32, ph: 24, bar: 28, fly: 0, race: 'zerg', name: '러커' },
   };
   function dimsOf(T) { return MSPR[T] || AD_HOC[T] || { w: 26, h: 21, pw: 16, ph: 13, bar: 18, fly: 0, race: 'zerg' }; }
+  /** 원작 스프라이트 정사각 박스 크기(px) — 벡터 폴백 크기와 같은 시각 크기 */
+  function sprBox(D) { return Math.max(D.pw, D.ph) * PIX * (D.sc || 1); }
 
   const ALLY_SPR = {
     // 저그
     zergling: { type: 'zergling' }, hydralisk: { type: 'hydralisk' }, mutalisk: { type: 'mutalisk' },
     guardian: { type: 'guardian' }, torrasque: { type: 'torrasque' }, kerrigan: { type: 'kerrigan' },
-    lurker: { tower: 5 },
+    lurker: { type: 'lurker' },
     // 테란
     marine: { type: 'marine' }, firebat: { type: 'firebat' }, vulture: { type: 'vulture' },
-    goliath: { type: 'goliath' }, tank: { tower: 4 }, ghost: { type: 'ghost' },
+    goliath: { type: 'goliath' }, tank: { type: 'tank' }, ghost: { type: 'ghost' },
     rayner: { type: 'rayner' }, battlecruiser: { type: 'battlecruiser' },
     // 프로토스
     zealot: { type: 'zealot' }, dragoon: { type: 'dragoon' }, hightemplar: { type: 'hightemplar' },
@@ -662,6 +692,7 @@ const ART = (() => {
   };
 
   function typeSprite(type, fr) {
+    if (hasSprite(type)) return SPR[type];          // 원작 스프라이트 우선
     const D = dimsOf(type);
     const key = 'u_' + type + '_' + fr;
     let cv = cache.get(key);
@@ -670,6 +701,7 @@ const ART = (() => {
   }
   function allySprite(key, fr) {
     const A = ALLY_SPR[key] || ALLY_SPR.zergling;
+    if (hasSprite(A.type)) return SPR[A.type];
     const ck = 'a_' + key + '_' + fr;
     let cv = cache.get(ck);
     if (!cv) {
@@ -680,37 +712,79 @@ const ART = (() => {
     return cv;
   }
   function unitSprite(ti, fr) { return typeSprite(MTYPES[ti], fr); }
+  /** 아군 유닛 크기(px) — HUD 아이콘/와이어 스케일 계산용 */
+  function allySize(key) {
+    const A = ALLY_SPR[key] || ALLY_SPR.zergling;
+    return sprBox(dimsOf(A.type));
+  }
 
-  function drawAlly(ctx, key, x, y, time, aim) {
+  /** 원작 스프라이트를 모션(기울기·바운스·반동·좌우반전)과 함께 그린다 (하단 중앙 기준) */
+  function blitSprite(ctx, img, x, y, w, h, flip, rot, sc) {
+    ctx.save();
+    ctx.translate(x, y);
+    if (rot) ctx.rotate(rot);
+    const k = sc || 1;
+    if (flip) ctx.scale(-k, k); else ctx.scale(k, k);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, -w / 2, -h, w, h);
+    ctx.restore();
+  }
+
+  function drawAlly(ctx, key, x, y, time, aim, recoil) {
     const A = ALLY_SPR[key] || ALLY_SPR.zergling;
     if (A.tower != null) {
       drawTower(ctx, A.tower, x, y, time, { aim: aim != null ? aim : -1.2, fa: -99 });
       return;
     }
     const D = dimsOf(A.type);
-    const hover = D.fly || A.type === 'archon' || A.type === 'kerrigan';
-    const fr = ((Math.floor(time * (hover ? 10 : 6) + (x * 0.031 + y * 0.017)) % NF) + NF) % NF;
-    const spr = allySprite(key, fr);
-    const w = D.pw * PIX, h = D.ph * PIX;
-    const bob = hover ? Math.sin(time * 2.6 + x * 0.05) * 1.8 : 0;
-    groundShadow(ctx, x, y + 1 + (hover ? 6 : 0), w * 0.42, h * 0.16, hover ? 0.3 : 0.44);
+    const hover = D.fly || A.type === 'archon' || A.type === 'kerrigan' || A.type === 'hero_archon';
+    const seed = x * 0.031 + y * 0.017;
+    const fr = ((Math.floor(time * (hover ? 10 : 6) + seed) % NF) + NF) % NF;
+    const useSpr = hasSprite(A.type);
+    const spr = useSpr ? SPR[A.type] : allySprite(key, fr);
+    const box = sprBox(D);
+    const w = useSpr ? box : D.pw * PIX, h = useSpr ? box : D.ph * PIX;
+    const rc = Math.max(0, recoil || 0);
+    const flip = aim != null && Math.cos(aim) < -0.05;
+    const bob = hover ? Math.sin(time * 2.6 + x * 0.05) * 1.8 : Math.sin(time * 3.1 + seed) * 0.55;
+    const tilt = hover ? Math.sin(time * 1.9 + seed * 2.3) * 0.045 : Math.sin(time * 3.1 + seed) * 0.022;
+    // 공격 반동: 조준 반대쪽으로 살짝 밀림 + 몸이 팝
+    const ox = rc ? -Math.cos(aim || 0) * 3.4 * rc : 0;
+    const oy = rc ? -Math.sin(aim || 0) * 1.4 * rc : 0;
+    const pop = 1 + rc * 0.07;
+    const drawX = x + ox, drawY = y + bob + oy;
+    groundShadow(ctx, x, y + 1 + (hover ? 6 : 0), (useSpr ? w * 0.34 : w * 0.42), (useSpr ? h * 0.1 : h * 0.16), hover ? 0.3 : 0.44);
     // 아군 발판 링(파란) — 유닛 아래 바닥에
     ctx.save();
     ctx.strokeStyle = 'rgba(110,205,255,0.6)'; ctx.lineWidth = 1.3;
-    ctx.beginPath(); ctx.ellipse(x, y + 1, w * 0.4, h * 0.14, 0, 0, TAU); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(x, y + 1, (useSpr ? w * 0.34 : w * 0.4), (useSpr ? h * 0.1 : h * 0.14), 0, 0, TAU); ctx.stroke();
     ctx.strokeStyle = 'rgba(60,140,220,0.25)'; ctx.lineWidth = 2.6;
-    ctx.beginPath(); ctx.ellipse(x, y + 1, w * 0.4, h * 0.14, 0, 0, TAU); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(x, y + 1, (useSpr ? w * 0.34 : w * 0.4), (useSpr ? h * 0.1 : h * 0.14), 0, 0, TAU); ctx.stroke();
     ctx.restore();
-    if (A.type === 'archon' || A.type === 'kerrigan') {
+    // 사이오닉/영웅 오라
+    const auraCol = A.type === 'kerrigan' ? 'rgba(200,100,255,0.34)' : A.type === 'hero_archon' ? 'rgba(255,215,120,0.45)' : A.type === 'archon' ? 'rgba(120,200,255,0.42)' : null;
+    if (auraCol) {
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
       const p = 0.85 + Math.sin(time * 4 + x * 0.1) * 0.15;
-      ctx.fillStyle = rgrad(ctx, x, y - h * 0.52 + bob, 1, w * 0.72 * p,
-        [[0, A.type === 'kerrigan' ? 'rgba(200,100,255,0.34)' : 'rgba(120,200,255,0.42)'], [1, 'rgba(40,90,200,0)']]);
-      ctx.beginPath(); ctx.arc(x, y - h * 0.52 + bob, w * 0.72 * p, 0, TAU); ctx.fill();
+      ctx.fillStyle = rgrad(ctx, x, y - h * 0.52 + bob, 1, w * 0.62 * p, [[0, auraCol], [1, 'rgba(40,90,200,0)']]);
+      ctx.beginPath(); ctx.arc(x, y - h * 0.52 + bob, w * 0.62 * p, 0, TAU); ctx.fill();
       ctx.restore();
     }
-    blit(ctx, spr, x, y + bob, w, h, false);
-    if (A.type === 'battlecruiser') engineGlow(ctx, x, y + bob, w, h, time, false);
+    if (useSpr) {
+      // 호버 추진/부유 글로우
+      if (hover && A.type !== 'battlecruiser' && !auraCol) {
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        const p = 0.7 + Math.sin(time * 5 + seed) * 0.3;
+        ctx.fillStyle = rgrad(ctx, x, y - 2, 1, w * 0.22 * p, [[0, 'rgba(140,230,255,0.42)'], [1, 'rgba(40,110,220,0)']]);
+        ctx.beginPath(); ctx.ellipse(x, y - 2, w * 0.22 * p, w * 0.08 * p, 0, 0, TAU); ctx.fill();
+        ctx.restore();
+      }
+      blitSprite(ctx, spr, drawX, drawY, w, h, flip, tilt + (rc ? rc * 0.05 * (flip ? 1 : -1) : 0), pop);
+      if (A.type === 'battlecruiser') engineGlow(ctx, drawX, drawY, w, h * 0.45, time, flip);
+    } else {
+      blit(ctx, spr, drawX, drawY, w, h, flip);
+      if (A.type === 'battlecruiser') engineGlow(ctx, drawX, drawY, w, h, time, flip);
+    }
   }
 
   // ------------------------------------------------------------ 유닛 몸체
@@ -1600,25 +1674,34 @@ const ART = (() => {
     const fr = hover
       ? (((Math.floor(time * 10 + phase * 1.7) % NF) + NF) % NF)
       : (((Math.floor(phase * 2.4 + (atk ? time * 12 : 0)) % NF) + NF) % NF);
-    const spr = unitSprite(ti, fr);
+    const useSpr = hasSprite(T);
+    const spr = useSpr ? SPR[T] : unitSprite(ti, fr);
     const sm = (M.sc || 1) * scale;
-    const w = M.pw * PIX * sm, h = M.ph * PIX * sm;
-    const bob = hover ? Math.sin(time * 3.0 + phase * 2.0) * 2.2 : lunge * 0.8;
+    const box = Math.max(M.pw, M.ph) * PIX * sm;
+    const w = useSpr ? box : M.pw * PIX * sm, h = useSpr ? box : M.ph * PIX * sm;
+    // 보행 바운스·기울기 (지상) / 부유 흔들림 (공중)
+    const step = Math.sin(time * 8.5 + phase * 2.7);
+    const bob = hover ? Math.sin(time * 3.0 + phase * 2.0) * 2.2 : lunge * 0.8 + Math.abs(step) * 0.9;
+    const tilt = hover ? Math.sin(time * 2.1 + phase * 1.3) * 0.05 : step * 0.035;
     const shOff = hover ? 8 : 0;
     // 부드러운 바닥 그림자
-    groundShadow(ctx, x + 1.2, y + 1 + shOff, w * 0.46, h * 0.17, hover ? 0.26 : 0.44);
+    groundShadow(ctx, x + 1.2, y + 1 + shOff, (useSpr ? w * 0.36 : w * 0.46), (useSpr ? h * 0.11 : h * 0.17), hover ? 0.26 : 0.44);
     // 몬스터 종족 발광 오라(은은한 적대감)
     if (T === 'archon' || T === 'hero_archon') {
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
       const p = 0.86 + Math.sin(time * 4.4 + phase) * 0.14;
-      ctx.fillStyle = rgrad(ctx, x, y - h * 0.52 + bob, 1, w * 0.74 * p,
+      ctx.fillStyle = rgrad(ctx, x, y - h * 0.52 + bob, 1, w * 0.62 * p,
         [[0, T === 'hero_archon' ? 'rgba(255,220,150,0.4)' : 'rgba(110,200,255,0.4)'], [1, 'rgba(40,90,200,0)']]);
-      ctx.beginPath(); ctx.arc(x, y - h * 0.52 + bob, w * 0.74 * p, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(x, y - h * 0.52 + bob, w * 0.62 * p, 0, TAU); ctx.fill();
       ctx.restore();
     }
-    blit(ctx, spr, x, y + bob, w, h, dirX < 0);
+    if (useSpr) {
+      blitSprite(ctx, spr, x, y + bob, w, h, dirX < 0, tilt * (dirX < 0 ? -1 : 1), 1);
+    } else {
+      blit(ctx, spr, x, y + bob, w, h, dirX < 0);
+    }
     // 연속(실시간) 엔진 맥동 — 프레임 사이를 부드럽게
-    if (T === 'battlecruiser') engineGlow(ctx, x, y + bob, w, h, time, dirX < 0);
+    if (T === 'battlecruiser') engineGlow(ctx, x, y + bob, w, h * (useSpr ? 0.45 : 1), time, dirX < 0);
     // 생명 건물 공격 중: 붉은 타격 섬광
     if (atk) {
       const fl = 0.5 + 0.5 * Math.sin(time * 14 + phase * 3);
@@ -2190,7 +2273,9 @@ const ART = (() => {
   function deathDraw(ctx, ti, x, y, k, dirX) {
     const T = MTYPES[ti], M = MSPR[T];
     const race = M.race;
-    const w = M.pw * PIX * (M.sc || 1), h = M.ph * PIX * (M.sc || 1);
+    const useSpr = hasSprite(T);
+    const sz = Math.max(M.pw, M.ph) * PIX * (M.sc || 1);
+    const w = useSpr ? sz : M.pw * PIX * (M.sc || 1), h = useSpr ? sz : M.ph * PIX * (M.sc || 1);
     ctx.save();
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     if (race === 'zerg') {
@@ -2407,12 +2492,13 @@ const ART = (() => {
     buildTerrain(rows);
   }
 
-  function init() { layoutKey = MAP.LAYOUT.join('/'); buildTerrain(MAP.LAYOUT); }
+  function init() { preloadSprites(); layoutKey = MAP.LAYOUT.join('/'); buildTerrain(MAP.LAYOUT); }
 
   return {
     init, setLayout, drawUnit: drawUnitBody, drawMonster, drawTower, drawBase, drawSpawnPortal: drawEntrance,
     drawEntrance, drawPath, drawAlly, drawCreepPulse,
     drawWire, drawCmdIcon, towerSprite, deathDraw, MSPR, MTYPES, TOWER_NAMES, MCOLOR,
+    SPR_KEYS, hasSprite, spritesReady, allySize,
     terrain: () => terrain, terrainMini: () => terrainMini,
     raceOf: (ti) => (MSPR[MTYPES[ti]] ? MSPR[MTYPES[ti]].race : 'zerg'),
   };

@@ -38,10 +38,10 @@ const G = {
       if (!alive) { HUD.toast('게임 중에만 구매할 수 있습니다', 'warn'); return; }
       const s = HUD.SHOP_INFO.find(q => q.key === c.key);
       if (!s) return;
-      if (me.m < s.cost[0] || me.g < s.cost[1]) { HUD.toast('자원이 부족합니다', 'warn'); SFX.play('err'); return; }
+      if (me.m < s.cost) { HUD.toast('미네랄이 부족합니다', 'warn'); SFX.play('err'); return; }
       G.buildMode = { kind: 'unit', key: c.key, name: s.name, range: s.range, cost: s.cost, desc: s.desc };
       G.sel = null;
-      HUD.hint(`${s.name} (${s.cost[0]} 미네랄${s.cost[1] ? ' + ' + s.cost[1] + ' 가스' : ''}) — 밝은 플랫폼 타일을 선택하세요`, false);
+      HUD.hint(`${s.name} (${s.cost} 미네랄) — 밝은 플랫폼 타일을 선택하세요`, false);
       SFX.play('unit', { key: c.key });
       return;
     }
@@ -130,7 +130,7 @@ function applySnapshot(snap) {
       list.push(m);
     }
     G.me = {
-      i: np.i, n: np.n, r: np.r, c: np.c, l: np.l, lm: np.lm || 1000, k: np.k, m: np.m, g: np.g, civ: np.civ,
+      i: np.i, n: np.n, r: np.r, c: np.c, l: np.l, lm: np.lm || 1000, k: np.k, m: np.m, civ: np.civ,
       wv: np.wv, bw: np.bw, al: np.al, st: np.st, wp: np.wp, ar: np.ar || 0, ad: np.ad,
       tv: np.tv, rem: np.rem, ov: np.ov, vic: np.vic,
       au: np.au || 0, rdy: np.rdy || 0,
@@ -177,7 +177,7 @@ function handleEvent(ev) {
       Renderer.addFx(ev);
       if (ev.t < 0) {
         const un = G.me && (G.me.units || []).find(u => u.id === -ev.t);
-        if (un) un.aim = ev.a;
+        if (un) { un.aim = ev.a; un.shotT = performance.now(); }
       }
       if (ev.w === 'unit') {
         if (ev.st === 'storm' || ev.st === 'scarab') SFX.play('tank');
@@ -229,7 +229,7 @@ function handleEvent(ev) {
       break;
     }
     case 'clear':
-      HUD.toast(`STAGE ${ev.n} 돌파! +${ev.m} 미네랄 +${ev.g} 가스 · 일꾼 +${ev.civ || 2}`, 'good');
+      HUD.toast(`STAGE ${ev.n} 돌파! +${ev.m} 미네랄 · 일꾼 +${ev.civ || 2}`, 'good');
       HUD.banner(`STAGE ${ev.n} 돌파!`, '정비 후 [▶ 스테이지 시작]을 누르세요', false, 2400);
       SFX.play('clear'); SFX.play('coin');
       Save.write(G, true);
@@ -410,7 +410,7 @@ const Input = (() => {
       if (onPath) { ok = false; why = '적 이동 통로에는 배치할 수 없습니다 — 밝은 플랫폼 타일을 고르세요'; }
       else if (!G.buildable || !G.buildable[gy] || !G.buildable[gy][gx]) { ok = false; why = '배치할 수 없는 지형입니다'; }
       else if (G.myUnitsAt.has(gx + ',' + gy) && (gx + ',' + gy) !== ownKey) { ok = false; why = '이미 유닛이 있습니다'; }
-      else if (G.buildMode.kind === 'unit' && G.me && (G.me.m < G.buildMode.cost[0] || G.me.g < G.buildMode.cost[1])) { ok = false; why = '자원이 부족합니다'; }
+      else if (G.buildMode.kind === 'unit' && G.me && G.me.m < G.buildMode.cost) { ok = false; why = '미네랄이 부족합니다'; }
     } else {
       ok = false; why = '배치할 수 없습니다';
     }

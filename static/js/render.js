@@ -244,8 +244,10 @@ const Renderer = (() => {
     // 아군 유닛 (밝은 플랫폼 위)
     const allies = me ? (me.units || []) : [];
     allies.sort((a, b) => a.y - b.y);
+    const nowMs = performance.now();
     for (const u of allies) {
-      ART.drawAlly(ctx, u.key, u.x * 32, u.y * 32, t, u.aim);
+      const rc = u.shotT ? Math.max(0, 1 - (nowMs - u.shotT) / 170) : 0;
+      ART.drawAlly(ctx, u.key, u.x * 32, u.y * 32, t, u.aim, rc);
       if (state.sel && state.sel.kind === 'unit' && state.sel.id === u.id) drawSelection(u, t, 'unit');
     }
     // 몬스터

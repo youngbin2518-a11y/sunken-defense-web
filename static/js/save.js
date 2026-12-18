@@ -46,7 +46,7 @@ const Save = (() => {
     return {
       v: 3, stage: Math.min(30, stage),
       best: Math.max(me.bw || 0, G.stage || 0),
-      lives: Math.max(1, Math.round(me.l || 1)), minerals: me.m, gas: me.g, civ: me.civ || 0,
+      lives: Math.max(1, Math.round(me.l || 1)), minerals: me.m, civ: me.civ || 0,
       weapon: me.wp || 0, armor: me.ar || 0, adrenal: me.ad || 0, kills: me.k,
       nick: me.n, color: me.c,
       units, ts: Date.now(),
