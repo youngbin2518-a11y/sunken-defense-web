@@ -989,6 +989,12 @@ const ART = (() => {
     return cv;
   }
   function unitSprite(ti, fr) { return typeSprite(MTYPES[ti], fr); }
+  /** 몬스터 기본 스프라이트 박스(px, 배율 1 기준) — 화면 크기에 맞춘 축소 계산용 */
+  function monsterBox(ti) {
+    const M = MSPR[MTYPES[ti]] || { pw: 16, ph: 13 };
+    return Math.max(M.pw, M.ph) * PIX * (M.sc || 1);
+  }
+
   /** 아군 유닛 크기(px) — HUD 아이콘/와이어 스케일 계산용 */
   function allySize(key) {
     const A = ALLY_SPR[key] || ALLY_SPR.zergling;
@@ -1007,7 +1013,7 @@ const ART = (() => {
     ctx.restore();
   }
 
-  function drawAlly(ctx, key, x, y, time, aim, recoil) {
+  function drawAlly(ctx, key, x, y, time, aim, recoil, vsc) {
     const A = ALLY_SPR[key] || ALLY_SPR.zergling;
     if (A.tower != null) {
       drawTower(ctx, A.tower, x, y, time, { aim: aim != null ? aim : -1.2, fa: -99 });
@@ -1020,8 +1026,9 @@ const ART = (() => {
     const useSpr = hasSprite(A.type);
     const aFr = useSpr ? animIdx(A.type, time, seed * 1.7) : fr;
     const spr = useSpr ? animFrame(A.type, aFr) : allySprite(key, fr);
-    const box = sprBox(D);
-    const w = useSpr ? box : D.pw * PIX, h = useSpr ? box : D.ph * PIX;
+    const vk = vsc || 1;                       // 시각 스케일 상한(작은 화면에서 대형 유닛 축소)
+    const box = sprBox(D) * vk;
+    const w = (useSpr ? box : D.pw * PIX * vk), h = (useSpr ? box : D.ph * PIX * vk);
     const rc = Math.max(0, recoil || 0);
     // 조준 벡터(aim)의 좌우와 원본 스프라이트의 기본 방향을 맞춰 정확히 반전한다
     const faceRight = aim == null ? true : Math.cos(aim) >= -0.05;
@@ -2782,7 +2789,7 @@ const ART = (() => {
     init, setLayout, drawUnit: drawUnitBody, drawMonster, drawTower, drawBase, drawSpawnPortal: drawEntrance,
     drawEntrance, drawPath, drawAlly, drawCreepPulse,
     drawWire, drawCmdIcon, towerSprite, deathDraw, MSPR, MTYPES, TOWER_NAMES, MCOLOR,
-    SPR_KEYS, hasSprite, spritesReady, allySize,
+    SPR_KEYS, hasSprite, spritesReady, allySize, monsterBox,
     sprBaseFace, faceOf, flipFor, animFrames, animIdx, animsReady, ANIM_CFG, mtypeIndex,
     ANIM_SHEET, sheetKeys, sheetReady, usesSheet,
     terrain: () => terrain, terrainMini: () => terrainMini,

@@ -284,6 +284,10 @@ const Renderer = (() => {
     const vL = (camX - halfW) * 32 - 72, vR = (camX + halfW) * 32 + 72;
     const vT = (camY - halfH) * 32 - 90, vB = (camY + halfH) * 32 + 60;
     const nowMs = performance.now();
+    // 타일이 작은 화면(모바일 가로)에서 대형 유닛이 이웃 타일·아군을 가리지 않도록 상한을 둔다
+    const tilePx = 32 * z;
+    const capMon = (big) => (big ? 2.35 : 1.55) * Math.max(18, tilePx);
+    const capAlly = (big) => (big ? 1.95 : 1.35) * Math.max(18, tilePx);
     // 아군 유닛 (플랫폼 + 통로 위 길막)
     const allies = me ? (me.units || []) : [];
     allies.sort((a, b) => a.y - b.y);
@@ -296,7 +300,9 @@ const Renderer = (() => {
       ctx.strokeStyle = 'rgba(110,240,225,0.5)'; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.ellipse(ux, uy + 3.5, 10.5, 4.6, 0, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
-      ART.drawAlly(ctx, u.key, ux, uy, t, u.aim, rc);
+      const abox = ART.allySize(u.key);
+      const acap = capAlly(abox > 70);
+      ART.drawAlly(ctx, u.key, ux, uy, t, u.aim, rc, abox > acap ? acap / abox : 1);
       // 아군 체력바 — 길막 유닛이 얼마나 버티는지 한눈에
       if (u.hp != null && u.hp < 0.999) {
         const bw = 20, by = uy - 24;
@@ -317,7 +323,11 @@ const Renderer = (() => {
       const dirX = (m.faceX || 0) < -0.01 ? -1 : 1;
       const phase = (m.ph || 0) + (m.id || 0) * 0.37;
       const barHp = (many && !(m.sc > 1.05)) ? 1 : m.hp;
-      ART.drawMonster(ctx, m.ti, mwx, mwy, t, phase, barHp, m.sc || 1, dirX, m.att === 1 || m.att === 2);
+      const msc = m.sc || 1;
+      const mbox = (typeof ART.monsterBox === 'function' ? ART.monsterBox(m.ti) : 60) * msc;
+      const mcap = capMon(msc > 1.05);
+      ART.drawMonster(ctx, m.ti, mwx, mwy, t, phase, barHp, msc * (mbox > mcap ? mcap / mbox : 1),
+                      dirX, m.att === 1 || m.att === 2);
     }
 
     // 정비 시간: 입구에 다음 스테이지 대표 적 미리보기(반투명 예고)
