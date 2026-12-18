@@ -5,8 +5,8 @@
   5.0 규칙
   · ⚔️ 방어 전투 구역: 38×24 회색 애쉬월드 — 5칸 폭 사각 소용돌이 통로 + 4개 코너 5×5 섹터(1~4구역) + 생명 건물(코어, HP 1000)
   · 💠 유닛 선택 구역: 1구역→2구역→3구역→4구역 순서로 각 구역의 유닛 세트(비콘) 1개씩 총 4회 편성 (각 세트=5기 → 총 20기)
-  · 🏛️ 업그레이드 건물 구역: 테란 아머리(공격력·화력) · 저그 에볼루션 챔버(방어력·체력) ·
-       프로토스 사이버네틱스 코어(공속·특수) · 서플라이/파일런(인구수 확장·보급 버프) — 전투 보상 자원만 사용
+  · 🏛️ 업그레이드 건물 구역: 테란 아머리(공격력·화력) · 에볼루션 챔버(방어력·체력) ·
+       사이언스 퍼실리티(공속·특수) · 프로토스 코어·파일런(인구수 확장·보급 버프) — 전투 보상 자원만 사용
   · 무한 소환(뽑기·상점) 제거 · 패시브 수입 없음 · 전사한 병력은 라운드 돌파 시 복귀 · Round 1~Final 15 · 세이브 v9
 """
 import os
@@ -128,12 +128,13 @@ def test_sets_and_buildings():
         assert kind in sim.UPG_NAME
         assert sim.Session.UPG_MAX[kind] >= 1 and sim.Session.UPG_COST[kind][0] > 0
         assert 0 <= sim.building_of_up(kind) <= 3
-    # 건물별 매핑: 아머리=공격/화력, 에볼루션=방어/체력, 사이버네틱스=공속/특수, 파일런=인구/보급
+    # 건물별 매핑: 아머리=공격/화력, 에볼루션 챔버=방어/체력, 사이언스 퍼실리티=공속/특수, 코어·파일런=인구/보급
     assert sim.BUILDINGS[0]["ups"] == ["weapon", "crit"]
     assert sim.BUILDINGS[1]["ups"] == ["armor", "vital"]
     assert sim.BUILDINGS[2]["ups"] == ["adrenal", "special"]
     assert sim.BUILDINGS[3]["ups"] == ["supply", "buff"]
-    assert len(sim.BUILDINGS_NET) == 4 and sim.BUILDINGS_NET[2]["s"] == "사이버네틱스 코어"
+    assert len(sim.BUILDINGS_NET) == 4 and sim.BUILDINGS_NET[2]["s"] == "사이언스 퍼실리티"
+    assert [b["n"] for b in sim.BUILDINGS_NET] == ["테란 아머리", "에볼루션 챔버", "사이언스 퍼실리티", "프로토스 코어·파일런"]
     print("  sets/buildings OK — 4구역 × 4세트(각 5기) · 건물 4동 × 2종 = 8업글")
 
 
@@ -474,6 +475,23 @@ def test_layout_matches_js():
         assert fn in art, fn
     assert "terrainMini = { battle: makeMini('battle'), upgrade: makeMini('upgrade'), select: makeMini('select') };" in art
     assert "drawBeacon, drawBuildingArt, drawBuildingIcon" in art
+    # 🏛️ 업그레이드 건물 4동 — SCR 리마스터 고화질 스프라이트(512×512 RGBA PNG) + art.js 연동
+    assert "const BLD_SPR_KEYS = ['bld_armory', 'bld_evo', 'bld_science', 'bld_pylon'];" in art
+    for fn in ("function preloadBuildingSprites", "function hasBuildingSprite", "function bldSpritesReady", "function drawBuildingVector"):
+        assert fn in art, fn
+    assert "ctx.drawImage(BLD_SPR[BLD_SPR_KEYS[idx]]" in art and "preloadBuildingSprites();" in art
+    for key in ("bld_armory", "bld_evo", "bld_science", "bld_pylon"):
+        fpath = os.path.join(ROOT, "static/sprites/%s.png" % key)
+        assert os.path.isfile(fpath), fpath
+        with open(fpath, "rb") as fh:
+            hdr = fh.read(33)
+        assert hdr[:8] == b"\x89PNG\r\n\x1a\n", key
+        w, h = int.from_bytes(hdr[16:20], "big"), int.from_bytes(hdr[20:24], "big")
+        assert w >= 256 and h >= 256 and w == h, (key, w, h)
+        assert hdr[25] == 6, (key, "RGBA PNG 아님", hdr[25])
+    hud_src = open(os.path.join(ROOT, "static/js/hud.js"), encoding="utf-8").read()
+    for b in sim.BUILDINGS_NET:
+        assert "n: '%s', s: '%s'" % (b["n"], b["s"]) in hud_src, ("hud.js BLD_FALLBACK 건물명 불일치", b["n"])
     assert "1|2 / 3|4" in art and "💠 유닛 선택 구역" in art and "🏛️ 업그레이드 건물" in art
 
     rend = open(os.path.join(ROOT, "static/js/render.js"), encoding="utf-8").read()

@@ -9,7 +9,7 @@
   - 미니맵: ⚔️ 방어 전장(아군/적/코어) · 💠 유닛 선택 1|2·3|4(선택 상태 ✓/▶) · 🏛️ 업그레이드 건물 4동
   - 💠 유닛 선택 구역: 1|2/3|4 초록 패드 + 파란 비콘 16개(구역별 4세트 × 5기) · 1→2→3→4 순서 강제 · 중복/순서 위반 거부
   - 비콘 클릭(캔버스) / 커맨드 카드 세트 클릭으로 4회 편성 → 20기·섹터 5/5/5/5 배치 · 편성 완료 후 5번째 선택 거부
-  - 🏛️ 업그레이드 건물 구역: 건물 4동(아머리·에볼루션 챔버·사이버네틱스 코어·서플라이/파일런) 클릭 → 커맨드 카드 2종 업글 + 뒤로
+  - 🏛️ 업그레이드 건물 구역: 건물 4동(테란 아머리·에볼루션 챔버·사이언스 퍼실리티·프로토스 코어·파일런) 클릭 → 커맨드 카드 2종 업글 + 뒤로
   - 전투 보상 자원으로 업글 구매(비용 차감·레벨 상승) · 무한 소환(뽑기/상점) 없음
   - ⚔️ 방어 전장: PC RTS 드래그 박스 선택 · 우클릭 이동 · 적 우클릭 일점사 · 전체 선택 · 배속 1x/2x/3x
   - Round 1 시작 → 통로 행군·교전·돌파(보상) → 새로고침 후 이어하기(v9 · 편성/유닛/업글 복원)
@@ -211,6 +211,8 @@ def main():
         # ---- 입장 ----
         join(page, "영빈")
         page.wait_for_function("() => ART.spritesReady()", timeout=12000)
+        page.wait_for_function("() => ART.bldSpritesReady()", timeout=12000)
+        assert page.evaluate("() => ART.hasBuildingSprite(0) && ART.hasBuildingSprite(1) && ART.hasBuildingSprite(2) && ART.hasBuildingSprite(3)")
         page.wait_for_function("() => ART.animsReady()", timeout=25000)
         st = state(page)
         print("2) 입장:", {k: st[k] for k in ("phase", "zone", "bld", "cards")}, st["me"])
@@ -224,7 +226,7 @@ def main():
             ["드라군 방진", "기계화 소대", "다크 기습조", "뮤탈 폭격대"],
             ["러커 매복조", "시즈 포격대", "리버 포격대", "아콘 광역대"],
             ["스톰 성소", "울트라 수호대", "지휘관 결전조", "함대 수호대"]], st["sets"]
-        assert st["blds"] == ["테란 아머리", "저그 에볼루션 챔버", "프로토스 사이버네틱스 코어", "서플라이 · 파일런"], st["blds"]
+        assert st["blds"] == ["테란 아머리", "에볼루션 챔버", "사이언스 퍼실리티", "프로토스 코어·파일런"], st["blds"]
         assert st["cards"] == ["비콘 선택", "재배치", "강제정리", "자동진행"], st["cards"]
         # 상단 HUD · 구역 탭 · 편성 바 · 미니맵
         hud = page.evaluate("""() => ({
@@ -353,7 +355,7 @@ def main():
         switch_zone(page, "upgrade")
         st = state(page)
         assert st["zone"] == "upgrade" and st["bld"] == -1
-        assert st["cards"] == ["테란 아머리", "에볼루션 챔버", "사이버네틱스 코어", "서플라이·파일런"], st["cards"]
+        assert st["cards"] == ["테란 아머리", "에볼루션 챔버", "사이언스 퍼실리티", "프로토스 코어·파일런"], st["cards"]
         shot(page, "08_upgrade_zone")
         # 자원 0 → 업글 버튼 비활성, 구매 거부
         click_bld(page, 0)
@@ -375,10 +377,10 @@ def main():
         page.wait_for_function("() => G.me.cr === 1", timeout=4000)
         assert state(page)["me"]["m"] == 2740
         shot(page, "09_upgrade_bought")
-        # 뒤로 → 다른 건물(프로토스 사이버네틱스 코어) → 공속·특수
+        # 뒤로 → 다른 건물(사이언스 퍼실리티) → 공속·특수
         card_click(page, 2)
         assert state(page)["bld"] == -1
-        card_click(page, 2)        # 3번째 건물 = 사이버네틱스 코어
+        card_click(page, 2)        # 3번째 건물 = 사이언스 퍼실리티
         st = state(page)
         assert st["bld"] == 2 and st["cards"] == ["공속", "특수", "← 건물 목록"], st["cards"]
         card_click(page, 1)        # 특수 Lv.1 (150)
@@ -391,7 +393,7 @@ def main():
         card_click(page, 1)        # 체력 Lv.1 (120)
         page.wait_for_function("() => G.me.vit === 1", timeout=4000)
         assert state(page)["me"]["m"] == 2470
-        # 서플라이·파일런(3) → 인구수 확장 (20→25) · 보급 버프
+        # 프로토스 코어·파일런(3) → 인구수 확장 (20→25) · 보급 버프
         click_bld(page, 3)
         st = state(page)
         assert st["bld"] == 3 and st["cards"] == ["인구수 확장", "보급 버프", "← 건물 목록"], st["cards"]
