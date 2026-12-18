@@ -66,7 +66,7 @@ static/js/view.js   모바일 가로 모드(방향 잠금 + 90도 회전 폴백�
 static/js/render.js 렌더러(트랙/배치 그리드/적 물량(좌표 보간)/다음 웨이브 예고/생명 건물 HP바/이펙트/미니맵)
 static/js/hud.js    커맨드 카드(뽑기/유닛/업글/관리), TOP10, 공지, 로비/결과
 static/js/main.js   상태·입력·이벤트 연출
-static/js/save.js   개인 진행 localStorage 세이브 (v3)
+static/js/save.js   개인 진행 localStorage 세이브 (v4 — 맵 개편 시 새 판)
 ```
 
 ## 배포 (Render 무료)
