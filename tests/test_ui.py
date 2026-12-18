@@ -906,7 +906,12 @@ def main():
         assert lay["resHud"][2] > 100 and "Round 1" in lay["badge"] and "Final 15" in lay["badge"], (lay["badge"], lay["hud"])
         assert "0/17" in lay["hud"] and "HP 1000" in lay["hud"], lay["hud"]
         assert lay["status"][2] >= 120 and lay["status"][3] >= 60, ("가로 상황판 크기", lay["status"])
-        assert "실시간 접속자" in lay["spTxt"] and "TOP 10" in lay["spTxt"] and "가로" in lay["spTxt"], lay["spTxt"]
+        assert "실시간 접속자" in lay["spTxt"] and "가로" in lay["spTxt"], lay["spTxt"]
+        assert "TOP 10" not in lay["spTxt"], "모바일 가로 상황판은 접속자만 (TOP10 은 상단 버튼/토글)"
+        assert l.evaluate("() => { const b = document.getElementById('btnRank'); return b.getBoundingClientRect().width > 30 && b.getBoundingClientRect().right <= window.innerWidth + 1; }")
+        # 접속자 행이 잘리지 않고 레일 폭 안에 들어오는지
+        clip = l.evaluate("() => { const sp = document.getElementById('statusPanel'); return sp.scrollWidth <= sp.clientWidth + 2; }")
+        assert clip, "가로 상황판 가로 넘침"
         # 가로 상단 요소 겹침 확인 (접속자 바 ↔ 속도 바 ↔ 상단 HUD)
         top = l.evaluate("""() => {
             const r = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return [b.left, b.right, b.top, b.bottom]; };
