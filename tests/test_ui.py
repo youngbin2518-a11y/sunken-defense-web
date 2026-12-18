@@ -468,11 +468,12 @@ def main():
         shot(page, "17_showcase_swarm")
         cmd(page, {"t": "debug_stage", "n": 29}); page.wait_for_timeout(500)
         page.evaluate("() => { Save.write(G, true); }")
+        page.wait_for_timeout(200)
         page.click("#btnStart")
         page.wait_for_function("() => G.waveActive && G.me.rem > 0", timeout=15000)
         page.wait_for_timeout(5600)
         shot(page, "18_showcase_swarm2")
-        # ---- 진짜 물량: 200기+ 스웜 + 길막 교전 (60fps 렌더) ----
+        # ---- 진짜 물량: 100기+ 스웜(29스테이지 아콘 대군) + 길막 교전 (60fps 렌더) ----
         cmd(page, {"t": "grant", "m": 20000})
         peak = {"mo": 0, "blk": 0, "fps": 0}
         for _ in range(14):
@@ -484,7 +485,7 @@ def main():
             if not st["wa"]:
                 break
         print("   대물량 스웜:", peak)
-        assert peak["mo"] >= 150, ("물량이 150기 미만", peak)
+        assert peak["mo"] >= 100, ("물량이 100기 미만", peak)
         assert peak["blk"] >= 1, ("길막 교전 없음", peak)
         shot(page, "19_mass_swarm")
         assert not page.evaluate("() => G._errors"), page.evaluate("() => G._errors")

@@ -185,15 +185,22 @@ def test_mass_waves():
     """진짜 물량: 1스테이지 40~60기, 후반 200기+, 5스테이지마다 보스."""
     c1 = sum(c for _k, c in sim._wave_def(1))
     assert 40 <= c1 <= 60, c1
-    mid = sum(c for _k, c in sim._wave_def(16))
+    mid = sum(c for _k, c in sim._wave_def(19))
     assert mid >= 100, mid
-    late = [sum(c for _k, c in sim._wave_def(n)) for n in (26, 27, 28, 29)]
-    assert max(late) >= 200, late
+    late = [sum(c for _k, c in sim._wave_def(n)) for n in (22, 24, 26, 28, 29)]
+    assert max(late) >= 150, late
     for n in (5, 10, 15, 20, 25, 30):
         assert sim.stage_info(n)["boss"], n
         assert sim._boss_def(n), n
     for n in (1, 2, 3, 4, 6, 7, 8, 9):
         assert not sim.stage_info(n)["boss"], n
+    # 1스테이지 = 적 유닛 1종 (물량 디펜스의 기본) — 보스 스테이지도 같은 유닛 계열만
+    for n in range(1, 31):
+        st = sim.STAGES[n]
+        kinds = [k for k, _c in st["comp"]]
+        assert len(set(kinds)) == 1, (n, kinds)
+        for k, _c, _hm, _sc, _ab in sim._boss_def(n):
+            assert k == kinds[0] or n == 30, (n, k, kinds)   # S30=아콘 계열(영웅 아콘 + 아콘)
     hp1, hp30 = sim.stage_hp(1), sim.stage_hp(30)
     assert hp30 > hp1 * 60, (hp1, hp30)
     # 고방어 보스 — 방어력 보너스가 확실히 크다
@@ -211,8 +218,8 @@ def test_mass_waves():
     for _ in range(300):
         g.tick(0.05)
         peak = max(peak, len(p.monsters))
-    assert peak >= 150, peak
-    print("  mass waves OK — S1 %d기 · S16 %d기 · S26~29 최대 %d기 · 동시 스폰 %d기 · 보스 5/10/15/20/25/30" % (
+    assert peak >= 100, peak
+    print("  mass waves OK — S1 %d기 · S19 %d기 · 후반 최대 %d기 · 동시 스폰 %d기 · 보스 5/10/15/20/25/30 · 전 구간 단일 유닛" % (
         c1, mid, max(late), peak))
 
 

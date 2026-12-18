@@ -16,6 +16,8 @@ import sim
 
 TANKS = ["zealot", "zealot", "dragoon", "goliath", "zealot", "torrasque"]
 DPSERS = ["marine", "firebat", "tank", "reaver", "hightemplar", "archon", "guardian", "kerrigan", "battlecruiser"]
+# 공중 웨이브용 — 공중을 때릴 수 있는 유닛 위주로 산다
+AIR_DPS = ["marine", "goliath", "hydralisk", "dragoon", "archon", "mutalisk", "ghost", "battlecruiser"]
 
 
 def _lane_tiles():
@@ -36,7 +38,7 @@ def _plat_tiles():
     out = []
     for gy in range(sim.GY):
         for gx in range(sim.GX):
-            if sim.PLATFORM_ONLY[gy][gx] == 1:
+            if sim.PLATFORM_ONLY[gy][gx] == 1 and sim.PLACEABLE[gy][gx] == 1:
                 d = sim.TILE_S.get((gx, gy))
                 out.append((d if d is not None else 999, gx, gy))
     out.sort()
@@ -52,8 +54,12 @@ def _free(tiles, p):
     return [t for t in tiles if t not in used]
 
 
+_SPREAD = [5, 9, 13, 17, 21, 25, 29, 33, 37, 41, 45, 49, 53, 57, 61, 65]
+_buy_n = [0]
+
+
 def _buy(p, key, tiles=None):
-    """가장 앞쪽 빈 자리(탱커=통로, 딜러=플랫폼)에 유닛을 산다."""
+    """경로 전 구간에 골고루(입구→코어) 유닛을 산다 — 한쪽에 몰리지 않게."""
     spec = sim.SHOP[sim.SIDX[key]]
     if p.minerals < spec["cost"]:
         return False
@@ -65,7 +71,10 @@ def _buy(p, key, tiles=None):
         tiles = _free(LANE + PLAT, p)
     if not tiles:
         return False
-    return p.summon(key, tiles[0][0], tiles[0][1]) is None
+    want = _SPREAD[_buy_n[0] % len(_SPREAD)]
+    _buy_n[0] += 1
+    best = min(tiles, key=lambda t: abs(sim.TILE_S.get(t, 999) - want))
+    return p.summon(key, best[0], best[1]) is None
 
 
 def _try_upgrade(p):
@@ -75,6 +84,15 @@ def _try_upgrade(p):
             if p.global_up(kind) is None:
                 return True
     return False
+
+
+def _next_is_air(p):
+    """다음 웨이브가 공중 위주인지 (길막이 통하지 않으니 대공 유닛을 산다)."""
+    nxt = max(1, p.stage + 1)
+    kinds = [k for k, _c in sim._wave_def(nxt)]
+    if not kinds:
+        return False
+    return sum(1 for k in kinds if sim.MONSTERS[k]["air"]) > len(kinds) * 0.5
 
 
 def _spend(p, stage):
@@ -88,7 +106,14 @@ def _spend(p, stage):
         n_tank = sum(1 for u in p.units.values() if u.key in TANKS)
         n_dps = sum(1 for u in p.units.values() if u.key in DPSERS)
         if n < target:
-            if n_tank < max(4, target * 0.34):
+            if _next_is_air(p) and n < target * 0.55:
+                for k in AIR_DPS:
+                    if _buy(p, k, _free(PLAT, p)):
+                        acted = True
+                        break
+            if acted:
+                pass
+            elif n_tank < max(4, target * 0.34):
                 for k in TANKS:
                     if _buy(p, k):
                         acted = True
