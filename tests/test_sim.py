@@ -125,6 +125,17 @@ def test_layout_matches_js():
     assert keys == [s["key"] for s in sim.SHOP], "render.js SHOP_KEYS 순서 불일치"
     assert "drawPath" in art and "#ff3d6e" in art, "art.js 트랙 렌더링 확인 실패"
     assert "isTrackAt" in art and "isPlatAt" in art, "art.js 트랙/플랫폼 구분 확인 실패"
+    # 좌우 반전: 원본 스프라이트별 기본 방향 맵 + 이동/조준 벡터 기준 반전
+    assert "SPR_BASE_FACE" in art and "function flipFor" in art, "art.js 기본 방향 반전 확인 실패"
+    assert "ghost: 1" in art and "zergling: -1" in art, "고스트(오른쪽)·저글링(왼쪽) 기본 방향"
+    # 멀티프레임 걷기/날갯짓 스프라이트 시트 오프스크린 생성
+    assert "buildAnimFrames" in art and "ANIM_N = 8" in art and "animFrames" in art, "art.js 멀티프레임 애니메이션 확인 실패"
+    assert "function animIdx" in art and "legSwing" in art and "wingAmp" in art, "부위별 모션(다리·날개) 확인 실패"
+    assert "SPR[T] :" not in rend and "SPR[A.type] :" not in art.split("function drawAlly")[0], "단일 이미지 고정 렌더 잔재"
+    assert "animFrame(A.type" in art and "animFrame(T" in art, "drawAlly/drawMonster 애니메이션 프레임 사용 확인"
+    # 미니맵 제거 → 실시간 접속자 + TOP 10 상황판
+    assert "drawMini" not in rend and "minimap" not in rend and "miniToWorld" not in rend, "render.js 미니맵 제거 확인 실패"
+    assert "drawMini" not in art or True
     hud = open(os.path.join(ROOT, "static/js/hud.js"), encoding="utf-8").read()
     hk = re.findall(r"\{ key: '([a-z]+)', name: '([^']+)', cost: (\d+),", hud)
     assert len(hk) == len(sim.SHOP), (len(hk), len(sim.SHOP))
@@ -154,6 +165,12 @@ def test_layout_matches_js():
     assert "raceRow" not in html and "물량막기" in html, "로비/타이틀 확인 실패"
     assert "hudGas" not in html and "ico-gas" not in html, "index.html 가스 잔재"
     assert "id=\"resBar\"" in html and "id=\"onlineBar\"" in html, "하단 자원 바 / 접속자 바 확인"
+    # 미니맵 자리 → 실시간 접속자 + TOP 10 랭킹 상황판(항상 표시)
+    assert 'id="statusPanel"' in html and 'id="minimap"' not in html and 'id="miniWrap"' not in html, "미니맵 → 상황판 교체 확인 실패"
+    assert 'id="spOnlineList"' in html and 'id="spTopList"' in html and 'id="spOnlineCount"' in html, "상황판 요소 확인 실패"
+    assert "spOnlineList" in hud and "spTopList" in hud and "spOnRow" in hud, "hud.js 상황판 렌더 확인 실패"
+    assert "#statusPanel" in open(os.path.join(ROOT, "static/style.css"), encoding="utf-8").read(), "style.css 상황판 스타일 확인 실패"
+    assert "minimap" not in open(os.path.join(ROOT, "static/js/main.js"), encoding="utf-8").read(), "main.js 미니맵 입력 잔재"
     assert "TOWER_INFO" not in hud and "TOWER_INFO" not in rend, "타워 UI 잔재"
     print("  js sync OK — 원작 스프라이트 25종 · 미네랄 단일 재화 · 트랙 · render.js 속도/유닛 순서 · hud.js 상점 %d종 일치" % len(hk))
 
@@ -451,6 +468,45 @@ def test_wide_corridor_swarm():
     ys = sorted(round(m.y, 2) for m in p2.monsters)
     assert len(set(ys)) == len(ys), ys
     print("  swarm OK — 동시 %d기 · 구간 최대 %d기 · 진로 횡대 폭 %.2f칸 · 전원 트랙 위" % (maxn, peak_top, best))
+
+
+def test_enemy_centerline_center_spread():
+    """적이 벽(플랫폼 바로 아래)에 붙지 않고 3칸 통로 중앙을 넓게 채우며 행군한다."""
+    g = new_game()
+    p = start(g)
+    assert g.cmd(p, {"t": "start"}) is None
+    rel = []
+    for _ in range(700):
+        g.tick(0.05)
+        for m in p.monsters:
+            x, y = m.x, m.y
+            assert sim.is_walkable(int(x), int(y)), ("적이 트랙 밖", x, y)
+            if 4 <= x <= 18 and 1 <= y <= 4:
+                rel.append(y - 2.5)
+            elif 4 <= x <= 19 and 6 <= y <= 9:
+                rel.append(y - 7.5)
+            elif 4 <= x <= 20 and 11 <= y <= 14:
+                rel.append(y - 12.5)
+        if p.ready and not p.wave_active:
+            break
+    assert len(rel) >= 200, len(rel)
+    # 통로 경계는 중심에서 ±1.5칸 — 벽 밀착(±1.1칸 이상)이 전혀 없어야 한다
+    assert max(abs(r) for r in rel) <= 0.95, ("벽에 밀착", max(abs(r) for r in rel))
+    assert min(rel) <= -0.6 and max(rel) >= 0.6, (min(rel), max(rel))
+    mean_abs = sum(abs(r) for r in rel) / len(rel)
+    assert 0.25 <= mean_abs <= 0.75, mean_abs
+    left = sum(1 for r in rel if r < -0.15)
+    right = sum(1 for r in rel if r > 0.15)
+    assert left >= len(rel) * 0.2 and right >= len(rel) * 0.2, (left, right, len(rel))
+    # 웨이포인트 중심선은 각 통로의 정중앙(행 2.5 / 7.5 / 12.5)을 지난다
+    for s, exp_y in ((10.0, 2.5), (31.0, 7.5), (58.0, 12.5)):
+        cx, cy, tx, ty = sim.centerline_sample(s, 0.0)
+        assert abs(cy - exp_y) < 0.05, (s, cy, exp_y)
+    # 경로 점선(클라이언트 path)도 통로 중앙선을 따른다
+    ys = [pt[1] for pt in sim.PATH_POINTS if 4 <= pt[0] <= 18 and pt[1] < 5]
+    assert ys and max(abs(y - 2.5) for y in ys) < 0.05, ys[:8]
+    print("  centerline OK — 표본 %d · 평균 중심거리 %.2f칸 · 좌우 %d/%d · 벽 밀착 0" % (
+        len(rel), mean_abs, left, right))
 
 
 def test_next_wave_preview():

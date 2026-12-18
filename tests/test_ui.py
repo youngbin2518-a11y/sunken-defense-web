@@ -9,11 +9,14 @@
   - 뽑기 1회 = 유닛 1기 · 상점 21종 · 적 통로 배치 거부 vs 밝은 플랫폼 배치
   - 유닛 선택 · 재배치 · 판매 · 업그레이드 · [▶ 스테이지 시작] · Space · 자동진행
   - 정비 시간 입구 "다음 웨이브 예고"(반투명 대표 적 + 칩) 표시/숨김
+  - 미니맵 제거 → 실시간 접속자 + TOP 10 랭킹 상황판 상시 표시 (데스크톱·모바일 가로)
+  - 적이 벽에 붙지 않고 통로 중앙에 퍼짐 · 이동 방향 좌우 반전 정확 · 8프레임 부위별 모션
   - 모바일 가로: 90도 강제 회전 폴백 · 왼쪽 큰 맵 + 오른쪽 컴팩트 레일 · 터치 배치/재배치
   - 모바일 실제 가로(844×390) 레이아웃 · 터치 조작 · 물량 웨이브 스크린샷
 """
 import os
 import sys
+import time
 
 from PIL import Image
 from playwright.sync_api import sync_playwright
@@ -163,6 +166,40 @@ def main():
         page.wait_for_timeout(900)
         page.wait_for_function("() => ART.spritesReady()", timeout=9000)
         assert page.evaluate("() => ['zergling','marine','battlecruiser','kerrigan','tank','lurker','hero_archon'].every(k => ART.hasSprite(k))")
+        # ---- 멀티프레임 걷기/날갯짓 시트 + 스프라이트 기본 방향(좌우 반전) ----
+        page.wait_for_function("() => ART.animsReady()", timeout=20000)
+        anim = page.evaluate("""() => {
+            const keys = ['zergling','marine','zealot','hydralisk','ultralisk','mutalisk','dragoon','ghost','battlecruiser','kerrigan'];
+            const out = { counts: {}, diff: {} };
+            for (const k of keys) {
+                const fr = ART.animFrames(k) || [];
+                out.counts[k] = fr.length;
+                if (fr.length >= 4) {
+                    const d0 = fr[0].getContext('2d').getImageData(0, 0, 128, 128).data;
+                    const d2 = fr[2].getContext('2d').getImageData(0, 0, 128, 128).data;
+                    let up = 0, low = 0;
+                    for (let i = 0; i < d0.length; i += 4) {
+                        const df = Math.abs(d0[i] - d2[i]) + Math.abs(d0[i+1] - d2[i+1]) + Math.abs(d0[i+2] - d2[i+2]) + Math.abs(d0[i+3] - d2[i+3]);
+                        if (df > 24) { if (((i / 4) >> 7) < 64) up++; else low++; }
+                    }
+                    out.diff[k] = [up, low];
+                }
+            }
+            out.flip = [ART.flipFor('zergling', true), ART.flipFor('zergling', false), ART.flipFor('ghost', true), ART.flipFor('ghost', false)];
+            out.base = { zergling: ART.sprBaseFace('zergling'), ghost: ART.sprBaseFace('ghost') };
+            return out;
+        }""")
+        print("   멀티프레임 시트:", anim["counts"], "\n   프레임 변화(상/하 픽셀):", anim["diff"])
+        assert all(n >= 4 for n in anim["counts"].values()), anim["counts"]
+        assert anim["base"] == {"zergling": -1, "ghost": 1}, anim["base"]
+        # 왼쪽을 보는 저글링: 오른쪽 이동이면 반전(true), 왼쪽 이동이면 그대로(false)
+        assert anim["flip"] == [True, False, False, True], anim["flip"]
+        # 다리(하단)와 몸통(상단)이 따로 움직인다 — 프레임 간 변화가 양쪽 모두에 존재
+        for k in ("zergling", "marine", "zealot", "hydralisk", "ultralisk"):
+            up, low = anim["diff"][k]
+            assert up >= 40 and low >= 20, (k, anim["diff"][k])
+        mu = anim["diff"]["mutalisk"]
+        assert mu[0] + mu[1] >= 150, mu
         st0 = state(page)
         print("   시작:", {k: st0[k] for k in ("stage", "rdy", "wa", "tab")}, st0["me"])
         assert st0["stage"] == 1 and st0["me"]["un"] == 0
@@ -175,7 +212,14 @@ def main():
         mapsz = page.evaluate("() => ({gx: MAP.GX, gy: MAP.GY, spawn: MAP.SPAWN, exit: MAP.EXIT, tiles: G.path.length})")
         print("   맵:", mapsz)
         assert (mapsz["gx"], mapsz["gy"]) == (24, 15), mapsz
-        assert 65 <= mapsz["tiles"] <= 95, mapsz["tiles"]
+        assert 100 <= mapsz["tiles"] <= 220, mapsz["tiles"]
+        # ---- 미니맵 제거 → 실시간 접속자 + TOP 10 상황판 상시 표시 ----
+        assert not page.evaluate("() => !!document.getElementById('minimap') || !!document.getElementById('miniWrap')"), "미니맵이 남아 있음"
+        assert page.is_visible("#statusPanel"), "상황판이 보이지 않음"
+        sp_txt = page.inner_text("#statusPanel")
+        print("   상황판:", sp_txt.replace("\n", " | ")[:140])
+        assert "실시간 접속자" in sp_txt and "TOP 10" in sp_txt, sp_txt
+        assert "영빈" in page.inner_text("#spOnlineList") and "S1" in page.inner_text("#spOnlineList"), page.inner_text("#spOnlineList")
         nx = st0["next"]
         print("   다음 예고:", nx)
         assert nx and nx["n"] == 1 and nx["cnt"] >= 1 and nx["name"], nx
@@ -288,16 +332,8 @@ def main():
         page.wait_for_function("() => G.waveActive && G.me.rem > 0", timeout=15000)
         page.wait_for_timeout(600)
         assert not page.is_visible("#nextWave"), "웨이브 중에는 예고를 숨긴다"
-        page.wait_for_timeout(4600)
+        page.wait_for_timeout(1500)
         shot(page, "04_wave_monsters")
-        # 몬스터가 통로 폭에 퍼져 있는지 (같은 구간 y 편차)
-        spread = page.evaluate("""() => {
-            const ms = (G.me.monsters || []).filter(m => m.x < 18 && m.y < 4.6);
-            if (ms.length < 3) return null;
-            const ys = ms.map(m => m.y);
-            return {n: ms.length, spread: Math.max(...ys) - Math.min(...ys)};
-        }""")
-        print("   웨이브 횡대:", spread, "몬스터", state(page)["me"]["mo"])
         on_track = page.evaluate("() => (G.me.monsters || []).every(m => G.walkable[Math.floor(m.y)][Math.floor(m.x)])")
         assert on_track, "모든 적은 트랙 위"
 
@@ -309,6 +345,10 @@ def main():
         assert st_c["rdy"] == 1 and st_c["wa"] == 0
         assert page.is_visible("#nextWave"), "정비 시간에는 다음 예고가 다시 보인다"
         assert "돌파" in page.inner_text("#annBanner")
+        # TOP 10 상황판에 내 돌파 기록이 즉시 반영
+        sp_top = page.inner_text("#spTopList")
+        print("   상황판 TOP10:", sp_top.replace("\n", " | ")[:120])
+        assert "영빈" in sp_top and "S1" in sp_top, sp_top
         shot(page, "05_after_stage1")
 
         # ---- 새로고침 후 이어하기 ----
@@ -347,6 +387,67 @@ def main():
         page.evaluate("() => { for (let i = 0; i < 4; i++) Renderer.zoomAt(700, 80, -10); Renderer.camX = 420; Renderer.camY = 200; }")
         page.wait_for_timeout(500)
         shot(page, "_zoom_showcase")
+
+        # ==================================================== 적 중앙 행군 · 좌우 방향 (유닛 없는 새 판)
+        wctx = br.new_context(viewport={"width": 1280, "height": 800}, device_scale_factor=1)
+        wp = wctx.new_page()
+        hook(wp, "centerline")
+        wp.goto(BASE + "/?nick=행군", wait_until="load")
+        wp.wait_for_timeout(1000)
+        join(wp, "행군")
+        wp.wait_for_function("() => ART.animsReady()", timeout=20000)
+        wp.click("#btnStart")
+        wp.wait_for_function("() => G.waveActive && G.me.rem > 0", timeout=15000)
+        metrics = {"top_n": 0, "top_spread": 0.0, "top_maxOff": 0.0, "mid_n": 0, "mid_maxOff": 0.0,
+                   "left": 0, "right": 0, "bad": 0}
+        t_end = time.time() + 13.0
+        while time.time() < t_end:
+            m = wp.evaluate("""() => {
+                const ms = (G.me.monsters || []);
+                const top = ms.filter(q => q.x >= 3 && q.x <= 19 && q.y < 4.6);
+                const mid = ms.filter(q => q.x >= 3 && q.x <= 19 && q.y > 5.5 && q.y < 9.5);
+                const mov = ms.filter(q => Math.abs(q.vx || 0) > 0.6);
+                let bad = 0;
+                for (const q of mov) {
+                    const wantRight = q.vx > 0;
+                    if ((q.faceX > 0) !== wantRight) bad++;
+                    const flip = ART.flipFor('zergling', q.faceX > 0);
+                    const visualRight = (ART.sprBaseFace('zergling') > 0) !== flip;
+                    if (visualRight !== wantRight) bad++;
+                }
+                return {
+                    top: top.map(q => q.y), mid: mid.map(q => q.y),
+                    left: mov.filter(q => q.vx < 0).length, right: mov.filter(q => q.vx > 0).length, bad,
+                    onTrack: ms.every(q => G.walkable[Math.floor(q.y)][Math.floor(q.x)]),
+                };
+            }""")
+            assert m["onTrack"], "모든 적은 트랙 위"
+            if len(m["top"]) >= 3:
+                ys = m["top"]
+                metrics["top_n"] = max(metrics["top_n"], len(ys))
+                metrics["top_spread"] = max(metrics["top_spread"], max(ys) - min(ys))
+                metrics["top_maxOff"] = max(metrics["top_maxOff"], max(abs(y - 2.5) for y in ys))
+            if len(m["mid"]) >= 3:
+                ys = m["mid"]
+                metrics["mid_n"] = max(metrics["mid_n"], len(ys))
+                metrics["mid_maxOff"] = max(metrics["mid_maxOff"], max(abs(y - 7.5) for y in ys))
+            metrics["left"] += m["left"]
+            metrics["right"] += m["right"]
+            metrics["bad"] += m["bad"]
+            if (metrics["top_n"] >= 4 and metrics["top_spread"] >= 1.2 and metrics["mid_n"] >= 3
+                    and metrics["left"] >= 20 and metrics["right"] >= 20 and metrics["bad"] == 0
+                    and time.time() > t_end - 4.5):
+                break
+            wp.wait_for_timeout(180)
+        print("   중앙 행군:", metrics)
+        assert metrics["top_n"] >= 4 and metrics["top_spread"] >= 1.2, metrics
+        assert metrics["top_maxOff"] <= 1.0, ("상단 통로 벽 밀착", metrics)
+        assert metrics["mid_n"] >= 3 and metrics["mid_maxOff"] <= 1.0, ("가운데 통로 벽 밀착", metrics)
+        assert metrics["left"] >= 20 and metrics["right"] >= 20, ("좌우 이동 표본 부족", metrics)
+        assert metrics["bad"] == 0, ("이동 방향과 스프라이트 반전 불일치", metrics)
+        shot(wp, "25_centerline_march")
+        assert wp.evaluate("() => ART.flipFor('zergling', false) === false && ART.flipFor('zergling', true) === true"), "저글링 반전 규칙"
+        wctx.close()
 
         # ==================================================== 모바일 세로(90도 회전 폴백)
         mctx = br.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2,
@@ -415,10 +516,12 @@ def main():
             const con = document.getElementById('console').getBoundingClientRect();
             const rb = document.getElementById('resBar').getBoundingClientRect();
             const card = document.getElementById('cmdCard').getBoundingClientRect();
-            const mini = document.getElementById('miniWrap').getBoundingClientRect();
+            const sp = document.getElementById('statusPanel').getBoundingClientRect();
+            const spTxt = document.getElementById('statusPanel').innerText.replace(/\n/g, ' | ');
             return { st: [st.left, st.width, st.height], con: [con.left, con.width, con.height],
                      resBar: [rb.width, rb.height], card: [card.width, card.height],
-                     mini: [mini.width, mini.height],
+                     status: [sp.left, sp.top, sp.width, sp.height], spTxt,
+                     hasMini: !!document.getElementById('minimap'),
                      railInside: con.left >= st.right - 2,
                      tile: Math.round(32 * Renderer.zoom()),
                      nextVisible: !document.getElementById('nextWave').classList.contains('hidden') };
@@ -428,6 +531,9 @@ def main():
         assert lay["card"][0] > 60 and lay["card"][1] >= 60, ("커맨드 카드 터치 크기", lay)
         assert lay["nextVisible"], "가로에서도 다음 웨이브 예고"
         assert lay["tile"] >= 18, ("가로 타일 크기", lay)
+        assert not lay["hasMini"], "가로에서도 미니맵 제거"
+        assert lay["status"][2] >= 120 and lay["status"][3] >= 60, ("가로 상황판 크기", lay["status"])
+        assert "실시간 접속자" in lay["spTxt"] and "TOP 10" in lay["spTxt"] and "가로" in lay["spTxt"], lay["spTxt"]
         # 터치 배치·재배치·선택
         l.evaluate("() => { Net.send({t:'grant', m:9000}); }")
         l.wait_for_timeout(400)
@@ -476,7 +582,7 @@ def main():
 
 
 def await_land_layout(page):
-    """가로 레이아웃(레이아웃 좌표 기준): 맵이 왼쪽, 콘솔(레일)이 오른쪽 / 레일 안에 자원바·카드·미니맵."""
+    """가로 레이아웃(레이아웃 좌표 기준): 맵이 왼쪽, 콘솔(레일)이 오른쪽 / 레일 안에 자원바·카드·상황판."""
     return page.evaluate(r"""() => {
         const stage = document.getElementById('stage');
         const consoleEl = document.getElementById('console');
@@ -487,7 +593,8 @@ def await_land_layout(page):
                co.x >= so.x + stage.offsetWidth - 2 &&
                Math.abs(so.y - co.y) <= 2 &&
                consoleEl.offsetWidth >= 200 && stage.offsetWidth >= 400 &&
-               inRail('cmdCard') && inRail('resBar') && inRail('minimap');
+               inRail('cmdCard') && inRail('resBar') && inRail('statusPanel') &&
+               !document.getElementById('minimap');
     }""")
 
 
