@@ -6,7 +6,7 @@
 검증 항목 (사각 소용돌이 4섹터 오픈 전장 · Round 1~Final 15 · 인구수 · 섹터별 배치 한도 · RTS 조작 · 관전)
   - 로비 → 입장(정비 대기) · 상단 HUD(Round 1 / Final 15 · 남은 적 · 킬 · 미네랄 · 인구수 0/17 · HP 1000 · 배속)
   - 사각 소용돌이 5칸 통로와 5×5 코너 정사각형 섹터(25칸)에만 배치: 1섹터 오른쪽 위 → 2섹터 왼쪽 아래 → 3섹터 왼쪽 안쪽 → 4섹터 코어 앞
-  - 회색 자갈 바닥 + 회색 절벽 벽 · 4개 코너 어두운 올리브그린 정사각형 패드(1~4 · SECTOR 1~4, 5×5) · 컴팩트 미니맵(우측 하단) · 접속자+라운드+TOP10 상황판
+  - 회색 자갈 바닥 + 회색 절벽 벽 · 4개 코너 어두운 올리브그린 정사각형 패드(1~4 · SECTOR 1~4, 5×5) · 큰 미니맵(PC 우측 하단) · 접속자+라운드+TOP10 상황판
   - [1섹터][2섹터][3섹터][4섹터] 선택 바(커맨드 카드 위) · 섹터별 현재/최대(0/5) 표시 · 선택 섹터로 뽑기 자동 배치 · 가득 차면 자동 선택
   - 섹터별 배치 한도: 섹터 5/5 가득 시 6기째 소환 거부 · 다른 섹터로 이동 거부 · 같은 섹터 내 이동 허용 · 인구 확장 시 한도 증가(최대 10기)
   - PC RTS: 클릭 선택 · 좌드래그 박스 선택 · 우클릭 빈 전장 이동 · 우클릭 적 일점사
@@ -342,32 +342,56 @@ def main():
         assert fm["b"][0] <= fm["ow"] + 2 and fm["b"][1] <= fm["oh"] + 2, ("맵 오른쪽/아래가 캔버스 안", fm)
         assert fm["z"] >= fm["fit"] * 0.85, ("전장이 화면에 꽤 크게 채워짐", fm)
         assert fm["tile"] >= 16, ("타일 크기", fm)
-        # 우측 패널·하단 콘솔 슬림화 (전장 캔버스를 넓게)
+        # PC 우측 사이드바 확대(상태창+TOP10 / 큰 미니맵+자동진행) · 하단 콘솔 슬림 유지
         panels = page.evaluate("""() => {
-            const rp = document.getElementById('rankPanel').getBoundingClientRect();
-            const con = document.getElementById('console').getBoundingClientRect();
-            const st = document.getElementById('stage').getBoundingClientRect();
-            return { rankW: Math.round(rp.width), conH: Math.round(con.height), stageW: Math.round(st.width), stageH: Math.round(st.height) };
+            const R = (id) => document.getElementById(id).getBoundingClientRect();
+            const side = R('sideCol'), rp = R('rankPanel'), con = R('console'), st = R('stage');
+            const hud = R('resHud'), mw = R('miniWrap'), au = R('btnAuto');
+            const sideEl = document.getElementById('sideCol');
+            const inSide = (id) => sideEl.contains(document.getElementById(id));
+            return { sideW: Math.round(side.width), sideH: Math.round(side.height),
+                     conH: Math.round(con.height), stageW: Math.round(st.width), stageH: Math.round(st.height),
+                     stageR: Math.round(st.right), sideL: Math.round(side.left),
+                     hud: [Math.round(hud.left), Math.round(hud.top), Math.round(hud.width), Math.round(hud.height), Math.round(hud.bottom)],
+                     rank: [Math.round(rp.left), Math.round(rp.top), Math.round(rp.width), Math.round(rp.height), Math.round(rp.bottom)],
+                     mini: [Math.round(mw.left), Math.round(mw.top), Math.round(mw.width), Math.round(mw.height), Math.round(mw.bottom)],
+                     auto: [Math.round(au.left), Math.round(au.top), Math.round(au.width), Math.round(au.height), Math.round(au.bottom)],
+                     inSide: ['resHud', 'rankPanel', 'miniWrap', 'btnAuto'].every(inSide),
+                     hudNumFs: parseFloat(getComputedStyle(document.getElementById('topMin')).fontSize),
+                     hudKillsFs: parseFloat(getComputedStyle(document.getElementById('hudKills')).fontSize),
+                     rankTitleFs: parseFloat(getComputedStyle(document.querySelector('#rankPanel .rhTitle')).fontSize),
+                     rankRowFs: parseFloat(getComputedStyle(document.querySelector('#rankList .rankRow') || document.querySelector('#rankList .rankEmpty')).fontSize),
+                     autoTxt: document.getElementById('btnAuto').textContent,
+                     autoVis: getComputedStyle(document.getElementById('btnAuto')).display !== 'none' };
         }""")
         print("   패널 크기:", panels)
-        assert panels["rankW"] <= 220, ("PC 우측 패널 슬림(≤220px)", panels)
+        assert 280 <= panels["sideW"] <= 320, ("PC 우측 사이드바 확대(280~320px)", panels)
         assert panels["conH"] <= 190, ("하단 콘솔 높이 슬림(≤190px)", panels)
         assert panels["stageW"] >= 1000 and panels["stageH"] >= 540, ("전장 캔버스 확보", panels)
+        assert panels["stageR"] <= panels["sideL"] + 1, ("우측 사이드바가 전장 캔버스를 가리지 않음", panels)
+        assert panels["inSide"], "상태창·TOP10·미니맵·자동진행은 우측 사이드바 안에 있어야 한다"
+        assert panels["hud"][4] <= panels["rank"][1] and panels["rank"][4] <= panels["mini"][1] and panels["mini"][4] <= panels["auto"][1], ("우측 상단 상태창→TOP10, 하단 미니맵→자동진행 순서", panels)
+        assert panels["hud"][2] >= 290 and panels["rank"][2] >= 290 and panels["mini"][2] >= 280, ("사이드바 카드 폭", panels)
+        assert panels["hudNumFs"] >= 16 and panels["hudKillsFs"] >= 16, ("상태창 숫자 확대", panels)
+        assert panels["rankTitleFs"] >= 14 and panels["rankRowFs"] >= 13, ("TOP 10 글씨 확대", panels)
+        assert panels["autoVis"] and "자동진행" in panels["autoTxt"] and panels["auto"][2] >= 280, ("미니맵 하단 자동진행 토글", panels)
 
         mm = page.evaluate("""() => {
             const el = document.getElementById('minimap'), w = document.getElementById('miniWrap');
-            const r = el.getBoundingClientRect(), st = document.getElementById('stage').getBoundingClientRect();
+            const r = el.getBoundingClientRect(), side = document.getElementById('sideCol').getBoundingClientRect();
             const c = el.getContext('2d').getImageData(0, 0, el.width, el.height).data;
             let colored = 0, grey = 0, green = 0;
             for (let i = 0; i < c.length; i += 4) { if (c[i+3] > 0) { grey++; if (Math.abs(c[i]-c[i+1]) > 20 || Math.abs(c[i+1]-c[i+2]) > 20) colored++;
                 if (c[i+1] > c[i] + 12 && c[i+1] > c[i+2] + 10) green++; } }
-            return { vis: getComputedStyle(w).display !== 'none' && r.width > 100, right: st.right - r.right, bottom: st.bottom - r.bottom, w: r.width, h: r.height, colored, grey, green };
+            return { vis: getComputedStyle(w).display !== 'none' && r.width > 100, inSide: document.getElementById('sideCol').contains(w),
+                     right: side.right - r.right, bottom: side.bottom - r.bottom, w: Math.round(r.width), h: Math.round(r.height), grey, green };
         }""")
         print("   미니맵:", mm)
-        assert mm["vis"] and mm["w"] >= 150 and mm["h"] >= 90, mm
-        assert mm["right"] < 60 and mm["bottom"] < 60, ("미니맵이 우측 하단이 아님", mm)
-        assert mm["grey"] > 5000, "미니맵 지형이 그려지지 않음"
-        assert mm["green"] >= 60, "미니맵에 코너 정사각형 4섹터(녹색 패드)가 그려지지 않음"
+        assert mm["vis"] and mm["inSide"], mm
+        assert 280 <= mm["w"] <= 310 and 180 <= mm["h"] <= 200, ("PC 미니맵 확대(약 280~310 × 180~200)", mm)
+        assert mm["right"] < 20 and mm["bottom"] < 60, ("미니맵이 우측 하단(사이드바 안)이 아님", mm)
+        assert mm["grey"] > 12000, "미니맵 지형이 그려지지 않음"
+        assert mm["green"] >= 140, "미니맵에 코너 정사각형 4섹터(녹색 패드)가 그려지지 않음"
         nx = st0["next"]
         print("   다음 예고:", nx)
         assert nx and nx["n"] == 1 and nx["cnt"] >= 1 and nx["name"] == "저글링" and nx["label"] == "Round 1", nx
