@@ -697,3 +697,72 @@ body.mobile-land #btnSelectAll{right:6px;left:auto;bottom:34px;font-size:10px;pa
 body.mobile-land .secBtn{font-size:9.5px;padding:2px 3px;gap:2px}
 body.mobile-land .secBtn i{font-size:8.5px}
 @media (max-width:760px){ .secBtn{font-size:9.5px;padding:2px 3px} }
+
+/* =========================================================================
+   실시간 채팅 (#chatPanel) — PC 하단 콘솔 선택정보 오른쪽 / 모바일 가로·좁은 화면 드로어
+   ========================================================================= */
+#chatPanel{flex:0 0 300px;width:300px;min-width:0;min-height:0;display:flex;flex-direction:column;gap:3px;
+  margin-left:6px;padding-left:7px;border-left:1px solid #22303d}
+.chatHead{display:flex;align-items:center;gap:5px;flex:0 0 auto;font-size:10px;letter-spacing:.4px;color:#8fa8be;white-space:nowrap;min-width:0}
+.chatHead .chTitle{color:#bfe0f5;font-weight:800;letter-spacing:.3px;overflow:hidden;text-overflow:ellipsis}
+.chatHead .chOnline{color:#7f97ac;font-size:9.5px;margin-left:auto}
+.chatHead .chOnline b{color:#ffe9b0;font-size:10.5px}
+#chatClose{display:none;align-items:center;justify-content:center;width:20px;height:18px;padding:0;margin-left:4px;
+  border:1px solid #3b5069;border-radius:2px;background:linear-gradient(#223245,#101822);color:#cfe0ef;font-size:10px;line-height:1}
+#chatClose:active{transform:translateY(1px)}
+#chatList{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:2px;
+  padding:4px 6px;background:linear-gradient(#101a24,#080d13);
+  border:1px solid #26394d;border-radius:2px;font-size:11px;line-height:1.4;scrollbar-width:thin;
+  touch-action:pan-y;user-select:text;-webkit-user-select:text}
+#chatList::-webkit-scrollbar{width:4px}
+#chatList::-webkit-scrollbar-thumb{background:#33485c;border-radius:2px}
+.chatMsg{display:flex;align-items:baseline;gap:4px;min-width:0;word-break:break-word}
+.chatMsg .cmNick{flex:0 0 auto;max-width:86px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-weight:800;color:#8fd6ff;font-size:10.5px}
+.chatMsg.me .cmNick{color:#ffe9b0}
+.chatMsg .cmText{flex:1 1 auto;min-width:0;color:#cfe0ee;overflow-wrap:anywhere;white-space:pre-wrap}
+.chatEmpty{color:#5f7385;font-size:10.5px;padding:6px 2px;text-align:center}
+.chatInputRow{display:flex;gap:4px;flex:0 0 auto}
+#chatInput{flex:1 1 auto;min-width:0;height:24px;padding:0 7px;font-size:11px;border-radius:2px;
+  border:1px solid #3c556d;background:#05090e;color:#eaf3fb;font-family:inherit;letter-spacing:.2px;
+  user-select:text;-webkit-user-select:text}
+#chatInput::placeholder{color:#5f7385}
+#chatInput:focus{outline:none;border-color:#6f93b3;box-shadow:0 0 0 1px rgba(120,180,255,.25)}
+#chatSend{flex:0 0 auto;padding:0 10px;height:24px;font-size:11px;font-weight:800;letter-spacing:.3px;border-radius:2px;
+  border:1px solid #4a6a88;background:linear-gradient(#2a3c50,#121c27);color:#d6e9fa;white-space:nowrap}
+#chatSend:active{transform:translateY(1px)}
+.chatBadge{display:inline-block;min-width:14px;height:14px;line-height:14px;padding:0 3px;margin-left:3px;
+  border-radius:8px;background:#ff5b52;color:#fff;font-size:8.5px;font-weight:900;text-align:center;
+  box-shadow:0 0 8px rgba(255,90,80,.6)}
+#btnChat{display:none;align-items:center;justify-content:center;position:relative}
+#btnChat.open{border-color:var(--gold);color:#ffe9b0}
+#btnBgm.off{opacity:.42;filter:grayscale(.6)}
+
+@media (max-width:1180px){ #chatPanel{flex-basis:240px;width:240px} }
+@media (max-width:980px){ #chatPanel{flex-basis:206px;width:206px} #chatList{font-size:10.5px} }
+@media (max-width:760px){
+  #btnChat{display:inline-flex}
+  #chatPanel{position:fixed;left:6px;right:6px;top:auto;bottom:calc(var(--console-h,190px) + 6px);
+    width:auto;height:200px;margin:0;padding:5px 6px 6px;
+    background:linear-gradient(#19232f,#0b1118 65%);border:2px solid var(--line);border-radius:3px;
+    box-shadow:inset 0 0 0 1px #070b10,inset 0 1px 0 #5b7590,0 6px 22px rgba(0,0,0,.65);
+    z-index:46;display:none}
+  #chatPanel.open{display:flex}
+  #chatClose{display:inline-flex}
+  #chatList{font-size:11px}
+  #chatInput{height:28px;font-size:12px}
+  #chatSend{height:28px;font-size:11.5px}
+}
+body.mobile-land #btnChat{display:inline-flex}
+body.mobile-land #chatPanel{position:fixed;left:8px;right:auto;top:33px;bottom:8px;
+  width:min(308px,calc(100% - var(--rail-w) - 16px));height:auto;margin:0;padding:5px 6px 6px;
+  background:linear-gradient(#19232f,#0b1118 65%);border:2px solid var(--line);border-radius:3px;
+  box-shadow:inset 0 0 0 1px #070b10,inset 0 1px 0 #5b7590,0 6px 22px rgba(0,0,0,.65);
+  z-index:44;display:none}
+body.mobile-land #chatPanel.open{display:flex}
+body.mobile-land #chatClose{display:inline-flex}
+body.mobile-land .chatHead{font-size:10px}
+body.mobile-land #chatList{font-size:11px}
+body.mobile-land #chatInput{height:27px;font-size:11.5px}
+body.mobile-land #chatSend{height:27px;font-size:11px;padding:0 11px}
+body.mobile-land .chatMsg .cmNick{max-width:76px}
