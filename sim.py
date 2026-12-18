@@ -1896,6 +1896,7 @@ class Game:
         self.running = True
         self.time = 0.0
         self.chat = []
+        self.chat_seq = 0
 
     def emit_ann(self, nick, stage, kind="clear"):
         self.ann_seq += 1
@@ -1994,9 +1995,13 @@ class Game:
                 s.watch_nick = tgt.nick
                 return None
             if t == "chat":
-                text = (msg.get("m") or "").strip()[:120]
+                # 실시간 채팅 — 같은 서버에 접속한 모든 플레이어(로비·관전 포함)가 공유한다.
+                raw = msg.get("m")
+                text = ("" if raw is None else str(raw)).replace("\x00", "").strip()[:120]
                 if text:
-                    self.chat.append({"n": s.nick, "c": s.color, "m": text, "t": round(time.time() % 100000, 1)})
+                    self.chat_seq += 1
+                    self.chat.append({"i": self.chat_seq, "s": s.id, "n": s.nick, "c": s.color,
+                                      "m": text, "t": round(time.time(), 1)})
                     if len(self.chat) > 60:
                         del self.chat[:-60]
                 return None
@@ -2194,6 +2199,9 @@ class Game:
                 "ann": self.ann[-8:],
                 "lb": self.leaderboard(10, s.token),
                 "online": self.online_list(s.token),
+                # 실시간 채팅 — 최근 40줄을 [번호, 보낸사람id, 닉네임, 색, 내용, 시각] 으로 동봉
+                "ch": [[c["i"], c["s"], c["n"], c["c"], c["m"], c["t"]] for c in self.chat[-40:]],
+                "chs": self.chat_seq,
                 "map": BUILDABLE_STR,
                 "walk": WALK_STR,
                 "lay": LAYOUT_STR,
@@ -2212,7 +2220,7 @@ class Game:
                     sp["t"] = "spec"
                     sp["watch"] = {"id": tgt.id, "n": tgt.nick}
                     # 관전 화면에는 정적 정보·랭킹을 빼고 가볍게
-                    for k in ("ann", "lb", "online", "map", "walk", "lay", "trk", "smap"):
+                    for k in ("ann", "lb", "online", "ch", "chs", "map", "walk", "lay", "trk", "smap"):
                         sp.pop(k, None)
                     snap["spec"] = sp
                 else:

@@ -151,6 +151,9 @@ def api_state():
             } for s in GAME.sessions.values()],
             "top": GAME.leaderboard(10),
             "ann": GAME.ann[-5:],
+            # 실시간 채팅 최근 20줄 (스냅샷 ch/chs 와 같은 형식 · 상태 확인/디버그용)
+            "chat": [[c["i"], c["s"], c["n"], c["c"], c["m"], c["t"]] for c in GAME.chat[-20:]],
+            "chat_seq": GAME.chat_seq,
         })
 
 
