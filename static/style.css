@@ -44,7 +44,7 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 /* ---------------- 가운데 행 ---------------- */
 #midRow{flex:1 1 auto;min-height:0;display:flex;background:#05080c}
 #stage{position:relative;flex:1 1 auto;min-width:0;overflow:hidden;background:#05080c}
-#game{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;image-rendering:pixelated}
+#game{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;image-rendering:auto}
 
 #stageBadge{position:absolute;top:8px;left:8px;z-index:9;display:flex;align-items:baseline;gap:6px;
   padding:4px 10px;background:rgba(8,14,20,.8);border:1px solid #35495e;border-radius:2px;
@@ -102,8 +102,8 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 @keyframes toastIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 
 #buildHint{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);font-size:12px;
-  padding:4px 12px;border-radius:2px;background:rgba(6,12,18,.85);border:1px solid #3a5266;
-  color:#c8d8e8;display:none;z-index:11;white-space:nowrap}
+  padding:4px 12px;border-radius:2px;background:rgba(6,12,18,.88);border:1px solid #3a5266;
+  color:#c8d8e8;display:none;z-index:11;white-space:nowrap;max-width:58%;overflow:hidden;text-overflow:ellipsis}
 #buildHint.on{display:block}
 #buildHint.bad{border-color:#a83c34;color:#ffb9b2}
 
@@ -151,7 +151,7 @@ button{font-family:inherit;color:inherit;cursor:pointer}
   border-top:2px solid #0a0f15;box-shadow:inset 0 2px 0 #3d5266;z-index:16}
 #miniWrap{min-height:0;border:2px solid var(--line);border-radius:3px;background:#04070a;position:relative;
   overflow:hidden;box-shadow:inset 0 0 0 1px #000,inset 0 1px 0 #4c657e;display:flex;flex-direction:column}
-#minimap{flex:1;width:100%;display:block;image-rendering:pixelated;cursor:crosshair;touch-action:none}
+#minimap{flex:1;width:100%;display:block;image-rendering:auto;cursor:crosshair;touch-action:none}
 #miniTip{position:absolute;bottom:0;left:0;right:0;font-size:9px;text-align:center;color:#6d8296;
   background:rgba(4,8,12,.8);padding:1px 0;pointer-events:none;letter-spacing:.3px}
 
@@ -167,8 +167,10 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 .selName{font-size:14px;font-weight:800;color:var(--gold);letter-spacing:.3px;
   text-shadow:0 1px 0 #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .selGrid{display:grid;grid-template-columns:1fr 1fr;gap:1px 10px;font-size:11px;color:#9fb2c4}
-.selGrid div{display:flex;justify-content:space-between;gap:4px;border-bottom:1px dotted #22303d;padding:1px 0}
-.selGrid b{color:#e2eef8;font-weight:700}
+.selGrid div{display:flex;justify-content:space-between;align-items:baseline;gap:4px;border-bottom:1px dotted #22303d;padding:1px 0;white-space:nowrap;min-width:0}
+.selGrid span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.selGrid b{color:#e2eef8;font-weight:700;white-space:nowrap;flex:0 0 auto}
+.selGrid .ls{display:none}
 .selHint{font-size:10px;color:#6e8398;margin-top:auto;line-height:1.35;overflow:hidden}
 
 #cmdWrap{display:flex;flex-direction:column;gap:3px;min-height:0;height:100%}
@@ -193,6 +195,7 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 .cmdBtn.off{filter:grayscale(.85) brightness(.62)}
 .cmdBtn.off .cost{color:#ff8e86}
 .cmdBtn.ready{border-color:#8fd6ff;box-shadow:0 0 9px rgba(90,190,255,.5),inset 0 0 10px rgba(90,190,255,.18)}
+.cmdBtn.ready2{border-color:#8dffcf;box-shadow:0 0 9px rgba(90,255,190,.5),inset 0 0 10px rgba(90,255,190,.18)}
 .cmdBtn:active{transform:translateY(1px)}
 .cmdBtn.flash{animation:btnFlash .35s}
 @keyframes btnFlash{0%{box-shadow:0 0 18px rgba(255,220,140,.9)}100%{box-shadow:none}}
@@ -295,16 +298,20 @@ button{font-family:inherit;color:inherit;cursor:pointer}
   #banner{font-size:19px;top:26%;letter-spacing:1px}
   #banner .sub{font-size:10px}
   #annBanner{font-size:10px;padding:4px 10px;top:44px}
-  #toasts{bottom:44px}
+  #toasts{bottom:50px}
   .toast{font-size:10.5px;padding:3px 9px}
-  #buildHint{font-size:10.5px;bottom:6px}
+  #buildHint{left:6px;right:102px;transform:none;max-width:none;bottom:9px;font-size:9.5px;padding:3px 7px;text-align:center}
   #miniTip{display:none}
   #console{grid-template-columns:92px minmax(0,1fr) 154px;height:var(--console-h,190px);gap:4px;padding:4px}
   #wire{width:60px;height:46px}
-  .selName{font-size:11.5px}
-  .selGrid{font-size:9px;grid-template-columns:1fr;gap:0}
-  .selGrid div{padding:0}
+  .wireBox{display:none}
+  .selName{font-size:11px}
+  .selGrid{font-size:9.5px;grid-template-columns:1fr 1fr;gap:1px 8px}
+  .selGrid div{padding:0;gap:2px}
+  .selGrid .ll{display:none}
+  .selGrid .ls{display:inline}
   .selHint{display:none}
+  #btnAuto{right:6px;bottom:9px;font-size:9px;padding:2px 7px}
   .cmdBtn .lb{font-size:8px}
   .cmdBtn .key,.cmdBtn .cost{font-size:8px}
   .seatGrid{grid-template-columns:1fr}
@@ -360,9 +367,9 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 @keyframes startPulse{0%,100%{box-shadow:0 0 14px rgba(80,240,150,.45),inset 0 1px 0 #effff5,0 3px 0 #0c5330}
   50%{box-shadow:0 0 32px rgba(80,240,150,.9),inset 0 1px 0 #effff5,0 3px 0 #0c5330}}
 #btnStart:active{transform:translateX(-50%) translateY(2px)}
-#btnAuto{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:15;
+#btnAuto{position:absolute;right:10px;bottom:10px;left:auto;transform:none;z-index:15;
   padding:3px 12px;font-size:10.5px;border-radius:2px;border:1px solid #3b5069;
-  background:rgba(10,16,22,.85);color:#9fb4c7;white-space:nowrap}
+  background:rgba(10,16,22,.88);color:#9fb4c7;white-space:nowrap}
 #btnAuto.on{border-color:#57e08a;color:#b8ffd0;box-shadow:0 0 8px rgba(87,224,138,.3)}
 
 /* ---------------- 유닛 상점 스크롤 그리드 ---------------- */
@@ -376,7 +383,7 @@ button{font-family:inherit;color:inherit;cursor:pointer}
   #onlineList{gap:4px}
   .obChip{font-size:9.5px;padding:0 6px}
   #btnStart{font-size:13.5px;padding:8px 18px;bottom:40px}
-  #btnAuto{bottom:10px;font-size:9.5px;padding:2px 9px}
+  #btnAuto{right:6px;bottom:9px;font-size:9px;padding:2px 7px}
   #cmdTabs .ctab{font-size:9px;letter-spacing:0;padding:2px 0}
   #cmdCard.scroll{grid-auto-rows:minmax(44px,1fr)}
 }
