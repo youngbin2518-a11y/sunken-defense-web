@@ -79,8 +79,59 @@ const MAP_SECTOR_LABELS = [
 const MAP = (() => {
   const TILE = 32, GX = 38, GY = 24, ZW = GX * TILE, ZH = GY * TILE;
   const SPAWN = [0, 0], EXIT = [20, 11];
-  return { TILE, GX, GY, ZW, ZH, SPAWN, EXIT, LAYOUT: MAP_LAYOUT, SECTOR: MAP_SECTOR, SECTOR_LABELS: MAP_SECTOR_LABELS };
+  // 5.0 3구역 — 하나의 세계(80×24 타일)에 세 구역을 나란히 배치한다.
+  //   ⚔️ battle  (0,0)  38×24 : 방어 전투 구역 (사각 소용돌이 + 4개 코너 섹터)
+  //   🏛️ upgrade (42,4) 12×12 : 사각 소용돌이 좌측 상단 스폰 바로 아래쪽 별도 공간 — 업그레이드 건물 4동
+  //   💠 select  (57,0) 24×24 : 별도 중앙 영역 — 전체 맵 사진의 1|2 / 3|4 비콘 선택 블록
+  const ZONES = {
+    battle:  { x: 0,  y: 0, w: 38, h: 24, label: '⚔️ 방어 전장' },
+    upgrade: { x: 42, y: 4, w: 12, h: 12, label: '🏛️ 업그레이드' },
+    select:  { x: 57, y: 0, w: 24, h: 24, label: '💠 유닛 선택' },
+  };
+  const WGX = 82, WGY = 24, WZW = WGX * TILE, WZH = WGY * TILE;
+  return { TILE, GX, GY, ZW, ZH, SPAWN, EXIT, LAYOUT: MAP_LAYOUT, SECTOR: MAP_SECTOR, SECTOR_LABELS: MAP_SECTOR_LABELS,
+           ZONES, WGX, WGY, WZW, WZH };
 })();
+
+/* 💠 유닛 선택 구역(select) — 전체 맵 사진의 1|2 / 3|4 블록.
+   패드 1개(11×11 타일) = 한 구역. 패드 안에 파란 비콘 4개(세트 4종)가 2×2로 놓이고,
+   비콘마다 그 세트의 유닛 5기가 둘러선다. */
+const SELECT_PADS = { 1: { x: 1, y: 1 }, 2: { x: 12, y: 1 }, 3: { x: 1, y: 12 }, 4: { x: 12, y: 12 } };
+const SELECT_CELLS = [[2.75, 2.75], [8.25, 2.75], [2.75, 8.25], [8.25, 8.25]];   // 패드 기준 비콘 중심(타일)
+const SELECT_CELL_R = 2.35;   // 비콘 클릭 반경(타일)
+
+/* 🏛️ 업그레이드 건물 4동 중심 (세계 타일 좌표) — 2×2 클러스터, 스폰 바로 아래 왼쪽 별도 공간 */
+const UPGRADE_BLDS = [[45, 7], [51, 7], [45, 13], [51, 13]];
+function selectPadOrigin(sec) { const p = SELECT_PADS[sec] || SELECT_PADS[1]; return { x: MAP.ZONES.select.x + p.x, y: MAP.ZONES.select.y + p.y }; }
+function beaconPos(sec, set) {
+  const o = selectPadOrigin(sec), c = SELECT_CELLS[set] || SELECT_CELLS[0];
+  return { x: (o.x + c[0]) * MAP.TILE, y: (o.y + c[1]) * MAP.TILE };
+}
+function bldPos(i) { const p = UPGRADE_BLDS[i] || UPGRADE_BLDS[0]; return { x: p[0] * MAP.TILE + 16, y: p[1] * MAP.TILE + 16 }; }
+
+/* 3구역 세계 레이아웃(80×24) — 전투 구역은 서버 LAYOUT(38×24)을 그대로 쓰고 나머지 두 구역은 클라이언트가 만든다.
+   ' ' = 구역 바깥(우주 배경) / '.' 바닥 / '#' 절벽 벽 / 'S' 입구 / 'E' 코어 */
+function buildWorldLayout(battleRows) {
+  const src = (battleRows && battleRows.length === 24 && String(battleRows[0]).length === 38) ? battleRows : MAP_LAYOUT;
+  const rows = [];
+  for (let y = 0; y < MAP.WGY; y++) {
+    const row = new Array(MAP.WGX).fill(' ');
+    for (let x = 0; x < 38; x++) row[x] = (src[y] || MAP_LAYOUT[y])[x] || '#';
+    const U = MAP.ZONES.upgrade;
+    if (y >= U.y && y < U.y + U.h) {
+      const ly = y - U.y;
+      for (let lx = 0; lx < U.w; lx++) row[U.x + lx] = (lx === 0 || lx === U.w - 1 || ly === 0 || ly === U.h - 1) ? '#' : '.';
+    }
+    const S = MAP.ZONES.select;
+    if (y >= S.y && y < S.y + S.h) {
+      const ly = y - S.y;
+      for (let lx = 0; lx < S.w; lx++) row[S.x + lx] = (lx === 0 || lx === S.w - 1 || ly === 0 || ly === S.h - 1) ? '#' : '.';
+    }
+    rows.push(row.join(''));
+  }
+  return rows;
+}
+const WORLD_LAYOUT = buildWorldLayout(MAP_LAYOUT);
 
 /* 유닛 순서는 서버 sim.py 의 MONSTERS 키 순서와 반드시 같아야 한다(ti 인덱스).
    w/h = 그리기 좌표계, pw/ph = 화면 스프라이트 크기(기존 스타1 비율 유지) */
@@ -681,94 +732,139 @@ const ART = (() => {
   const TILE = 32;
   const GX = MAP.GX, GY = MAP.GY;
 
-  function layoutChar(lay, x, y) {
-    if (y < 0 || y >= MAP.GY || x < 0 || x >= MAP.GX) return '#';
-    return (lay[y] || '')[x] || '#';
+  function zoneAtCell(x, y) {
+    for (const k in MAP.ZONES) {
+      const r = MAP.ZONES[k];
+      if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return k;
+    }
+    return null;
   }
-  function isFloorAt(lay, x, y) { return layoutChar(lay, x, y) !== '#'; }
+  function layoutChar(lay, x, y) {
+    if (y < 0 || y >= MAP.WGY || x < 0 || x >= MAP.WGX) return ' ';
+    return (lay[y] || '')[x] || ' ';
+  }
+  function isFloorAt(lay, x, y) {
+    const ch = layoutChar(lay, x, y);
+    return ch === '.' || ch === 'S' || ch === 'E';
+  }
 
+  // =====================================================================
+  // 5.0 3구역 지형 — 하나의 캔버스(80×24 타일)에 방어 전투 / 업그레이드 건물 / 유닛 선택 구역
+  // =====================================================================
   function buildTerrain(layArg) {
-    const lay = layArg || MAP.LAYOUT;
+    const lay = layArg || WORLD_LAYOUT;
     const T = MAP.TILE;
-    const { c, g } = mk(MAP.ZW, MAP.ZH);
+    const WZ = MAP.WZW, HZ = MAP.WZH;
+    const { c, g } = mk(WZ, HZ);
     const R = rng(20261218);
     g.lineJoin = 'round'; g.lineCap = 'round';
 
     // ---- 우주 배경 ----
-    const bg = g.createLinearGradient(0, 0, MAP.ZW * 0.7, MAP.ZH);
+    const bg = g.createLinearGradient(0, 0, WZ * 0.7, HZ);
     bg.addColorStop(0, '#04060d'); bg.addColorStop(0.5, '#070b16'); bg.addColorStop(1, '#04060c');
-    g.fillStyle = bg; g.fillRect(0, 0, MAP.ZW, MAP.ZH);
-    for (let i = 0; i < 26; i++) {
-      const x = R() * MAP.ZW, y = R() * MAP.ZH, r = 40 + R() * 120;
+    g.fillStyle = bg; g.fillRect(0, 0, WZ, HZ);
+    for (let i = 0; i < 90; i++) {
+      const x = R() * WZ, y = R() * HZ, r = 40 + R() * 120;
       const hue = R() > 0.5 ? '80,60,150' : '30,80,140';
       const gr = g.createRadialGradient(x, y, 0, x, y, r);
       gr.addColorStop(0, `rgba(${hue},${0.05 + R() * 0.07})`);
       gr.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
     }
-    for (let i = 0; i < 700; i++) {
-      const x = R() * MAP.ZW, y = R() * MAP.ZH, v = R();
+    for (let i = 0; i < 2400; i++) {
+      const x = R() * WZ, y = R() * HZ, v = R();
       g.fillStyle = v > 0.94 ? 'rgba(210,235,255,0.95)' : v > 0.7 ? 'rgba(150,180,220,0.6)' : 'rgba(110,140,180,0.35)';
       const s = v > 0.94 ? 2 : 1;
       g.fillRect(x | 0, y | 0, s, s);
     }
 
-    // ---- 1) 회색 애쉬월드 바닥 (단일 전장 타일셋 — 자갈·재·모래 질감) ----
-    for (let y = 0; y < MAP.GY; y++) for (let x = 0; x < MAP.GX; x++) {
-      if (!isFloorAt(lay, x, y)) continue;
+    // ---- 1) 구역별 바닥 ----
+    for (let y = 0; y < MAP.WGY; y++) for (let x = 0; x < MAP.WGX; x++) {
+      const zn = zoneAtCell(x, y);
+      if (!zn || !isFloorAt(lay, x, y)) continue;
       const px = x * T, py = y * T;
-      const hv = ((x * 61 + y * 113) % 97) / 97;
-      const base = 128 + hv * 12;
-      const gg = g.createLinearGradient(px, py, px + T, py + T);
-      gg.addColorStop(0, `rgb(${(base + 8) | 0},${(base + 8) | 0},${(base + 6) | 0})`);
-      gg.addColorStop(0.5, `rgb(${base | 0},${base | 0},${(base - 1) | 0})`);
-      gg.addColorStop(1, `rgb(${(base - 10) | 0},${(base - 9) | 0},${(base - 11) | 0})`);
-      g.fillStyle = gg; g.fillRect(px, py, T, T);
-      // 모래·재 먼지 패치
-      if (R() > 0.5) {
-        const cx = px + 6 + R() * (T - 12), cy = py + 6 + R() * (T - 12);
-        const rr = 5 + R() * 9;
-        const rg = g.createRadialGradient(cx, cy, 0, cx, cy, rr);
-        rg.addColorStop(0, R() > 0.5 ? 'rgba(210,210,203,0.20)' : 'rgba(62,64,66,0.18)');
-        rg.addColorStop(1, 'rgba(0,0,0,0)');
-        g.fillStyle = rg; g.beginPath(); g.arc(cx, cy, rr, 0, TAU); g.fill();
+      if (zn === 'battle') {
+        // 회색 애쉬월드 바닥 (자갈·재·모래 질감)
+            const hv = ((x * 61 + y * 113) % 97) / 97;
+            const base = 128 + hv * 12;
+            const gg = g.createLinearGradient(px, py, px + T, py + T);
+            gg.addColorStop(0, `rgb(${(base + 8) | 0},${(base + 8) | 0},${(base + 6) | 0})`);
+            gg.addColorStop(0.5, `rgb(${base | 0},${base | 0},${(base - 1) | 0})`);
+            gg.addColorStop(1, `rgb(${(base - 10) | 0},${(base - 9) | 0},${(base - 11) | 0})`);
+            g.fillStyle = gg; g.fillRect(px, py, T, T);
+            // 모래·재 먼지 패치
+            if (R() > 0.5) {
+              const cx = px + 6 + R() * (T - 12), cy = py + 6 + R() * (T - 12);
+              const rr = 5 + R() * 9;
+              const rg = g.createRadialGradient(cx, cy, 0, cx, cy, rr);
+              rg.addColorStop(0, R() > 0.5 ? 'rgba(210,210,203,0.20)' : 'rgba(62,64,66,0.18)');
+              rg.addColorStop(1, 'rgba(0,0,0,0)');
+              g.fillStyle = rg; g.beginPath(); g.arc(cx, cy, rr, 0, TAU); g.fill();
+            }
+            // 자갈·조약돌 알갱이 — 스크린샷의 자글자글한 애쉬월드 질감
+            const nDot = 18 + ((R() * 12) | 0);
+            for (let i = 0; i < nDot; i++) {
+              const dx = px + 1.5 + R() * (T - 3), dy = py + 1.5 + R() * (T - 3);
+              const rw = 0.7 + R() * 1.6, rh = rw * (0.55 + R() * 0.5);
+              const dark = R() > 0.42;
+              g.fillStyle = dark ? `rgba(50,53,56,${0.24 + R() * 0.34})` : `rgba(216,216,208,${0.20 + R() * 0.26})`;
+              g.beginPath(); g.ellipse(dx, dy, rw, rh, R() * 3.14, 0, TAU); g.fill();
+              if (dark && rw > 1.5) {
+                g.fillStyle = 'rgba(226,226,219,0.24)';
+                g.fillRect(dx - rw * 0.5, dy - rh * 0.85, rw * 0.85, 0.75);
+              }
+            }
+            // 가끔 큰 자갈 / 균열
+            if (R() > 0.86) {
+              const rx = px + 8 + R() * 16, ry = py + 8 + R() * 16, rr2 = 2.2 + R() * 2.6;
+              g.fillStyle = 'rgba(40,42,45,0.55)';
+              g.beginPath(); g.ellipse(rx, ry, rr2, rr2 * 0.75, R() * 3, 0, TAU); g.fill();
+              g.fillStyle = 'rgba(190,192,188,0.5)';
+              g.beginPath(); g.ellipse(rx - rr2 * 0.25, ry - rr2 * 0.3, rr2 * 0.55, rr2 * 0.35, 0, 0, TAU); g.fill();
+            }
+            if (R() > 0.9) {
+              g.strokeStyle = 'rgba(36,38,40,0.38)'; g.lineWidth = 0.8;
+              let sx = px + 4 + R() * 20, sy = py + 4 + R() * 20;
+              g.beginPath(); g.moveTo(sx, sy);
+              for (let k = 0; k < 3; k++) { sx += (R() - 0.5) * 12; sy += (R() - 0.5) * 12; g.lineTo(sx, sy); }
+              g.stroke();
+            }
+            // 아주 옅은 타일 이음매 — 이어진 하나의 전장처럼 보이게
+            g.strokeStyle = 'rgba(24,26,28,0.065)'; g.lineWidth = 1;
+            g.strokeRect(px + 0.5, py + 0.5, T - 1, T - 1);
+      } else if (zn === 'select') {
+        // 💠 유닛 선택 구역 — 푸른빛 도는 강철 격자 바닥 (테란/프로토스 발판 구역)
+        const hv = ((x * 61 + y * 113) % 97) / 97;
+        const baseR = 20 + hv * 6, baseG = 28 + hv * 7, baseB = 40 + hv * 9;
+        const gg = g.createLinearGradient(px, py, px + T, py + T);
+        gg.addColorStop(0, `rgb(${(baseR + 9) | 0},${(baseG + 11) | 0},${(baseB + 15) | 0})`);
+        gg.addColorStop(0.5, `rgb(${baseR | 0},${baseG | 0},${baseB | 0})`);
+        gg.addColorStop(1, `rgb(${(baseR - 5) | 0},${(baseG - 4) | 0},${(baseB - 2) | 0})`);
+        g.fillStyle = gg; g.fillRect(px, py, T, T);
+        g.strokeStyle = 'rgba(90,150,220,0.12)'; g.lineWidth = 1;
+        g.strokeRect(px + 0.5, py + 0.5, T - 1, T - 1);
+        g.fillStyle = 'rgba(130,200,255,0.07)';
+        g.fillRect(px + 3, py + 3, T - 6, 1); g.fillRect(px + 3, py + 3, 1, T - 6);
+      } else {
+        // 🏛️ 업그레이드 건물 구역 — 어두운 공업용 강판 바닥 (스샷1 건물 구역 감성)
+        const hv = ((x * 53 + y * 97) % 89) / 89;
+        const baseR = 44 + hv * 8, baseG = 40 + hv * 7, baseB = 33 + hv * 6;
+        const gg = g.createLinearGradient(px, py, px + T, py + T);
+        gg.addColorStop(0, `rgb(${(baseR + 11) | 0},${(baseG + 10) | 0},${(baseB + 8) | 0})`);
+        gg.addColorStop(1, `rgb(${(baseR - 8) | 0},${(baseG - 8) | 0},${(baseB - 7) | 0})`);
+        g.fillStyle = gg; g.fillRect(px, py, T, T);
+        g.strokeStyle = 'rgba(14,12,9,0.55)'; g.lineWidth = 1;
+        g.strokeRect(px + 0.5, py + 0.5, T - 1, T - 1);
+        g.fillStyle = 'rgba(130,118,98,0.5)';
+        g.fillRect(px + 3, py + 3, 2, 2); g.fillRect(px + T - 5, py + 3, 2, 2);
+        g.fillRect(px + 3, py + T - 5, 2, 2); g.fillRect(px + T - 5, py + T - 5, 2, 2);
       }
-      // 자갈·조약돌 알갱이 — 스크린샷의 자글자글한 애쉬월드 질감
-      const nDot = 18 + ((R() * 12) | 0);
-      for (let i = 0; i < nDot; i++) {
-        const dx = px + 1.5 + R() * (T - 3), dy = py + 1.5 + R() * (T - 3);
-        const rw = 0.7 + R() * 1.6, rh = rw * (0.55 + R() * 0.5);
-        const dark = R() > 0.42;
-        g.fillStyle = dark ? `rgba(50,53,56,${0.24 + R() * 0.34})` : `rgba(216,216,208,${0.20 + R() * 0.26})`;
-        g.beginPath(); g.ellipse(dx, dy, rw, rh, R() * 3.14, 0, TAU); g.fill();
-        if (dark && rw > 1.5) {
-          g.fillStyle = 'rgba(226,226,219,0.24)';
-          g.fillRect(dx - rw * 0.5, dy - rh * 0.85, rw * 0.85, 0.75);
-        }
-      }
-      // 가끔 큰 자갈 / 균열
-      if (R() > 0.86) {
-        const rx = px + 8 + R() * 16, ry = py + 8 + R() * 16, rr2 = 2.2 + R() * 2.6;
-        g.fillStyle = 'rgba(40,42,45,0.55)';
-        g.beginPath(); g.ellipse(rx, ry, rr2, rr2 * 0.75, R() * 3, 0, TAU); g.fill();
-        g.fillStyle = 'rgba(190,192,188,0.5)';
-        g.beginPath(); g.ellipse(rx - rr2 * 0.25, ry - rr2 * 0.3, rr2 * 0.55, rr2 * 0.35, 0, 0, TAU); g.fill();
-      }
-      if (R() > 0.9) {
-        g.strokeStyle = 'rgba(36,38,40,0.38)'; g.lineWidth = 0.8;
-        let sx = px + 4 + R() * 20, sy = py + 4 + R() * 20;
-        g.beginPath(); g.moveTo(sx, sy);
-        for (let k = 0; k < 3; k++) { sx += (R() - 0.5) * 12; sy += (R() - 0.5) * 12; g.lineTo(sx, sy); }
-        g.stroke();
-      }
-      // 아주 옅은 타일 이음매 — 이어진 하나의 전장처럼 보이게
-      g.strokeStyle = 'rgba(24,26,28,0.065)'; g.lineWidth = 1;
-      g.strokeRect(px + 0.5, py + 0.5, T - 1, T - 1);
     }
 
-    // ---- 2) 회색 절벽 암벽('#' 벽면) — 스타1 고원 절벽의 수직 암주 리지 ----
-    for (let y = 0; y < MAP.GY; y++) for (let x = 0; x < MAP.GX; x++) {
-      if (isFloorAt(lay, x, y)) continue;
+    // ---- 2) 회색 절벽 암벽('#' 벽면) — 각 구역 안쪽 테두리 ----
+    for (let y = 0; y < MAP.WGY; y++) for (let x = 0; x < MAP.WGX; x++) {
+      const zn = zoneAtCell(x, y);
+      if (!zn || isFloorAt(lay, x, y)) continue;
       const px = x * T, py = y * T;
       const hv = ((x * 73 + y * 157) % 97) / 97;
       // 암벽 바탕 (짙은 회색)
@@ -829,11 +925,25 @@ const ART = (() => {
       }
     }
 
-    // ---- 3) 바깥 테두리 프레임 ----
+
+
     g.strokeStyle = 'rgba(170,180,190,0.32)'; g.lineWidth = 2;
     g.strokeRect(3, 3, MAP.ZW - 6, MAP.ZH - 6);
     g.strokeStyle = 'rgba(232,200,119,0.22)'; g.lineWidth = 1;
     g.strokeRect(6.5, 6.5, MAP.ZW - 13, MAP.ZH - 13);
+    for (const k in MAP.ZONES) {
+      if (k === 'battle') continue;
+      const z = MAP.ZONES[k], zx = z.x * T, zy = z.y * T, zw = z.w * T, zh = z.h * T;
+      g.strokeStyle = k === 'select' ? 'rgba(100,180,255,0.55)' : 'rgba(232,200,119,0.55)';
+      g.lineWidth = 2.4;
+      g.strokeRect(zx + 3, zy + 3, zw - 6, zh - 6);
+      g.strokeStyle = 'rgba(8,12,18,0.8)'; g.lineWidth = 5;
+      g.strokeRect(zx - 0.5, zy - 0.5, zw + 1, zh + 1);
+      g.strokeStyle = k === 'select' ? 'rgba(100,180,255,0.55)' : 'rgba(232,200,119,0.55)';
+      g.lineWidth = 2.4;
+      g.strokeRect(zx + 3, zy + 3, zw - 6, zh - 6);
+    }
+
 
     // ---- 3.5) 코너 정사각형 4섹터(1~4) — 어두운 올리브그린 5×5 패드 + 깔끔한 코너 테두리 + 1~4 번호 ----
     //   소용돌이 통로의 4개 코너에 5×5 정사각형 패드를 깔고, 큰 번호와 SECTOR N 을 스탬프처럼 그린다.
@@ -910,6 +1020,63 @@ const ART = (() => {
       g.restore();
     })();
 
+
+    // ---- 3.6) 💠 유닛 선택 구역 — 전체 맵 사진의 1|2 / 3|4 초록 패드 ----
+    (() => {
+      const S = MAP.ZONES.select;
+      for (let sec = 1; sec <= 4; sec++) {
+        const po = selectPadOrigin(sec);
+        const x0 = po.x * T, y0 = po.y * T, w = 11 * T, h = 11 * T;
+        const pg = g.createLinearGradient(x0, y0, x0 + w, y0 + h);
+        pg.addColorStop(0, '#2c4a30'); pg.addColorStop(0.5, '#213a26'); pg.addColorStop(1, '#16281a');
+        g.fillStyle = pg; g.fillRect(x0 + 1, y0 + 1, w - 2, h - 2);
+        for (let ty = 0; ty < 11; ty++) for (let tx = 0; tx < 11; tx++) {
+          const px = x0 + tx * T, py = y0 + ty * T;
+          g.fillStyle = ((tx + ty) % 2 === 0) ? 'rgba(150,230,160,0.05)' : 'rgba(0,0,0,0.10)';
+          g.fillRect(px + 2, py + 2, T - 4, T - 4);
+          g.strokeStyle = 'rgba(8,16,8,0.35)'; g.lineWidth = 1;
+          g.strokeRect(px + 0.5, py + 0.5, T - 1, T - 1);
+        }
+        g.strokeStyle = 'rgba(6,12,6,0.9)'; g.lineWidth = 7;
+        g.strokeRect(x0 + 3.5, y0 + 3.5, w - 7, h - 7);
+        g.strokeStyle = '#9ccf6a'; g.lineWidth = 2.6;
+        g.shadowColor = 'rgba(156,207,106,0.85)'; g.shadowBlur = 8;
+        g.strokeRect(x0 + 3.5, y0 + 3.5, w - 7, h - 7);
+        g.shadowBlur = 0;
+        const bl = 24;
+        g.strokeStyle = 'rgba(224,246,178,0.95)'; g.lineWidth = 3.2; g.lineCap = 'square';
+        for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+          const cx = x0 + (dx > 0 ? 5 : w - 5), cy = y0 + (dy > 0 ? 5 : h - 5);
+          g.beginPath(); g.moveTo(cx + dx * bl, cy); g.lineTo(cx, cy); g.lineTo(cx, cy + dy * bl); g.stroke();
+        }
+        g.save();
+        g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+        g.font = "900 128px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
+        g.strokeStyle = 'rgba(6,12,6,0.9)'; g.lineWidth = 14;
+        g.strokeText(String(sec), x0 + w / 2, y0 + h / 2 - 6);
+        g.fillStyle = 'rgba(168,214,118,0.30)';
+        g.fillText(String(sec), x0 + w / 2, y0 + h / 2 - 6);
+        g.font = "800 16px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
+        g.strokeStyle = 'rgba(6,12,6,0.88)'; g.lineWidth = 5;
+        g.strokeText(sec + '구역', x0 + w / 2, y0 + h - 22);
+        g.fillStyle = 'rgba(210,238,170,0.92)';
+        g.fillText(sec + '구역', x0 + w / 2, y0 + h - 22);
+        g.restore();
+      }
+    })();
+
+    // ---- 3.7) 🏛️ 업그레이드 건물 구역 — 건물 발판 ----
+    (() => {
+      for (let i = 0; i < 4; i++) {
+        const p = bldPos(i);
+        g.save();
+        g.strokeStyle = 'rgba(232,200,119,0.38)'; g.lineWidth = 2;
+        g.setLineDash([8, 6]);
+        g.beginPath(); g.ellipse(p.x, p.y + 30, 76, 34, 0, 0, TAU); g.stroke();
+        g.restore();
+      }
+    })();
+
     // ---- 4) 왼쪽 위 끝 입구(스폰) / 중앙 안쪽 코어(생명 건물) 바닥 표시 ----
     const sx = (SPAWN_TILE[0] + 0.5) * T, sy = (SPAWN_TILE[1] + 0.5) * T;
     const rg = g.createRadialGradient(sx + 18, sy + 20, 2, sx + 18, sy + 20, 80);
@@ -938,42 +1105,74 @@ const ART = (() => {
     g.beginPath(); g.moveTo(ex - 18, ey); g.lineTo(ex - 8, ey); g.moveTo(ex + 8, ey); g.lineTo(ex + 18, ey);
     g.moveTo(ex, ey - 18); g.lineTo(ex, ey - 8); g.moveTo(ex, ey + 8); g.lineTo(ex, ey + 18); g.stroke();
 
+
     terrain = c;
 
-    // ---- 미니맵용 (회색 전장 + 벽) ----
-    const mm = mk(MAP.ZW / 6, MAP.ZH / 6);
-    const gg2 = mm.g;
-    gg2.fillStyle = '#070b12'; gg2.fillRect(0, 0, mm.c.width, mm.c.height);
-    const mw = mm.c.width / MAP.GX, mh = mm.c.height / MAP.GY;
-    for (let y = 0; y < MAP.GY; y++) for (let x = 0; x < MAP.GX; x++) {
-      const sec = MAP_SECTOR[y][x];
-      if (!isFloorAt(lay, x, y)) gg2.fillStyle = '#1a1e22';
-      else if (sec >= 1 && sec <= 4) gg2.fillStyle = ((x * 61 + y * 113) % 7 === 0) ? '#24502c' : '#2e5c35';
-      else gg2.fillStyle = ((x * 61 + y * 113) % 7 === 0) ? '#85888a' : '#8f9294';
-      gg2.fillRect(x * mw, y * mh, Math.ceil(mw), Math.ceil(mh));
-      if (isFloorAt(lay, x, y) && y > 0 && !isFloorAt(lay, x, y - 1)) {
-        gg2.fillStyle = 'rgba(210,218,226,0.55)';
-        gg2.fillRect(x * mw, y * mh, Math.ceil(mw), 1);
+    // ---- 미니맵용 미니 캔버스 3장 (구역별) ----
+    terrainMini = { battle: makeMini('battle'), upgrade: makeMini('upgrade'), select: makeMini('select') };
+  }
+
+  /** 구역별 미니맵 이미지 (미니맵 3패널에 사용) */
+  function makeMini(zoneName) {
+    const Z = MAP.ZONES[zoneName];
+    const sc = 5;
+    const mw = Z.w * sc, mh = Z.h * sc;
+    const mm = mk(mw, mh);
+    const gg = mm.g;
+    gg.fillStyle = '#070b12'; gg.fillRect(0, 0, mw, mh);
+    if (zoneName === 'battle') {
+      for (let y = 0; y < Z.h; y++) for (let x = 0; x < Z.w; x++) {
+        const ch = MAP_LAYOUT[y][x];
+        const sec = MAP_SECTOR[y][x];
+        if (ch === '#') gg.fillStyle = '#1c2126';
+        else if (sec >= 1 && sec <= 4) gg.fillStyle = ((x * 61 + y * 113) % 7 === 0) ? '#24502c' : '#2e5c35';
+        else gg.fillStyle = ((x * 61 + y * 113) % 7 === 0) ? '#84878a' : '#8f9294';
+        gg.fillRect(x * sc, y * sc, sc, sc);
+      }
+      gg.strokeStyle = 'rgba(156,207,106,0.95)'; gg.lineWidth = 1.2;
+      const secAt = (xx, yy) => (xx >= 0 && yy >= 0 && xx < Z.w && yy < Z.h) ? MAP_SECTOR[yy][xx] : 0;
+      for (let y = 0; y < Z.h; y++) for (let x = 0; x < Z.w; x++) {
+        const sec = MAP_SECTOR[y][x];
+        if (sec < 1) continue;
+        if (secAt(x - 1, y) !== sec) { gg.beginPath(); gg.moveTo(x * sc + 0.5, y * sc); gg.lineTo(x * sc + 0.5, (y + 1) * sc); gg.stroke(); }
+        if (secAt(x + 1, y) !== sec) { gg.beginPath(); gg.moveTo((x + 1) * sc - 0.5, y * sc); gg.lineTo((x + 1) * sc - 0.5, (y + 1) * sc); gg.stroke(); }
+        if (secAt(x, y - 1) !== sec) { gg.beginPath(); gg.moveTo(x * sc, y * sc + 0.5); gg.lineTo((x + 1) * sc, y * sc + 0.5); gg.stroke(); }
+        if (secAt(x, y + 1) !== sec) { gg.beginPath(); gg.moveTo(x * sc, (y + 1) * sc - 0.5); gg.lineTo((x + 1) * sc, (y + 1) * sc - 0.5); gg.stroke(); }
+      }
+      gg.fillStyle = '#b06aff'; gg.fillRect(MAP.SPAWN[0] * sc - 1, MAP.SPAWN[1] * sc - 1, sc + 2, sc + 2);
+      gg.fillStyle = '#5ae0ff'; gg.fillRect(MAP.EXIT[0] * sc, MAP.EXIT[1] * sc, sc, sc);
+    } else if (zoneName === 'select') {
+      for (let y = 0; y < Z.h; y++) for (let x = 0; x < Z.w; x++) {
+        const border = (x === 0 || x === Z.w - 1 || y === 0 || y === Z.h - 1);
+        gg.fillStyle = border ? '#1a2533' : '#233042';
+        gg.fillRect(x * sc, y * sc, sc, sc);
+      }
+      for (let sec = 1; sec <= 4; sec++) {
+        const po = SELECT_PADS[sec];
+        gg.fillStyle = '#214a2a';
+        gg.fillRect(po.x * sc, po.y * sc, 11 * sc, 11 * sc);
+        gg.strokeStyle = 'rgba(156,207,106,0.95)'; gg.lineWidth = 1.4;
+        gg.strokeRect(po.x * sc + 0.5, po.y * sc + 0.5, 11 * sc - 1, 11 * sc - 1);
+        gg.fillStyle = 'rgba(210,238,170,0.9)';
+        gg.font = "bold 11px monospace"; gg.textAlign = 'center'; gg.textBaseline = 'middle';
+        gg.fillText(String(sec), (po.x + 5.5) * sc, (po.y + 5.5) * sc);
+      }
+    } else {
+      for (let y = 0; y < Z.h; y++) for (let x = 0; x < Z.w; x++) {
+        const border = (x === 0 || x === Z.w - 1 || y === 0 || y === Z.h - 1);
+        gg.fillStyle = border ? '#1c1914' : '#332e26';
+        gg.fillRect(x * sc, y * sc, sc, sc);
+      }
+      const cols = ['#d0764a', '#8fd06a', '#6fc8ff', '#ffe08a'];
+      for (let i = 0; i < 4; i++) {
+        const p = bldPos(i);
+        gg.fillStyle = cols[i];
+        gg.beginPath(); gg.arc((p.x / 32 - Z.x) * sc, (p.y / 32 - Z.y) * sc, 4.5, 0, Math.PI * 2); gg.fill();
       }
     }
-    // 미니맵에도 코너 정사각형 4섹터 — 어두운 녹색 네모 패드 + 밝은 올리브 테두리
-    gg2.strokeStyle = 'rgba(156,207,106,0.95)'; gg2.lineWidth = 1.2;
-    for (let y = 0; y < MAP.GY; y++) for (let x = 0; x < MAP.GX; x++) {
-      const sec = MAP_SECTOR[y][x];
-      if (!isFloorAt(lay, x, y) || sec < 1 || sec > 4) continue;
-      const secAt = (xx, yy) => (xx >= 0 && yy >= 0 && xx < MAP.GX && yy < MAP.GY) ? MAP_SECTOR[yy][xx] : 0;
-      if (secAt(x - 1, y) !== sec) { gg2.beginPath(); gg2.moveTo(x * mw + 0.5, y * mh); gg2.lineTo(x * mw + 0.5, (y + 1) * mh); gg2.stroke(); }
-      if (secAt(x + 1, y) !== sec) { gg2.beginPath(); gg2.moveTo((x + 1) * mw - 0.5, y * mh); gg2.lineTo((x + 1) * mw - 0.5, (y + 1) * mh); gg2.stroke(); }
-      if (secAt(x, y - 1) !== sec) { gg2.beginPath(); gg2.moveTo(x * mw, y * mh + 0.5); gg2.lineTo((x + 1) * mw, y * mh + 0.5); gg2.stroke(); }
-      if (secAt(x, y + 1) !== sec) { gg2.beginPath(); gg2.moveTo(x * mw, (y + 1) * mh - 0.5); gg2.lineTo((x + 1) * mw, (y + 1) * mh - 0.5); gg2.stroke(); }
-    }
-    gg2.fillStyle = '#ff5a3c';
-    gg2.fillRect(SPAWN_TILE[0] * mw - 1, SPAWN_TILE[1] * mh - 1, mw + 2, mh + 2);
-    gg2.fillStyle = '#5ae0ff';
-    gg2.fillRect(EXIT_TILE[0] * mw, EXIT_TILE[1] * mh, mw, mh);
-    gg2.strokeStyle = 'rgba(120,150,180,0.45)'; gg2.lineWidth = 1;
-    gg2.strokeRect(0.5, 0.5, mm.c.width - 1, mm.c.height - 1);
-    terrainMini = mm.c;
+    gg.strokeStyle = 'rgba(120,150,180,0.45)'; gg.lineWidth = 1;
+    gg.strokeRect(0.5, 0.5, mw - 1, mh - 1);
+    return mm.c;
   }
 
   /** 행군 방향 안내 — 회색 전장 위에 옅은 길 자국과 따뜻한 점선·화살표만 그린다 (붉은 트랙 없음) */
@@ -2867,19 +3066,149 @@ const ART = (() => {
     g.restore();
   }
 
-  function setLayout(rows) {
-    if (!rows || !rows.length) return;
-    const key = rows.join('/');
-    if (key === layoutKey) return;
-    layoutKey = key;
-    buildTerrain(rows);
+  // =====================================================================
+  // 5.0 3구역 오브젝트 — 파란 비콘(발판) · 업그레이드 건물 4동
+  // =====================================================================
+  /** 파란 테란/프로토스 비콘(발판) — 스크린샷 2·3 감성: 꽃잎 링 + 푸른 원판 + 수정 기둥 */
+  function drawBeacon(ctx, x, y, t, mode, hover) {
+    const pulse = 0.5 + 0.5 * Math.sin(t * 3.2);
+    const picked = mode === 'picked', locked = mode === 'locked', next = mode === 'next';
+    const base = picked ? '110,255,170' : locked ? '105,125,150' : '90,175,255';
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = rgrad(ctx, x, y, 2, next ? 58 : 44, [[0, `rgba(${base},${next ? 0.40 + pulse * 0.16 : 0.26})`], [1, 'rgba(0,0,0,0)']]);
+    ctx.beginPath(); ctx.arc(x, y, next ? 58 : 44, 0, TAU); ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+    ell(ctx, x, y + 10, 30, 14, 0, 'rgba(0,0,0,0.5)');
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4 + (picked ? 0 : t * 0.22);
+      const px = x + Math.cos(a) * 21, py = y + Math.sin(a) * 9 + 2;
+      ell(ctx, px, py, 12, 7, a * 0.5, picked ? '#1d5a3c' : locked ? '#2a3440' : '#12406e', `rgba(${base},0.8)`, 1.4);
+    }
+    ell(ctx, x, y + 2, 24, 12, 0, picked ? '#1a4d35' : locked ? '#232b34' : '#0e3358', `rgba(${base},0.95)`, 2);
+    ell(ctx, x, y, 18, 9, 0, picked ? '#2c8a5a' : locked ? '#39424d' : '#1b5fa8', null, 0);
+    ctx.strokeStyle = `rgba(${base},${0.55 + pulse * 0.3})`; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.ellipse(x, y, 12, 6, 0, 0, TAU); ctx.stroke();
+    poly(ctx, [[x, y - 20], [x + 6, y - 4], [x + 3, y + 3], [x - 3, y + 3], [x - 6, y - 4]],
+         picked ? '#8cffc0' : locked ? '#7f8a96' : '#7fd0ff', `rgba(${base},0.95)`, 1.2);
+    line(ctx, x, y - 18, x, y + 2, 'rgba(255,255,255,0.8)', 1.6);
+    glow(ctx, x, y - 6, 16, `rgba(${base},0.5)`);
+    if (hover) {
+      ctx.strokeStyle = '#ffe9a3'; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.ellipse(x, y + 2, 32, 17, 0, 0, TAU); ctx.stroke();
+    }
+    if (next && !picked && !locked) {
+      ctx.strokeStyle = `rgba(255,233,163,${0.5 + pulse * 0.4})`; ctx.lineWidth = 2;
+      ctx.setLineDash([6, 5]); ctx.lineDashOffset = -(t * 22) % 11;
+      ctx.beginPath(); ctx.ellipse(x, y + 2, 36, 20, 0, 0, TAU); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
   }
 
-  function init() { preloadSprites(); layoutKey = MAP.LAYOUT.join('/'); buildTerrain(MAP.LAYOUT); }
+  /** 업그레이드 건물 4동 — 0 테란 아머리 / 1 저그 에볼루션 챔버 / 2 프로토스 사이버네틱스 코어 / 3 서플라이·파일런 */
+  function drawBuildingArt(ctx, idx, x, y, t, active, sc) {
+    const k = sc || 1;
+    const pulse = 0.5 + 0.5 * Math.sin(t * 2.4 + idx);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(k, k);
+    ell(ctx, 0, 30, 52, 18, 0, 'rgba(0,0,0,0.52)');
+    if (active) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = rgrad(ctx, 0, 10, 4, 76, [[0, 'rgba(255,225,140,0.30)'], [1, 'rgba(0,0,0,0)']]);
+      ctx.beginPath(); ctx.arc(0, 10, 76, 0, TAU); ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = `rgba(255,233,163,${0.55 + pulse * 0.35})`; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.ellipse(0, 30, 56, 22, 0, 0, TAU); ctx.stroke();
+    }
+    if (idx === 0) {
+      // 테란 아머리 — 강철 격납고 + 주황 용광로
+      poly(ctx, [[-44, 26], [-36, -12], [-8, -28], [24, -18], [44, 22]], '#46525f', '#151b22', 2.2);
+      poly(ctx, [[-34, 14], [-24, -14], [10, -20], [32, 8]], '#6d7c8c', '#232b33', 1.4);
+      poly(ctx, [[-44, 26], [44, 22], [36, 34], [-38, 36]], '#2a323b', '#10151a', 1.6);
+      // 용광로 입구
+      ell(ctx, 2, 14, 16, 10, 0, '#1a0d06', '#0c0704', 1.4);
+      ell(ctx, 2, 14, 12, 7, 0, `rgba(255,140,50,${0.7 + pulse * 0.25})`);
+      glow(ctx, 2, 14, 22, 'rgba(255,120,40,0.55)');
+      // 파이프·안테나
+      line(ctx, -30, -20, -34, -46, '#8a97a5', 3.4);
+      line(ctx, -23, -24, -26, -40, '#6f7c89', 2.4);
+      ell(ctx, -34, -48, 7, 4, -0.4, '#9fb0bf', '#232c36', 1.2);
+      line(ctx, 28, -16, 36, -44, '#8a97a5', 2.6);
+      ell(ctx, 36, -46, 5, 3, 0, '#ffd27a', '#3a2c14', 1);
+      // 경고 스트라이프
+      ctx.save(); ctx.strokeStyle = 'rgba(255,190,70,0.75)'; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.moveTo(-36, 30); ctx.lineTo(32, 27); ctx.stroke(); ctx.restore();
+    } else if (idx === 1) {
+      // 저그 에볼루션 챔버 — 유기체 둥지 + 초록 포자 빛
+      ell(ctx, 0, 16, 42, 20, 0, '#5a3a2a', '#1c0f0a', 2.2);
+      ell(ctx, -18, 4, 20, 16, -0.3, '#6d4632', '#1c0f0a', 1.8);
+      ell(ctx, 16, 2, 22, 18, 0.3, '#7a4d36', '#1c0f0a', 1.8);
+      ell(ctx, 0, -10, 18, 15, 0, '#8a583c', '#1c0f0a', 1.8);
+      glow(ctx, 0, -10, 26, `rgba(120,230,110,${0.35 + pulse * 0.2})`);
+      ell(ctx, -16, 5, 6, 4, 0, '#b6ff8a'); ell(ctx, 17, 2, 7, 4, 0, '#9af07a'); ell(ctx, 0, -12, 6, 4, 0, '#c8ff9a');
+      // 가시 촉수
+      spike(ctx, -34, 14, -52, -6, 6, '#6d4632');
+      spike(ctx, 34, 12, 52, -10, 6, '#6d4632');
+      spike(ctx, 8, -22, 14, -44, 5, '#7a4d36');
+      ell(ctx, 0, 24, 34, 10, 0, 'rgba(40,20,12,0.65)');
+    } else if (idx === 2) {
+      // 프로토스 사이버네틱스 코어 — 황금 피라미드 + 푸른 수정
+      poly(ctx, [[-42, 24], [0, -18], [0, 28]], '#a8873a', '#2a2008', 2);
+      poly(ctx, [[42, 24], [0, -18], [0, 28]], '#d6b355', '#2a2008', 2);
+      poly(ctx, [[-42, 24], [42, 24], [0, 28], [0, 28]], '#6f5a26', '#2a2008', 1.4);
+      poly(ctx, [[-16, 24], [0, -8], [16, 24]], '#1a1408', null, 0);
+      // 푸른 수정 + 회전 링
+      poly(ctx, [[0, -52], [9, -24], [0, -8], [-9, -24]], '#7fd6ff', '#1c4a6e', 1.6);
+      line(ctx, 0, -50, 0, -10, 'rgba(240,252,255,0.85)', 1.8);
+      glow(ctx, 0, -28, 28, `rgba(90,190,255,${0.45 + pulse * 0.2})`);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(140,220,255,0.8)'; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.ellipse(0, -22, 26 + pulse * 4, 8, 0, 0, TAU); ctx.stroke();
+      ctx.restore();
+      ell(ctx, 0, 26, 40, 11, 0, 'rgba(20,14,4,0.55)');
+    } else {
+      // 서플라이 · 파일런 — 푸른 수정 수정탑 + 보급 상자
+      poly(ctx, [[-10, 26], [-4, -44], [4, -44], [10, 26]], '#3d6fa8', '#10243a', 1.8);
+      poly(ctx, [[0, -62], [12, -34], [0, -8], [-12, -34]], '#8fe4ff', '#1c4a6e', 1.6);
+      glow(ctx, 0, -34, 30, `rgba(90,190,255,${0.4 + pulse * 0.2})`);
+      // 보급 상자 2개
+      poly(ctx, [[-42, 24], [-42, 6], [-22, 2], [-22, 22]], '#6b7280', '#1d2229', 1.6);
+      poly(ctx, [[-42, 6], [-22, 2], [-24, -4], [-42, 0]], '#8b93a1', '#1d2229', 1.2);
+      poly(ctx, [[24, 24], [24, 8], [42, 4], [42, 22]], '#6b7280', '#1d2229', 1.6);
+      poly(ctx, [[24, 8], [42, 4], [40, -2], [24, 2]], '#8b93a1', '#1d2229', 1.2);
+      ell(ctx, 0, 28, 44, 12, 0, 'rgba(0,0,0,0.45)');
+    }
+    ctx.restore();
+  }
+
+  /** 커맨드 카드용 건물 아이콘 (96×72 캔버스) */
+  function drawBuildingIcon(canvas, idx, time) {
+    const g = canvas.getContext('2d');
+    const w = canvas.width, h = canvas.height;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, w, h);
+    const grd = rgrad(g, w / 2, h * 0.4, 2, w * 0.7, [[0, 'rgba(60,90,120,0.35)'], [1, 'rgba(8,12,18,0.05)']]);
+    g.fillStyle = grd; g.fillRect(0, 0, w, h);
+    const sc = idx === 2 || idx === 3 ? 0.74 : 0.78;
+    drawBuildingArt(g, idx, w / 2, h * 0.62, time || 0, false, sc);
+  }
+
+  function setLayout(rows) {
+    if (!rows || !rows.length) return;
+    const key = rows.join('|');
+    if (key === layoutKey) return;
+    layoutKey = key;
+    buildTerrain(buildWorldLayout(rows));
+  }
+
+  function init() { preloadSprites(); layoutKey = MAP.LAYOUT.join('|'); buildTerrain(WORLD_LAYOUT); }
 
   return {
     init, setLayout, drawUnit: drawUnitBody, drawMonster, drawTower, drawBase, drawSpawnPortal: drawEntrance,
-    drawEntrance, drawPath, drawAlly, drawCreepPulse,
+    drawEntrance, drawPath, drawAlly, drawCreepPulse, drawBeacon, drawBuildingArt, drawBuildingIcon,
     drawWire, drawCmdIcon, towerSprite, deathDraw, MSPR, MTYPES, TOWER_NAMES, MCOLOR,
     SPR_KEYS, hasSprite, spritesReady, allySize, monsterBox,
     sprBaseFace, faceOf, flipFor, animFrames, animIdx, animsReady, ANIM_CFG, mtypeIndex,

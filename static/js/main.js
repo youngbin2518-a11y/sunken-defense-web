@@ -24,7 +24,14 @@ const G = {
   walkable: null,
   lay: null,
   smap: null,            // 타일별 소속 섹터 1~4 (서버 smap, 벽 0)
-  sector: 1,             // [1섹터]~[4섹터] 선택 버튼으로 고른 섹터 — 뽑기·배치 기본 대상
+  sector: 1,             // (구 섹터 선택 — 5.0 에서는 편성 비콘이 대신한다)
+  // ---- 5.0 3구역 (방어 전장 / 유닛 선택 비콘 / 업그레이드 건물) ----
+  zone: 'battle',        // 현재 보고 있는 구역: 'battle' | 'select' | 'upgrade'
+  bld: -1,               // 업그레이드 구역에서 고른 건물 인덱스 (0~3, -1 = 건물 목록)
+  sets: null,            // 서버 SELECT_SETS_NET (구역별 유닛 세트 4종)
+  blds: null,            // 서버 BUILDINGS_NET (업그레이드 건물 4동)
+  hoverSel: null,        // 유닛 선택 구역 호버 비콘 { sec, set }
+  hoverBld: -1,          // 업그레이드 구역 호버 건물
   online: [],
   rdy: 0,
   auto: 0,
@@ -52,39 +59,8 @@ const G = {
     const me = G.me;
     if (G.watch) { HUD.toast('관전 중에는 조작할 수 없습니다 — [내 구역으로 돌아가기]', 'warn'); return; }
     const alive = me && me.al && G.phase === 'play';
-    if (c.k === 'summon') {
-      if (!alive) { HUD.toast('게임 중에만 구매할 수 있습니다', 'warn'); return; }
-      const s = HUD.SHOP_INFO.find(q => q.key === c.key);
-      if (!s) return;
-      if (me.m < s.cost) { HUD.toast('미네랄이 부족합니다', 'warn'); SFX.play('err'); return; }
-      if (me.sup >= me.supm) { HUD.toast(`인구수가 가득 찼습니다 (${me.sup}/${me.supm}) — 업글 탭에서 인구수 확장`, 'warn'); SFX.play('err'); return; }
-      const scNow = secCounts(), capNow = secCap();
-      if (scNow.every(c => c >= capNow)) {
-        HUD.toast(`모든 섹터가 가득 찼습니다 (${capNow}/${capNow}×4) — 판매·인구수 확장으로 자리를 확보하세요`, 'warn');
-        SFX.play('err'); return;
-      }
-      G.buildMode = { kind: 'unit', key: c.key, name: s.name, range: s.range, cost: s.cost, desc: s.desc };
-      G.sel = null;
-      refreshSectorHint();
-      SFX.play('unit', { key: c.key });
-      return;
-    }
-    if (c.k === 'gacha') {
-      if (!alive) { HUD.toast('게임 중에만 뽑을 수 있습니다', 'warn'); return; }
-      if (me.sup >= me.supm) { HUD.toast(`인구수가 가득 찼습니다 (${me.sup}/${me.supm}) — 업글 탭에서 인구수 확장`, 'warn'); SFX.play('err'); return; }
-      if (!(me.sec || [0, 0, 0, 0]).some(x => x < (me.seccap || 5))) {
-        HUD.toast(`모든 섹터가 가득 찼습니다 (${me.seccap || 5}/${me.seccap || 5}×4) — 판매·인구수 확장으로 자리를 확보하세요`, 'warn');
-        SFX.play('err'); return;
-      }
-      // 선택한 섹터가 가득 찼으면 빈 섹터를 자동 선택해서 뽑는다
-      if (secFull(G.sector)) {
-        const alt = freeSectorAfter(G.sector);
-        const oldSec = G.sector;
-        G.sector = alt;
-        HUD.toast(`섹터 ${oldSec}: 가득 찼습니다 (${secCounts()[oldSec - 1]}/${secCap()}) → 섹터 ${alt} 자동 선택`, 'warn');
-      }
-      Net.send({ t: 'gacha', kind: c.kind || 'unit', sector: G.sector });
-      SFX.play('gamble');
+    if (c.k === 'summon' || c.k === 'gacha') {
+      HUD.toast('5.0 개편 — 유닛은 💠 유닛 선택 구역의 비콘(세트)으로만 편성합니다', 'warn');
       return;
     }
     if (c.k === 'start') {
@@ -199,6 +175,45 @@ function refreshSectorHint() {
 }
 
 // ---------------------------------------------------------------------------
+// 5.0 3구역 — 구역 전환 · 비콘(유닛 세트) 선택 · 업그레이드 건물 선택
+// ---------------------------------------------------------------------------
+function setZone(z) {
+  if (!['battle', 'select', 'upgrade'].includes(z)) z = 'battle';
+  if (G.watch) { HUD.toast('관전 중에는 방어 전장만 볼 수 있습니다', 'warn'); z = 'battle'; }
+  G.zone = z;
+  if (z !== 'upgrade') G.bld = -1;
+  G.buildMode = null; G.sel = null; G.dragSel = null;
+  G.hoverSel = null; G.hoverBld = -1;
+  Renderer.focusZone(z);
+  try { HUD.onZoneChanged(z); } catch (e) { }
+  SFX.play('chat');
+}
+function setBld(i) {
+  i = parseInt(i, 10);
+  if (isNaN(i) || i < 0 || i > 3) i = -1;
+  G.bld = i;
+  try { HUD.onZoneChanged('upgrade'); } catch (e) { }
+}
+function doPick(sec, set) {
+  if (G.watch) { HUD.toast('관전 중에는 조작할 수 없습니다', 'warn'); return; }
+  if (!G.me || !G.me.al || G.phase !== 'play') { HUD.toast('게임 중에만 편성할 수 있습니다', 'warn'); SFX.play('err'); return; }
+  if (G.waveActive) { HUD.toast('전투 중에는 편성(비콘 선택)을 바꿀 수 없습니다', 'warn'); SFX.play('err'); return; }
+  const nx = G.me.pkx || 0;
+  if (nx === 0) { HUD.toast('1~4구역 편성이 이미 완료되었습니다 (4/4)', ''); return; }
+  sec = parseInt(sec, 10); set = parseInt(set, 10);
+  if (sec !== nx) {
+    const pk = G.me.pk || [-1, -1, -1, -1];
+    if (pk[sec - 1] >= 0) HUD.toast(`${sec}구역은 이미 선택했습니다 — 지금은 ${nx}구역 차례입니다`, 'warn');
+    else HUD.toast(`편성은 1구역 → 2구역 → 3구역 → 4구역 순서! 지금은 ${nx}구역 차례입니다`, 'warn');
+    SFX.play('err'); return;
+  }
+  const opts = G.sets && G.sets[sec - 1];
+  if (!opts || !opts[set]) { HUD.toast('그 구역에는 그런 유닛 세트가 없습니다', 'warn'); SFX.play('err'); return; }
+  Net.send({ t: 'pick', sec, set });
+  SFX.play('gamble');
+}
+
+// ---------------------------------------------------------------------------
 // 구역(내 구역 / 관전 구역) 파싱 — 서버 net() → 클라이언트 상태
 // ---------------------------------------------------------------------------
 function buildZone(np, old) {
@@ -239,6 +254,8 @@ function buildZone(np, old) {
     cr: np.cr || 0, lk: np.lk || 0, supl: np.supl || 0,
     sup: np.sup == null ? units.length : np.sup, supm: np.supm || 17,
     sec: np.sec || [0, 0, 0, 0], seccap: np.seccap || 5,
+    pk: np.pk || [-1, -1, -1, -1], pkx: np.pkx || 0,
+    vit: np.vit || 0, spx: np.spx || 0, bf: np.bf || 0, fl: np.fl || 0,
     sp: np.sp || 1, blk: np.blk || 0, pc: np.pc || 0,
     tv: np.tv, rem: np.rem, ov: np.ov, vic: np.vic,
     au: np.au || 0, rdy: np.rdy || 0,
@@ -291,6 +308,8 @@ function applySnapshot(snap) {
   if (snap.smap && !G.smap) {
     G.smap = snap.smap.split('/').map(row => row.split('').map(Number));
   }
+  if (snap.sets) G.sets = snap.sets;
+  if (snap.blds) G.blds = snap.blds;
   const prevPhase = G.phase;
   const prevStage = G.stage;
   G.phase = snap.ph === 'play' ? 'play' : snap.ph === 'over' ? 'over' : 'lobby';
@@ -461,9 +480,21 @@ function handleEvent(ev) {
       SFX.play('clear'); SFX.play('coin');
       Save.write(G, true);
       break;
-    case 'gacha':
-      HUD.toast(`뽑기: ${ev.res.text}`, ev.res.kind === 'hero' || ev.res.kind === 'rare' ? 'gold' : 'good');
-      SFX.play(ev.res.kind === 'hero' || ev.res.kind === 'rare' ? 'jackpot' : 'sell');
+    case 'pick': {
+      const names = (ev.units || []).join(' · ');
+      HUD.toast(`${ev.sec}구역 편성 — ${ev.name} (${ev.n}기): ${names}`, 'gold');
+      SFX.play('jackpot');
+      if (ev.done) {
+        HUD.banner('편성 완료!', '1~4구역 4세트 편성 완성 — [▶ ROUND 1 시작]을 누르세요', false, 2600);
+        SFX.play('clear');
+      } else {
+        HUD.toast(`다음은 ${ev.next}구역 차례 — 1 → 2 → 3 → 4 순서`, '');
+      }
+      Save.write(G, true);
+      break;
+    }
+    case 'revive':
+      HUD.toast(`라운드 돌파 — 전사한 병력 ${ev.n}기 복귀`, 'good');
       break;
     case 'civ':
       HUD.toast(`일꾼 +1 (보유 ${ev.civ})`, 'gold');
@@ -509,6 +540,7 @@ function watchPlayer(id, nick) {
   if (G.me && G.watch && G.watch.id === id) return;
   if (G.me && G.me.i === id) { HUD.toast('내 구역입니다', ''); return; }
   G.buildMode = null; G.sel = null; G.dragSel = null;
+  G.zone = 'battle'; G.bld = -1; Renderer.focusZone('battle'); try { HUD.onZoneChanged('battle'); } catch (e) { }
   Net.send({ t: 'spectate', id });
   HUD.toast(`👁 ${nick || ''} 관전 시작 — 내 구역은 일시 대기`, 'good');
 }
@@ -554,7 +586,7 @@ const Input = (() => {
       startPt = canvasPos(e);
       if (e.pointerType === 'mouse' && e.button === 2) {
         mode = 'rpan';
-      } else if (e.pointerType === 'mouse' && e.button === 0 && !G.buildMode && G.phase === 'play' && !G.watch) {
+      } else if (e.pointerType === 'mouse' && e.button === 0 && !G.buildMode && G.phase === 'play' && !G.watch && G.zone === 'battle') {
         mode = 'selbox';
         G.dragSel = null;
       } else {
@@ -593,6 +625,7 @@ const Input = (() => {
           Renderer.clearHover();
         }
       }
+      updateZoneHover(e);
       if (G.buildMode) updateHover(e);
     });
 
@@ -629,22 +662,13 @@ const Input = (() => {
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       if (!G.joinedOnce) return;
       const k = e.key.toLowerCase();
-      const gk = { q: 0, w: 1, e: 2 };
-      if (k in gk) {
-        const c = HUD.TABS.gacha[gk[k]];
-        if (c) G.doCommand(c);
-        e.preventDefault(); return;
-      }
-      if (k >= '1' && k <= '9') {
-        const c = HUD.TABS.shop[+k - 1];
-        if (c) G.doCommand(c);
-        e.preventDefault(); return;
-      }
-      const single = { z: 'weapon', x: 'armor', c: 'adrenal', v: 'crit', b: 'luck', g: 'supply', s: 'sell', m: 'move' };
+      // 5.0 구역 전환 단축키: 1 = ⚔️ 방어 전장 · 2 = 💠 유닛 선택 · 3 = 🏛️ 업그레이드
+      const zk = { '1': 'battle', '2': 'select', '3': 'upgrade' };
+      if (k in zk) { setZone(zk[k]); e.preventDefault(); return; }
+      const single = { z: 'weapon', x: 'armor', c: 'adrenal', v: 'crit', b: 'special', g: 'supply', h: 'vital', n: 'buff', m: 'move' };
       if (k in single) {
         const v = single[k];
-        if (v === 'sell') G.doCommand({ k: 'sell' });
-        else if (v === 'move') G.doCommand({ k: 'move' });
+        if (v === 'move') G.doCommand({ k: 'move' });
         else G.doCommand({ k: 'up', kind: v });
         e.preventDefault();
         return;
@@ -661,8 +685,8 @@ const Input = (() => {
         else if (G.sel) G.sel = null;
       } else if (k === 't') HUD.toggleRank();
       else if (k === 'tab') {
-        const order = ['gacha', 'shop', 'upg', 'manage'];
-        HUD.setTab(order[(order.indexOf(HUD.tab) + 1) % order.length]);
+        const order = ['battle', 'select', 'upgrade'];
+        setZone(order[(order.indexOf(G.zone) + 1) % order.length]);
         e.preventDefault();
       }
       else if (k === 'arrowleft') Renderer.pan(60, 0);
@@ -674,6 +698,22 @@ const Input = (() => {
 
   function canvasPos(e) {
     return View.canvasPoint(document.getElementById('game'), e.clientX, e.clientY);
+  }
+
+  /** 유닛 선택(비콘) / 업그레이드(건물) 구역 호버 판정 */
+  function updateZoneHover(e) {
+    if (G.watch) { G.hoverSel = null; G.hoverBld = -1; return; }
+    const { x, y } = canvasPos(e);
+    const w = Renderer.screenToWorld(x, y);
+    const zn = Renderer.zoneAtWorld(w.x, w.y);
+    if (zn === 'select') {
+      G.hoverSel = Renderer.beaconAt(w.x, w.y, G.sets);
+      G.hoverBld = -1;
+    } else if (zn === 'upgrade') {
+      G.hoverSel = null;
+      G.hoverBld = Renderer.buildingAt(w.x, w.y);
+      if (G.hoverBld == null) G.hoverBld = -1;
+    } else { G.hoverSel = null; G.hoverBld = -1; }
   }
 
   /** 탭 지점 → 타일. 살짝 빗나가면 가까운 타일로 스냅(손가락 터치 보정) */
@@ -744,7 +784,7 @@ const Input = (() => {
   }
 
   function boxSelect(d, add) {
-    if (G.watch) return;
+    if (G.watch || G.zone !== 'battle') return;
     const a = Renderer.screenToWorld(Math.min(d.x0, d.x1), Math.min(d.y0, d.y1));
     const b = Renderer.screenToWorld(Math.max(d.x0, d.x1), Math.max(d.y0, d.y1));
     const x0 = a.x / 32, y0 = a.y / 32, x1 = b.x / 32, y1 = b.y / 32;
@@ -763,6 +803,7 @@ const Input = (() => {
     if (!ids.length) return;
     const { x, y } = canvasPos(e);
     const w = Renderer.screenToWorld(x, y);
+    if (Renderer.zoneAtWorld(w.x, w.y) !== 'battle') return;
     const mon = pickMonster(w.x, w.y, 0.75);
     if (mon) { focusUnits(ids, mon); return; }
     const pick = pickTile(w.x, w.y, 0.6);
@@ -812,6 +853,20 @@ const Input = (() => {
     if (G.watch) { HUD.toast('관전 중에는 조작할 수 없습니다 — [내 구역으로 돌아가기]', 'warn'); return; }
     const { x, y } = canvasPos(e);
     const w = Renderer.screenToWorld(x, y);
+    // ---- 5.0 3구역: 💠 유닛 선택(비콘) · 🏛️ 업그레이드(건물) 구역 클릭 ----
+    const zn = Renderer.zoneAtWorld(w.x, w.y);
+    if (zn === 'select') {
+      const bp = Renderer.beaconAt(w.x, w.y, G.sets);
+      if (bp) doPick(bp.sec, bp.set);
+      else HUD.toast('파란 비콘(또는 아래 세트 카드)을 클릭해 유닛 세트를 고르세요', '');
+      return;
+    }
+    if (zn === 'upgrade') {
+      const bi = Renderer.buildingAt(w.x, w.y);
+      if (bi != null) { setBld(bi); SFX.play('unit', { key: 'marine' }); }
+      return;
+    }
+    if (zn === null) { G.sel = null; return; }
     const pick = pickTile(w.x, w.y, 1.0);
     const gx = pick.gx, gy = pick.gy;
     const inb = gx >= 0 && gy >= 0 && gx < MAP_GX && gy < MAP_GY;
@@ -990,6 +1045,9 @@ window.addEventListener('DOMContentLoaded', () => {
     onWatchBack: () => watchBack(),
     onSelectAll: () => selectAllToggle(),
     onSector: (n) => setSector(n),
+    onZone: (z) => setZone(z),
+    onPick: (sec, set) => doPick(sec, set),
+    onBld: (i) => setBld(i),
     onChat: (text) => { if (!Net.sendChat(text)) HUD.toast('메시지를 보낼 수 없습니다', 'warn'); },
     onChatRead: () => { G.chatUnread = 0; HUD.setChatUnread(0); },
     onRetry: () => {
@@ -1028,6 +1086,17 @@ window.addEventListener('DOMContentLoaded', () => {
   };
   Net.onSnapshot = applySnapshot;
 
+  // 미니맵 3패널 클릭 → 해당 구역으로 즉시 전환
+  const miniEl = document.getElementById('minimap');
+  if (miniEl) {
+    miniEl.addEventListener('click', (e) => {
+      const r = miniEl.getBoundingClientRect();
+      const px = (e.clientX - r.left) * miniEl.width / Math.max(1, r.width);
+      const py = (e.clientY - r.top) * miniEl.height / Math.max(1, r.height);
+      const z = Renderer.minimapPanelAt(px, py);
+      if (z) setZone(z);
+    });
+  }
   Input.init();
   // 브라우저 자동재생 정책 — 첫 클릭/터치/키 입력에서 AudioContext 를 깨우고 BGM 시작
   const kickAudio = () => { try { SFX.ensure(); } catch (e) { } };
@@ -1060,7 +1129,9 @@ window.addEventListener('DOMContentLoaded', () => {
   window.SFX = SFX; window.MAP = MAP; window.ART = ART; window.Save = Save;
   window.SHOP_KEYS = SHOP_KEYS; window.View = View;
   window.__watchPlayer = watchPlayer; window.__watchBack = watchBack;
+  window.__setZone = setZone; window.__doPick = doPick; window.__setBld = setBld;
   G.setSector = (n) => setSector(n); G.secFull = secFull; G.tileSector = tileSector;
+  G.setZone = setZone; G.doPick = doPick; G.setBld = setBld;
 
   document.addEventListener('visibilitychange', () => { if (!document.hidden) SFX.ensure(); });
 });

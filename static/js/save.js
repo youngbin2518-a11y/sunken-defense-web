@@ -5,7 +5,7 @@
 'use strict';
 
 const Save = (() => {
-  const KEY = 'sd_solo_v8';   // v8: 5칸 통로·5×5 코너 4섹터 대형맵(38×24) 개편(옛 세이브는 새 판으로)
+  const KEY = 'sd_solo_v9';   // v9: 5.0 3구역(방어 전장·유닛 선택 비콘 4회 편성·업그레이드 건물) 개편(옛 세이브는 새 판으로)
   const BEST = 'sd_best_v5';  // 최고 기록 키는 유지 — 개편 후에도 역대 최고 기록을 보존한다
   let lastWrite = 0;
   let pending = null;
@@ -44,11 +44,13 @@ const Save = (() => {
     const stage = Math.max(1, Math.min(15, G.stage || 1));
     const units = (me.units || []).map(u => [u.key, Math.floor(u.x), Math.floor(u.y), Math.round((u.hp == null ? 1 : u.hp) * 100) / 100]);
     return {
-      v: 8, stage: Math.min(15, stage),
+      v: 9, stage: Math.min(15, stage),
       best: Math.max(me.bw || 0, G.stage || 0),
-      lives: Math.max(1, Math.round(me.l || 1)), minerals: me.m, civ: me.civ || 0,
+      lives: Math.max(1, Math.round(me.l || 1)), minerals: me.m, civ: 0,
       weapon: me.wp || 0, armor: me.ar || 0, adrenal: me.ad || 0,
-      crit: me.cr || 0, luck: me.lk || 0, supply: me.supl || 0, speed: me.sp || 1, kills: me.k,
+      crit: me.cr || 0, vital: me.vit || 0, special: me.spx || 0, buff: me.bf || 0, luck: 0,
+      supply: me.supl || 0, speed: me.sp || 1, kills: me.k,
+      picks: (me.pk || [-1, -1, -1, -1]).slice(),
       nick: me.n, color: me.c,
       units, ts: Date.now(),
     };

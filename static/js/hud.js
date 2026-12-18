@@ -33,39 +33,26 @@ const HUD = (() => {
     { key: 'kerrigan', name: '케리건', cost: 660, dmg: 110, cd: 0.70, range: 5.0, air: true, style: 'splash', hp: 550, armor: 4, tier: 4, desc: '저그 여왕 — 광역 사이오닉' },
     { key: 'battlecruiser', name: '배틀크루저', cost: 790, dmg: 120, cd: 1.40, range: 8.0, air: true, style: 'splash', hp: 800, armor: 5, tier: 4, desc: '테란 제독함 — 대함 폭격' },
   ];
-  // 서버 sim.GACHA_COST 와 같은 비용
-  const GACHA_COST = { unit: 90, adv: 160, hero: 250 };
-  const UPG_MAX = { weapon: 10, armor: 8, adrenal: 8, crit: 8, luck: 6, supply: 5 };
-  const UPG_BASE = { weapon: 100, armor: 110, adrenal: 120, crit: 140, luck: 180, supply: 150 };
-  const UPG_STEP = { weapon: 65, armor: 70, adrenal: 80, crit: 95, luck: 120, supply: 130 };
-  const GACHA_SHOW = {
-    unit: ['marine', 'zergling', 'zealot', 'hydralisk', 'firebat', 'vulture'],
-    adv: ['dragoon', 'mutalisk', 'goliath', 'ghost', 'darktemplar', 'hightemplar', 'marauder'],
-    hero: ['archon', 'reaver', 'torrasque', 'guardian', 'rayner', 'kerrigan', 'battlecruiser'],
+  // 5.0 — 업그레이드 건물 4동 · 8종 업글 (서버 sim.py UPG_COST / UPG_MAX 와 동일)
+  const UPG_INFO = {
+    weapon:  { name: '공격력', max: 15, base: 120, step: 80,  icon: 6,  b: 0, desc: '모든 아군 피해 +12% / Lv' },
+    crit:    { name: '화력',   max: 10, base: 140, step: 95,  icon: 10, b: 0, desc: '치명타 확률 +4% · 치명타 피해 +0.08× / Lv' },
+    armor:   { name: '방어력', max: 10, base: 110, step: 75,  icon: 7,  b: 1, desc: '받는 피해 -2.4/Lv · 생명 건물 피해 -5.5% / Lv' },
+    vital:   { name: '체력',   max: 10, base: 120, step: 80,  icon: 9,  b: 1, desc: '전군 최대 체력 +8% / Lv' },
+    adrenal: { name: '공속',   max: 10, base: 120, step: 80,  icon: 9,  b: 2, desc: '전군 공격 속도 +6% / Lv' },
+    special: { name: '특수',   max: 10, base: 150, step: 100, icon: 7,  b: 2, desc: '스톰·광역·관통 피해/반경 +7% · 적 방어력 관통 1.5 / Lv' },
+    supply:  { name: '인구수 확장', max: 4, base: 150, step: 130, icon: 11, b: 3, desc: '최대 인구수 +5 · 전군 최대 체력 +4% / Lv' },
+    buff:    { name: '보급 버프', max: 8, base: 130, step: 90,  icon: 8,  b: 3, desc: '전군 자동 재생 +0.2%/s · 받는 피해 -1.5 / Lv' },
   };
-  // 뽑기가 메인! 기본 탭 = 뽑기
-  const GACHA_TAB = [
-    { k: 'gacha', kind: 'unit', label: '일반 뽑기', hot: 'Q', cost: 90, type: -9, icon: 8 },
-    { k: 'gacha', kind: 'adv', label: '고급 뽑기', hot: 'W', cost: 160, type: -10, icon: 9 },
-    { k: 'gacha', kind: 'hero', label: '영웅 뽑기', hot: 'E', cost: 250, type: -11, icon: 10 },
+  const UPG_ORDER = ['weapon', 'crit', 'armor', 'vital', 'adrenal', 'special', 'supply', 'buff'];
+  const BLD_FALLBACK = [
+    { i: 0, id: 'armory', n: '테란 아머리', s: '테란 아머리', e: 'Armory', r: 'terran', ups: ['weapon', 'crit'], d: '공격력 · 화력' },
+    { i: 1, id: 'evo', n: '저그 에볼루션 챔버', s: '에볼루션 챔버', e: 'Evolution Chamber', r: 'zerg', ups: ['armor', 'vital'], d: '방어력 · 체력' },
+    { i: 2, id: 'cyber', n: '프로토스 사이버네틱스 코어', s: '사이버네틱스 코어', e: 'Cybernetics Core', r: 'protoss', ups: ['adrenal', 'special'], d: '공속 · 특수' },
+    { i: 3, id: 'pylon', n: '서플라이 · 파일런', s: '서플라이·파일런', e: 'Supply / Pylon', r: 'protoss', ups: ['supply', 'buff'], d: '인구수 확장 · 보급 버프' },
   ];
-  const SHOP_TAB = SHOP_INFO.map((s, i) => ({ k: 'summon', key: s.key, label: s.name, type: 100 + i, shop: i, hot: i < 9 ? String(i + 1) : '' }));
-  const UPG_TAB = [
-    { k: 'up', kind: 'weapon', label: '공격력', hot: 'Z', type: -3, icon: 6 },
-    { k: 'up', kind: 'armor', label: '방어력', hot: 'X', type: -4, icon: 7 },
-    { k: 'up', kind: 'adrenal', label: '공속', hot: 'C', type: -5, icon: 9 },
-    { k: 'up', kind: 'crit', label: '치명타', hot: 'V', type: -15, icon: 10 },
-    { k: 'up', kind: 'luck', label: '뽑기확률', hot: 'B', type: -16, icon: 8 },
-    { k: 'up', kind: 'supply', label: '인구수 확장', hot: 'G', type: -19, icon: 11 },
-  ];
-  const MANAGE_TAB = [
-    { k: 'sell', label: '판매', hot: 'S', type: -2, icon: 10 },
-    { k: 'move', label: '재배치', hot: 'M', type: -6, icon: 7 },
-    { k: 'dedupe', label: '중복정리', hot: '', type: -17, icon: 10 },
-    { k: 'push', label: '강제정리', hot: '', type: -18, icon: 9 },
-    { k: 'auto', label: '자동진행', hot: '', type: -14, icon: null },
-  ];
-  const TABS = { gacha: GACHA_TAB, shop: SHOP_TAB, upg: UPG_TAB, manage: MANAGE_TAB };
+  const ZONE_LABEL = { battle: '⚔️ 방어 전장', select: '💠 유닛 선택', upgrade: '🏛️ 업그레이드' };
+  let cardSig = '', cardCmds = [];
   let tab = 'gacha';
   let profile = { nick: '', race: 'terran', color: 1 };
   let cb = {};
@@ -78,7 +65,7 @@ const HUD = (() => {
     cb = callbacks || {};
     [
       'hudMin', 'hudLife', 'hudKills', 'hudCiv', 'hudTimer', 'hudWp', 'hudAr', 'hudAd', 'hudSupLv',
-      'hudRem', 'hudSup', 'topMin', 'topSup', 'topLife', 'resSup',
+      'hudRem', 'hudTimerTxt', 'hudSup', 'topMin', 'topSup', 'topLife', 'resSup',
       'stageNum', 'stageName', 'stageMax', 'banner', 'toasts', 'buildHint',
       'cmdCard', 'cmdTabs', 'wire',
       'selName', 'selDmg', 'selRng', 'selKills', 'selUp', 'selHint', 'selHp', 'lbl1', 'lbl2', 'lbl3', 'lbl4',
@@ -92,7 +79,8 @@ const HUD = (() => {
       'nextWave', 'btnLand', 'speedBar', 'spd1', 'spd2', 'spd3', 'hudSpeed', 'hudBlk',
       'statusPanel', 'spOnlineCount', 'spOnlineList', 'spTopList', 'spRound', 'spRoundMax',
       'minimap', 'miniWrap', 'miniZone', 'specBar', 'specText', 'specBack', 'btnSelectAll',
-      'secBar', 'sec1', 'sec2', 'sec3', 'sec4',
+      'formBar', 'fm1', 'fm2', 'fm3', 'fm4', 'hudForm', 'hudSpc', 'hudVit', 'hudCrit', 'hudBuf', 'hudAr', 'hudAd',
+      'zoneNow', 'zoneBadge', 'zoneTabs',
       'chatPanel', 'chatList', 'chatInput', 'chatSend', 'chatClose', 'chatOnline',
       'btnBgm', 'btnChat', 'chatBadge',
     ].forEach(id => el[id] = $(id));
@@ -136,8 +124,13 @@ const HUD = (() => {
     initChat();
 
     el.cmdTabs.querySelectorAll('.ctab').forEach(b => {
-      b.onclick = () => setTab(b.dataset.tab);
+      b.onclick = () => { if (cb.onZone) cb.onZone(b.dataset.zone || 'battle'); };
     });
+    if (el.formBar) {
+      el.formBar.querySelectorAll('.fchip').forEach(b => {
+        b.onclick = () => { if (cb.onZone) cb.onZone('select'); };
+      });
+    }
     // 접속자 닉네임 클릭/탭 → 실시간 관전
     const watchClick = (e) => {
       const node = e.target && e.target.closest ? e.target.closest('[data-wid]') : null;
@@ -151,13 +144,7 @@ const HUD = (() => {
     if (el.spOnlineList) el.spOnlineList.addEventListener('click', watchClick);
     if (el.specBack) el.specBack.onclick = () => { if (cb.onWatchBack) cb.onWatchBack(); };
     if (el.btnSelectAll) el.btnSelectAll.onclick = () => { if (cb.onSelectAll) cb.onSelectAll(); };
-    // 섹터 1/2/3/4 선택 버튼
-    if (el.secBar) {
-      el.secBar.querySelectorAll('.secBtn').forEach(b => {
-        b.onclick = () => { const n = parseInt(b.getAttribute('data-sec'), 10) || 1; if (cb.onSector) cb.onSector(n); };
-      });
-    }
-    buildCommandCard();
+    buildCommandCard([]);
     if (!el.console) el.console = $('console');
     wireCanvas = el.wire; wireCtx = wireCanvas.getContext('2d');
     window.addEventListener('resize', () => { iconTime = 0; });
@@ -165,17 +152,62 @@ const HUD = (() => {
   }
 
   function setTab(t) {
-    if (!TABS[t]) t = 'gacha';
-    tab = t;
-    el.cmdTabs.querySelectorAll('.ctab').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-    if (!el.console) el.console = $('console');
-    if (el.console) el.console.classList.toggle('shop-open', t === 'shop');
-    buildCommandCard();
+    if (cb.onZone) cb.onZone(t);
+  }
+  function onZoneChanged(z) {
+    z = z || (typeof G !== 'undefined' && G.zone) || 'battle';
+    el.cmdTabs.querySelectorAll('.ctab').forEach(b => b.classList.toggle('on', (b.dataset.zone || 'battle') === z));
+    if (el.console) el.console.classList.toggle('shop-open', z !== 'battle');
+    rebuildCardIfNeeded(true);
     setTimeout(relayout, 30);
     iconTime = 0;
   }
-
-  function cmdsForTab() { return TABS[tab] || GACHA_TAB; }
+  function cardModel(G) {
+    const me = G && G.me;
+    const zone = (G && G.zone) || 'battle';
+    const out = [];
+    if (zone === 'battle') {
+      if (me && (me.pkx || 0) > 0) out.push({ k: 'zone', zone: 'select', label: '비콘 선택', hot: '', icon: null, sub: '💠 유닛 선택 구역으로 이동해 1→2→3→4 비콘을 고르세요' });
+      out.push({ k: 'move', label: '재배치', hot: 'M', icon: 7, sub: '선택한 유닛을 다른 섹터 타일로 이동 (우클릭/탭 이동도 가능)' });
+      out.push({ k: 'push', label: '강제정리', hot: 'P', icon: 9, sub: '한 지점에 뭉쳐 낀 적을 통로 위로 다시 펼친다' });
+      out.push({ k: 'auto', label: '자동진행', hot: '', icon: 10, sub: '켜면 정비 후 자동으로 다음 라운드 시작' });
+    } else if (zone === 'select') {
+      const nx = (me && me.pkx) || 0;
+      const sets = (G && G.sets) || [];
+      if (nx > 0) {
+        const opts = sets[nx - 1] || [];
+        opts.forEach((s, j) => out.push({ k: 'pick', sec: nx, set: j, label: s.n, sub: `${nx}구역 · ${s.tag} — ${s.d}`, units: s.u }));
+      } else {
+        for (let sec = 1; sec <= 4; sec++) {
+          const pk = (me && me.pk) ? me.pk[sec - 1] : -1;
+          const s = pk >= 0 ? ((sets[sec - 1] || [])[pk] || null) : null;
+          out.push({ k: 'none', sec, label: s ? s.n : `${sec}구역 미선택`, sub: s ? `${sec}구역 ✓ 편성 완료` : `${sec}구역`, done: !!s });
+        }
+      }
+    } else {
+      const blds = (G && G.blds) || BLD_FALLBACK;
+      if (G && G.bld >= 0) {
+        const b = blds[G.bld] || BLD_FALLBACK[G.bld];
+        (b.ups || []).forEach(kind => {
+          const u = UPG_INFO[kind];
+          out.push({ k: 'up', kind, label: u ? u.name : kind, sub: (u ? u.desc : '') + ` — 전투 보상 자원으로 업그레이드`, icon: u ? u.icon : 9 });
+        });
+        out.push({ k: 'bldback', label: '← 건물 목록', sub: '다른 업그레이드 건물 고르기' });
+      } else {
+        blds.forEach((b, i) => out.push({ k: 'bld', b: i, label: b.s || b.n, sub: `${b.n} (${b.e || ''}) — ${b.d || ''} (클릭해서 업그레이드)` }));
+      }
+    }
+    return out;
+  }
+  function rebuildCardIfNeeded(force) {
+    if (typeof G === 'undefined' || !G || !G.me) return;
+    const cmds = cardModel(G);
+    const sig = cmds.map(c => [c.k, c.sec, c.set, c.b, c.kind, c.label].join(':')).join('|');
+    if (!force && sig === cardSig) return;
+    cardSig = sig;
+    cardCmds = cmds;
+    buildCommandCard(cmds);
+  }
 
   function renderContinue() {
     const s = Save.read();
@@ -321,11 +353,14 @@ const HUD = (() => {
     if (nearBottom || force) scrollChatBottom();
   }
 
-  function buildCommandCard() {
+  function buildCommandCard(cmds) {
     el.cmdCard.innerHTML = '';
-    el.cmdCard.classList.toggle('scroll', tab === 'shop');
+    const list = cmds || cardCmds || [];
+    el.cmdCard.classList.toggle('scroll', list.length > 4);
+    el.cmdCard.classList.remove('n1', 'n2', 'n3', 'n4');
+    el.cmdCard.classList.add('n' + Math.max(1, Math.min(4, list.length)));
     btnEls = [];
-    cmdsForTab().forEach((c) => {
+    list.forEach((c) => {
       const b = document.createElement('button');
       b.className = 'cmdBtn';
       const cv = document.createElement('canvas');
@@ -334,11 +369,20 @@ const HUD = (() => {
       const lb = document.createElement('span'); lb.className = 'lb'; lb.textContent = c.label; b.appendChild(lb);
       const key = document.createElement('span'); key.className = 'key'; key.textContent = c.hot || ''; b.appendChild(key);
       const cost = document.createElement('span'); cost.className = 'cost'; b.appendChild(cost);
-      b.onclick = (e) => { e.preventDefault(); if (cb.onCmd) cb.onCmd(c); };
-      b.title = c.label;
+      b.onclick = (e) => {
+        e.preventDefault();
+        if (c.k === 'pick') { if (cb.onPick) cb.onPick(c.sec, c.set); }
+        else if (c.k === 'bld') { if (cb.onBld) cb.onBld(c.b); }
+        else if (c.k === 'bldback') { if (cb.onBld) cb.onBld(-1); }
+        else if (c.k === 'zone') { if (cb.onZone) cb.onZone(c.zone); }
+        else if (c.k === 'none') { }
+        else if (cb.onCmd) cb.onCmd(c);
+      };
+      b.title = c.sub || c.label;
       el.cmdCard.appendChild(b);
       btnEls.push({ b, c, cv, cost });
     });
+    iconTime = 0;
   }
 
   // ------------------------------------------------------------------
@@ -378,6 +422,8 @@ const HUD = (() => {
     el.buildHint.classList.toggle('bad', !!bad);
   }
 
+  function setTimerTxt(s) { const n = el.hudTimerTxt || el.hudTimer; if (n) n.textContent = s; }
+
   function toggleRank(force) {
     const show = force != null ? force : !el.rankPanel.classList.contains('open');
     el.rankPanel.classList.toggle('open', show);
@@ -386,7 +432,6 @@ const HUD = (() => {
 
   function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
-  function upCost(kind, lv) { return UPG_BASE[kind] + UPG_STEP[kind] * (lv || 0); }
 
   // ------------------------------------------------------------------
   function relayout() { try { Renderer.resize(); } catch (e) { } }
@@ -408,7 +453,7 @@ const HUD = (() => {
     const box = el.nextWave;
     if (!box) return;
     const nx = G.next;
-    const show = !!(nx && G.phase === 'play' && !G.waveActive && G.me && !G.me.ov);
+    const show = !!(nx && G.phase === 'play' && !G.waveActive && G.me && !G.me.ov && (G.zone || 'battle') === 'battle');
     if (!show) { box.classList.add('hidden'); return; }
     box.classList.remove('hidden');
     box.classList.toggle('boss', !!nx.boss);
@@ -438,10 +483,13 @@ const HUD = (() => {
     el.hudMin.textContent = me ? me.m : 0;
     el.hudLife.textContent = me ? Math.ceil(me.l) : 0;
     el.hudKills.textContent = me ? me.k : 0;
-    el.hudCiv.textContent = me ? (me.civ || 0) : 0;
-    el.hudWp.textContent = me ? `Lv.${me.wp || 0}` : 'Lv.0';
+    if (el.hudWp) el.hudWp.textContent = me ? `Lv.${me.wp || 0}` : 'Lv.0';
     if (el.hudAr) el.hudAr.textContent = me ? `Lv.${me.ar || 0}` : 'Lv.0';
-    el.hudAd.textContent = me ? `Lv.${me.ad || 0}` : 'Lv.0';
+    if (el.hudSpc) el.hudSpc.textContent = me ? `Lv.${me.spx || 0}` : 'Lv.0';
+    if (el.hudVit) el.hudVit.textContent = me ? `Lv.${me.vit || 0}` : 'Lv.0';
+    if (el.hudAd) el.hudAd.textContent = me ? `Lv.${me.ad || 0}` : 'Lv.0';
+    if (el.hudCrit) el.hudCrit.textContent = me ? `Lv.${me.cr || 0}` : 'Lv.0';
+    if (el.hudBuf) el.hudBuf.textContent = me ? `Lv.${me.bf || 0}` : 'Lv.0';
     if (el.hudSupLv) el.hudSupLv.textContent = me ? `Lv.${me.supl || 0}` : 'Lv.0';
     // 상단 HUD: 라운드 · 남은 적 · 킬 · 미네랄 · 인구수 · 생명 · 배속
     const isFinal = (G.stage || 1) >= (G.roundMax || 15);
@@ -456,18 +504,25 @@ const HUD = (() => {
     if (el.spRound) el.spRound.textContent = isFinal ? `FINAL ${G.roundMax || 15}` : `Round ${Math.max(1, G.stage || 1)}`;
     if (el.spRoundMax) el.spRoundMax.textContent = isFinal ? '' : `/ Final ${G.roundMax || 15}`;
     if (el.miniZone) el.miniZone.textContent = G.watch ? `👁 ${G.watch.n}` : '내 구역';
-    // 섹터 선택 바 — 선택한 섹터 강조 · 섹터별 현재/최대 인원 표시
-    if (el.secBar && me) {
-      const sc = me.sec || [0, 0, 0, 0], scap = me.seccap || 5;
+    // 5.0 3구역 — 현재 구역 표시 · 구역 탭 강조 · 1~4구역 편성 현황 바
+    const zn = G.zone || 'battle';
+    if (el.zoneNow) el.zoneNow.textContent = ZONE_LABEL[zn] || ZONE_LABEL.battle;
+    el.cmdTabs.querySelectorAll('.ctab').forEach(b => b.classList.toggle('on', (b.dataset.zone || 'battle') === zn));
+    if (el.hudForm) el.hudForm.textContent = me ? `${(me.pk || []).filter(p => p >= 0).length}/4` : '0/4';
+    if (el.formBar && me) {
+      const pk = me.pk || [-1, -1, -1, -1], nx = me.pkx || 0;
+      const sets = G.sets || [];
       for (let i = 1; i <= 4; i++) {
-        const b = el['sec' + i]; if (!b) continue;
-        const cnt = sc[i - 1] || 0;
+        const b = el['fm' + i]; if (!b) continue;
+        const picked = pk[i - 1];
         const q = b.querySelector('i');
-        const txt = `${cnt}/${scap}`;
+        const nm = picked >= 0 ? (((sets[i - 1] || [])[picked] || {}).n || '선택됨') : (nx === i ? '비콘 선택!' : '미선택');
+        const txt = picked >= 0 ? `✓ ${nm}` : nm;
         if (q && q.textContent !== txt) q.textContent = txt;
-        b.classList.toggle('on', (G.sector || 1) === i);
-        b.classList.toggle('full', cnt >= scap);
-        const tt = `섹터 ${i} — ${cnt}/${scap}기 · ${i === 1 ? '오른쪽 위 코너' : i === 2 ? '왼쪽 아래 코너' : i === 3 ? '왼쪽 안쪽 코너' : '코어 앞 코너'}`;
+        b.classList.toggle('done', picked >= 0);
+        b.classList.toggle('on', nx === i);
+        b.classList.toggle('locked', nx > 0 && picked < 0 && i > nx);
+        const tt = `${i}구역 — ${picked >= 0 ? '편성 완료: ' + nm : (nx === i ? '지금 비콘을 선택하세요' : '1→2→3→4 순서로 선택')}`;
         if (b.title !== tt) b.title = tt;
       }
     }
@@ -475,14 +530,14 @@ const HUD = (() => {
       const rem = me ? (me.rem || 0) : 0;
       if (G.watch) {
         const sm = G.specMe;
-        if (el.hudTimer) el.hudTimer.textContent = `👁 ${G.watch.n} 관전 중 — ${G.specLabel || ''} · 남은 적 ${sm ? (sm.rem || 0) : 0}`;
+        if (el.hudTimer) setTimerTxt(`👁 ${G.watch.n} 관전 중 — ${G.specLabel || ''} · 남은 적 ${sm ? (sm.rem || 0) : 0}`);
       } else if (G.waveActive) {
-        el.hudTimer.textContent = `${isFinal ? 'FINAL ' + (G.roundMax || 15) : 'ROUND ' + G.stage} 진행 · 남은 적 ${rem}`;
-      } else if (G.auto) el.hudTimer.textContent = `다음 라운드까지 ${(G.prep || 0).toFixed(1)}s · 남은 적 ${rem} · 자동진행`;
-      else el.hudTimer.textContent = `정비 시간 · 남은 적 ${rem}${G.next ? ' · 다음 ' + G.next.name + ' ×' + G.next.cnt : ''} — [▶ ${isFinal ? 'FINAL ' + (G.roundMax || 15) : 'ROUND ' + Math.max(1, G.stage || 1)} 시작]`;
-    } else if (G.phase === 'over') el.hudTimer.textContent = '게임 종료';
-    else el.hudTimer.textContent = '대기 중';
-    const canStart = G.phase === 'play' && !!(me && me.al) && !G.waveActive && !G.watch;
+        setTimerTxt(`${isFinal ? 'FINAL ' + (G.roundMax || 15) : 'ROUND ' + G.stage} 진행 · 남은 적 ${rem}`);
+      } else if (G.auto) setTimerTxt(`다음 라운드까지 ${(G.prep || 0).toFixed(1)}s · 남은 적 ${rem} · 자동진행`);
+      else setTimerTxt(`정비 시간 · 남은 적 ${rem}${G.next ? ' · 다음 ' + G.next.name + ' ×' + G.next.cnt : ''} — [▶ ${isFinal ? 'FINAL ' + (G.roundMax || 15) : 'ROUND ' + Math.max(1, G.stage || 1)} 시작]`);
+    } else if (G.phase === 'over') setTimerTxt('게임 종료');
+    else setTimerTxt('대기 중');
+    const canStart = G.phase === 'play' && !!(me && me.al) && !G.waveActive && !G.watch && (G.zone || 'battle') === 'battle';
     if (el.btnStart) {
       el.btnStart.classList.toggle('hidden', !canStart);
       if (canStart && el.startNum) el.startNum.textContent = isFinal ? `FINAL ${G.roundMax || 15}` : `ROUND ${Math.max(1, G.stage)}`;
@@ -516,6 +571,7 @@ const HUD = (() => {
     renderSpeed(me);
     if (el.hudBlk) el.hudBlk.textContent = (me && me.blk) || 0;
     updateSelection(G, t);
+    rebuildCardIfNeeded(false);
     updateCmds(G);
     updateNextWave(G);
     renderOnline(G);
@@ -546,31 +602,38 @@ const HUD = (() => {
   function drawIcons(t) {
     btnEls.forEach(({ cv, c }) => {
       const g = cv.getContext('2d');
-      if (c.k === 'gacha' || c.k === 'summon') {
+      if (c.k === 'pick' || c.k === 'none') {
         iconBg(g, cv);
-        let key = c.key;
-        if (c.k === 'gacha') {
-          const list = (GACHA_SHOW[c.kind] || GACHA_SHOW.unit).filter(k => k !== 'marauder');
-          key = list[Math.floor(t * 1.5 + (c.kind === 'hero' ? 1 : c.kind === 'adv' ? 3 : 0)) % list.length];
+        let keys = [];
+        if (c.k === 'pick' && c.units) for (const uc of c.units) for (let n = 0; n < Math.min(uc[1], 2); n++) keys.push(SHOP_KEYS[uc[0]] || 'marine');
+        if (!keys.length && c.done) keys = ['marine'];
+        keys = keys.slice(0, 2);
+        keys.forEach((key, i) => {
+          const box = ART.allySize ? ART.allySize(key) : 44;
+          const sc = Math.min(1.25, (cv.width * (keys.length > 1 ? 0.56 : 0.9)) / Math.max(18, box), (cv.height * 0.76) / Math.max(18, box));
+          g.save();
+          g.translate(cv.width * (keys.length > 1 ? (0.28 + i * 0.44) : 0.5), cv.height * 0.88);
+          g.scale(sc, sc);
+          if (c.k === 'none') g.globalAlpha = 0.5;
+          ART.drawAlly(g, key, 0, 0, t + i * 0.6, -1.2, 0, 1);
+          g.restore();
+        });
+        if (c.k === 'pick') {
+          g.fillStyle = '#9fd8ff'; g.font = 'bold 9px monospace'; g.textAlign = 'center'; g.textBaseline = 'top';
+          g.fillText(c.sec + '구역 세트', cv.width / 2, 2);
         }
-        // 원작 스프라이트(정사각 박스)가 카드 안에 꽉 차게 스케일
-        const wide = ART.allySize ? ART.allySize(key) : 44;
-        const sc = Math.min(1.55, (cv.width * 0.9) / wide, (cv.height * 0.82) / wide);
-        g.save();
-        g.translate(cv.width / 2, cv.height * 0.88);
-        g.scale(sc, sc);
-        g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-        ART.drawAlly(g, key, 0, 0, t, -1.2);
-        g.restore();
-        if (c.k === 'gacha') {
-          // 등급 별 표시 (상단 가운데 — 키/비용과 겹치지 않게)
-          g.fillStyle = c.kind === 'hero' ? '#ffe9a3' : c.kind === 'adv' ? '#9fe4ff' : '#cfe0ee';
-          g.font = 'bold 9px monospace'; g.textAlign = 'center'; g.textBaseline = 'top';
-          g.fillText(c.kind === 'hero' ? '★영웅' : c.kind === 'adv' ? '★고급' : '일반', cv.width / 2, 2);
-        }
-      } else if (c.type >= 0) ART.drawCmdIcon(cv, c.type, t);
-      else if (c.icon != null) ART.drawCmdIcon(cv, c.icon, t);
-      else {
+      } else if (c.k === 'bld') {
+        ART.drawBuildingIcon(cv, c.b, t);
+      } else if (c.k === 'bldback') {
+        g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
+        g.fillStyle = 'rgba(255,233,163,0.92)'; g.font = 'bold 26px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText('←', cv.width / 2, cv.height / 2 - 8);
+        g.font = 'bold 11px sans-serif'; g.fillStyle = '#ffe9a3'; g.fillText('건물 목록', cv.width / 2, cv.height / 2 + 18);
+      } else if (c.k === 'zone') {
+        ART.drawCmdIcon(cv, 7, t);
+      } else if (c.icon != null) {
+        ART.drawCmdIcon(cv, c.icon, t);
+      } else {
         g.setTransform(1, 0, 0, 1, 0, 0);
         g.clearRect(0, 0, cv.width, cv.height);
       }
@@ -590,76 +653,54 @@ const HUD = (() => {
   function updateCmds(G) {
     const me = G.me;
     const alive = me && me.al && G.phase === 'play' && !G.watch;
-    const nUnits = me ? (G.me.units || []).length : 0;
-    const supMax = me ? (me.supm || 17) : 17;
     const selN = (G.sel && G.sel.kind === 'unit') ? (G.sel.ids || []).length : 0;
-    const secCnt = me ? (me.sec || [0, 0, 0, 0]) : [0, 0, 0, 0];
-    const secCap = me ? (me.seccap || 5) : 5;
-    const hasFreeSec = secCnt.some(c => c < secCap);
-    const secNow = Math.max(1, Math.min(4, G.sector || 1));
+    const nx = me ? (me.pkx || 0) : 0;
+    const sets = G.sets || [];
+    const blds = G.blds || BLD_FALLBACK;
     btnEls.forEach(({ b, c, cost }) => {
       let enabled = false, costTxt = '';
-      if (c.k === 'gacha') {
-        const m = GACHA_COST[c.kind] || 90;
-        costTxt = `${m}`;
-        enabled = alive && me.m >= m && nUnits < supMax && hasFreeSec;
-        b.title = (nUnits >= supMax ? `인구수 가득 참 (${nUnits}/${supMax}) — 업글 탭 인구수 확장 · ` : '')
-          + (!hasFreeSec ? `모든 섹터 가득 참 (${secCap}/${secCap}×4) — 판매·인구수 확장 · ` : '')
-          + `현재 섹터 ${secNow} (${secCnt[secNow - 1] || 0}/${secCap})에 배치 · `
-          + (c.kind === 'hero'
-            ? '영웅 뽑기 — 250 미네랄 · 1회 1기! 고급(티어3)·영웅(티어4) 확률 대박'
-            : c.kind === 'adv'
-              ? '고급 뽑기 — 160 미네랄 · 1회 1기! 중급(티어2~3) 위주 + 영웅 확률'
-              : '일반 뽑기 — 90 미네랄 · 1회 1기! 값싼 유닛 위주 (가끔 고급 · 영웅) (메인!)');
-      } else if (c.k === 'summon') {
-        const s = SHOP_INFO[c.shop];
-        costTxt = s ? `${s.cost}` : '';
-        enabled = alive && me.m >= s.cost && nUnits < supMax && hasFreeSec;
-        b.title = (nUnits >= supMax ? `인구수 가득 참 (${nUnits}/${supMax}) — 업글 탭 인구수 확장 · ` : '')
-          + (!hasFreeSec ? `모든 섹터 가득 참 (${secCap}/${secCap}×4) — 판매·인구수 확장 · ` : '')
-          + `선택한 섹터(${secNow}: ${secCnt[secNow - 1] || 0}/${secCap}) 타일에 배치 · `
-          + `${s.name} — 미네랄 ${s.cost} · 공격력 ${s.dmg} · 사거리 ${s.range} · ${STYLE_NAME[s.style] || ''} · ${s.desc}`;
+      if (c.k === 'pick') {
+        enabled = alive && nx === c.sec && !G.waveActive;
+        const s = (sets[c.sec - 1] || [])[c.set];
+        b.title = `${c.sec}구역 세트 — ${s ? s.n : c.label}: ${s ? s.d : ''} (클릭 시 즉시 5기 배치·편성)`;
+      } else if (c.k === 'bld') {
+        const bl = blds[c.b] || BLD_FALLBACK[c.b];
+        const ups = (bl.ups || []).map(k => `${UPG_INFO[k].name} Lv.${upLvOf(me, k)}`).join(' · ');
+        costTxt = `Lv.${(bl.ups || []).reduce((a, k) => a + upLvOf(me, k), 0)}`;
+        enabled = alive;
+        b.title = `${bl.n} (${bl.e || ''}) — ${bl.d || ''} · 현재 ${ups}`;
+      } else if (c.k === 'bldback') {
+        enabled = true;
+      } else if (c.k === 'zone') {
+        costTxt = '→';
+        enabled = true;
       } else if (c.k === 'up') {
-        const lv = me ? (c.kind === 'weapon' ? me.wp : c.kind === 'armor' ? me.ar : c.kind === 'adrenal' ? me.ad
-          : c.kind === 'crit' ? (me.cr || 0) : c.kind === 'supply' ? (me.supl || 0) : (me.lk || 0)) : 0;
-        const mx = UPG_MAX[c.kind];
-        const m = upCost(c.kind, lv);
+        const info = UPG_INFO[c.kind];
+        const lv = upLvOf(me, c.kind);
+        const mx = info.max;
+        const m = info.base + info.step * lv;
         costTxt = lv >= mx ? 'MAX' : `${m}`;
         enabled = alive && lv < mx && me.m >= m;
-        b.title = c.kind === 'weapon'
-          ? `공격력 업그레이드 Lv.${lv} — 모든 아군 유닛 피해 +12% (최대 ${mx})`
-          : c.kind === 'armor'
-            ? `방어력 업그레이드 Lv.${lv} — 아군이 받는 피해 -${(lv * 2.4).toFixed(1)}씩 · 자동 수리 +${(lv * 0.18).toFixed(1)}%/s · 생명 건물 피해 -${Math.round(lv * 6)}% (최대 ${mx})`
-            : c.kind === 'adrenal'
-              ? `공격 속도 업그레이드 Lv.${lv} — 모든 아군 유닛 공격 속도 +7% (최대 ${mx})`
-              : c.kind === 'crit'
-                ? `치명타 확률 업그레이드 Lv.${lv} — 치명타 ${Math.round((0.05 + 0.035 * lv) * 100)}% · 치명타 피해 ×2.2 (최대 ${mx})`
-                : c.kind === 'supply'
-                  ? `인구수 확장 Lv.${lv} — 최대 인구수 +5 (현재 ${me ? me.supm : 17} → ${Math.min(40, (me ? me.supm : 17) + 5)} · 최대 40)`
-                  : `뽑기 확률 강화 Lv.${lv} — 뽑기에서 상위 등급이 나올 확률 +${(lv * 3)}% (최대 ${mx})`;
-      } else if (c.k === 'dedupe') {
-        costTxt = '60%';
-        enabled = alive && nUnits > 2;
-        b.title = '같은 유닛 중복 정리 — 종류별로 2기만 남기고 나머지를 60% 환급 판매';
+        b.title = `${info.name} Lv.${lv}/${mx} — ${info.desc} · 비용 ${lv >= mx ? '최대' : m + ' (전투 보상 자원)'}`;
+      } else if (c.k === 'move') {
+        enabled = alive && selN > 0;
+        b.title = '선택한 유닛을 빈 섹터 타일로 재배치 (M) — PC 우클릭·모바일 탭으로도 바로 이동';
       } else if (c.k === 'push') {
         costTxt = me && me.pc > 0 ? `${Math.ceil(me.pc)}s` : 'OK';
         enabled = alive && (!me || !me.pc);
         b.title = '강제 이동/정리 — 한 지점에 뭉쳐 낀 적을 전장 위로 다시 펼친다';
-      } else if (c.k === 'sell') {
-        enabled = alive && selN > 0;
-        b.title = '선택한 유닛 판매 (구매가의 60% 환급)';
-      } else if (c.k === 'move') {
-        enabled = alive && selN > 0;
-        b.title = '선택한 유닛을 빈 전장 타일로 재배치 (M) — PC 우클릭·모바일 탭으로도 바로 이동';
       } else if (c.k === 'auto') {
         costTxt = G.auto ? 'ON' : 'OFF';
         enabled = true;
         b.title = '자동 진행 토글 — 켜면 정비 시간 후 자동으로 다음 라운드 시작';
+      } else if (c.k === 'none') {
+        costTxt = c.done ? '✓' : '';
+        enabled = false;
       }
       b.classList.toggle('off', !enabled);
-      const isReady = (c.k === 'summon' || c.k === 'gacha') && G.buildMode && G.buildMode.kind === 'unit' && G.buildMode.key === c.key && G.buildMode.kind2 === c.kind;
-      b.classList.toggle('ready', !!isReady);
-      b.classList.toggle('ready2', c.k === 'move' && G.buildMode && G.buildMode.kind === 'move');
+      const hov = (c.k === 'pick' && G.hoverSel && G.hoverSel.sec === c.sec && G.hoverSel.set === c.set) ||
+        (c.k === 'bld' && G.hoverBld === c.b);
+      b.classList.toggle('ready', !!hov);
       if (cost.textContent !== costTxt) cost.textContent = costTxt;
     });
   }
@@ -722,14 +763,14 @@ const HUD = (() => {
     }
     if (me) {
       setLbl(el.lbl1, '공격 업글', '공격'); setLbl(el.lbl2, '방어 업글', '방어');
-      setLbl(el.lbl3, '공속 업글', '공속'); setLbl(el.lbl4, '클리어', '클리어');
+      setLbl(el.lbl3, '특수 업글', '특수'); setLbl(el.lbl4, '클리어', '클리어');
       el.selName.textContent = `${me.n} · 생명 건물 방어`;
       el.selDmg.textContent = `Lv.${me.wp || 0}`;
       el.selRng.textContent = `Lv.${me.ar || 0}`;
-      el.selKills.textContent = `Lv.${me.ad || 0}`;
+      el.selKills.textContent = `Lv.${me.spx || 0}`;
       el.selUp.textContent = `${me.bw || 0}/15`;
       const pct = Math.max(0, Math.min(1, (me.l || 0) / (me.lm || 1)));
-      el.selHint.textContent = `생명 건물 ${Math.ceil(me.l)} / ${me.lm} · 유닛 탭 선택 → 빈 칸 탭 이동 · 적 탭 일점사 · 회색 절벽 벽에는 배치 불가`;
+      el.selHint.textContent = `생명 건물 ${Math.ceil(me.l)} / ${me.lm} · 편성 ${(me.pk || []).filter(p => p >= 0).length}/4 (💠 비콘) · 업그레이드 (🏛️ 건물) · 유닛 탭 선택 → 이동·일점사`;
       el.selHp.style.width = Math.round(pct * 100) + '%';
       el.selHp.style.background = pct > 0.55 ? 'linear-gradient(#6ff58f,#1f9b3f)' : pct > 0.28 ? 'linear-gradient(#ffe27a,#d69a1e)' : 'linear-gradient(#ff8a7a,#d63a2e)';
     } else {
@@ -867,10 +908,11 @@ const HUD = (() => {
   }
 
   return {
-    init, update, toast, banner, announce, hint, toggleRank, setTab, onView,
-    showLobby, hideLobby, renderResult, renderContinue, get tab() { return tab; },
+    init, update, toast, banner, announce, hint, toggleRank, setTab, onView, onZoneChanged,
+    rebuildCard: () => rebuildCardIfNeeded(true),
+    showLobby, hideLobby, renderResult, renderContinue, get tab() { return (typeof G !== 'undefined' && G && G.zone) || 'battle'; },
     chatVisible, setChatOpen, setChatUnread, refreshBgmBtn,
-    el, profile: () => profile, COLORS, SHOP_INFO, TABS, STYLE_NAME, GACHA_COST, UPG_MAX,
-    CMDS: GACHA_TAB, cmdsForTab, upCost,
+    el, profile: () => profile, COLORS, SHOP_INFO, STYLE_NAME, UPG_INFO, BLD_FALLBACK, cardModel,
+    cmdsForTab: () => cardModel((typeof G !== 'undefined' && G) || {}),
   };
 })();

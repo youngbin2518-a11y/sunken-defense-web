@@ -6,8 +6,31 @@
 const SHOP_KEYS = ['zergling', 'marine', 'zealot', 'firebat', 'vulture', 'hydralisk', 'dragoon', 'goliath',
   'ghost', 'mutalisk', 'darktemplar', 'hightemplar', 'tank', 'lurker', 'reaver', 'archon', 'guardian',
   'torrasque', 'rayner', 'kerrigan', 'battlecruiser'];
+const TAU = Math.PI * 2;
 const SPAWN_PT = [MAP.SPAWN[0] + 0.5, MAP.SPAWN[1] + 0.5];
 const EXIT_PT = [MAP.EXIT[0] + 0.5, MAP.EXIT[1] + 0.5];
+/* 5.0 3구역 — 업그레이드 라벨/레벨 조회 · 미니맵 3패널 좌표 */
+const UPG_LABEL_KO = { weapon: '공격력', crit: '화력', armor: '방어력', vital: '체력', adrenal: '공속', special: '특수', supply: '인구', buff: '보급' };
+function upLvOf(me, k) {
+  if (!me) return 0;
+  return k === 'weapon' ? (me.wp || 0) : k === 'crit' ? (me.cr || 0) : k === 'armor' ? (me.ar || 0)
+    : k === 'vital' ? (me.vit || 0) : k === 'adrenal' ? (me.ad || 0) : k === 'special' ? (me.spx || 0)
+      : k === 'supply' ? (me.supl || 0) : k === 'buff' ? (me.bf || 0) : 0;
+}
+const MINI_PANELS = {
+  battle:  { x: 6,   y: 26,  w: 192, h: 122 },
+  select:  { x: 204, y: 26,  w: 170, h: 106 },
+  upgrade: { x: 6,   y: 164, w: 96,  h: 78 },
+};
+function roundRect(g, x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  g.beginPath();
+  g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
+  g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r);
+  g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y);
+  g.closePath();
+}
 /* 서버가 적의 실제 좌표(x,y)를 내려주므로 클라이언트는 속도 시뮬레이션 없이
    부드럽게 보간만 한다 (광폭 통로의 횡대 이동을 그대로 재현). */
 
@@ -78,9 +101,13 @@ const Renderer = (() => {
   function fitZoom() { return Math.min(cw / MAP.ZW, ch / MAP.ZH); }
   function coverZoom() { return Math.max(cw / MAP.ZW, ch / MAP.ZH); }
 
+  let curZone = 'battle';
+  function zonePx(name) {
+    const z = MAP.ZONES[name] || MAP.ZONES.battle;
+    return { x: z.x * 32, y: z.y * 32, w: z.w * 32, h: z.h * 32 };
+  }
+
   // ---- 상단 HUD(라운드 배지·자원 HUD·접속자 바·관전 배지)가 맵 위를 덮지 않도록 여백 확보 ----
-  //  · 데스크톱: 좌상단 stageBadge/onlineBar · 우상단 resHud 가 1섹터(오른쪽 위 5×5 코너)를 가리지 않게
-  //  · 모바일 가로: 탑바 아래 fixed resHud(맵 오른쪽 위) 높이만큼 맵을 아래로 내려 전체 전장이 한눈에 들어온다
   let padT = 0, padB = 6, padX = 6;
   function hudTopInset() {
     const cvEl = document.getElementById('game');
@@ -95,7 +122,7 @@ const Renderer = (() => {
     }
     if (!cwCss || !chCss) return 0;
     let bottom = 0;
-    for (const id of ['stageBadge', 'resHud', 'onlineBar', 'specBar']) {
+    for (const id of ['stageBadge', 'resHud', 'onlineBar', 'specBar', 'zoneBadge']) {
       const el = document.getElementById(id);
       if (!el || el.classList.contains('hidden')) continue;
       const cs = getComputedStyle(el);
@@ -107,36 +134,50 @@ const Renderer = (() => {
         const r = el.getBoundingClientRect(); l = r.left; t = r.top; w = r.width; h = r.height;
       }
       if (w <= 0 || h <= 0) continue;
-      if (l + w <= cvL + 1 || l >= cvL + cwCss - 1) continue;   // 가로로 캔버스 밖
-      if (t + h <= cvT + 1) continue;                            // 탑바 안(캔버스 위) — 맵을 가리지 않음
+      if (l + w <= cvL + 1 || l >= cvL + cwCss - 1) continue;
+      if (t + h <= cvT + 1) continue;
       bottom = Math.max(bottom, Math.min(chCss * 0.5, t + h - cvT));
     }
     return Math.max(0, bottom + 2);
   }
 
   function autoZoom() {
-    // 맵 전체가 상단 HUD 아래 가용 영역에 한눈에 들어오도록 맞춘다 (핀치/휠로 확대)
+    // 현재 구역이 상단 HUD 아래 가용 영역에 한눈에 들어오도록 맞춘다 (핀치/휠로 확대)
     padT = hudTopInset();
+    const zp = zonePx(curZone);
     const availW = Math.max(120, cw - padX * 2);
     const availH = Math.max(100, ch - padT - padB);
-    return Math.min(availW / MAP.ZW, availH / MAP.ZH) * 0.985;
+    return Math.min(availW / zp.w, availH / zp.h) * 0.985;
   }
 
-  /** 맵을 상단 HUD 아래 가용 영역의 세로 중앙에 놓는 카메라 y */
+  /** 현재 구역을 상단 HUD 아래 가용 영역의 세로 중앙에 놓는 카메라 y */
   function autoCenterY() {
+    const zp = zonePx(curZone);
     const targetY = (padT + (ch - padB)) / 2;
-    return MAP.ZH / 2 - (targetY - ch / 2) / zoomF;
+    return zp.y + zp.h / 2 - (targetY - ch / 2) / zoomF;
+  }
+
+  /** 구역 전환 — 카메라를 해당 구역(방어 전장 / 유닛 선택 / 업그레이드)으로 즉시 옮긴다 */
+  function focusZone(name, keepZoom) {
+    if (!MAP.ZONES[name]) name = 'battle';
+    curZone = name;
+    const zp = zonePx(name);
+    if (!keepZoom) userZoomed = false;
+    if (!userZoomed) zoomF = autoZoom();
+    camX = zp.x + zp.w / 2;
+    camY = zp.y + zp.h / 2;
+    clampCam();
   }
 
   function resize() {
-    // offsetWidth/offsetHeight = 레이아웃 크기 (body 회전(가로 강제) 변환에 영향받지 않는다)
     dpr = Math.min(dprCap, window.devicePixelRatio || 1);
     cw = Math.max(280, cv.offsetWidth || window.innerWidth);
     ch = Math.max(200, cv.offsetHeight || window.innerHeight);
     cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    if (!userZoomed) { zoomF = autoZoom(); clampCam(); }
+    if (!userZoomed) { zoomF = autoZoom(); focusZone(curZone, true); }
+    else clampCam();
   }
 
   /** 적응형 해상도 — 수백 기 물량에서 프레임이 떨어지면 백킹 스토어를 낮춰 60fps 를 지킨다 */
@@ -154,10 +195,12 @@ const Renderer = (() => {
 
   function clampCam() {
     const vw = cw / zoomF, vh = ch / zoomF;
-    if (vw >= MAP.ZW) camX = MAP.ZW / 2;
-    else camX = Math.max(vw / 2, Math.min(MAP.ZW - vw / 2, camX));
-    if (vh >= MAP.ZH) camY = autoCenterY();
-    else camY = Math.max(vh / 2, Math.min(MAP.ZH - vh / 2, camY));
+    const zp = zonePx(curZone);
+    // 구역 단위 카메라 — 화면이 구역보다 넓으면 구역 중앙 고정, 확대하면 구역 안에서만 이동
+    if (vw >= zp.w) camX = zp.x + zp.w / 2;
+    else camX = Math.max(zp.x + vw / 2, Math.min(zp.x + zp.w - vw / 2, camX));
+    if (vh >= zp.h) camY = autoCenterY();
+    else camY = Math.max(zp.y + vh / 2, Math.min(zp.y + zp.h - vh / 2, camY));
   }
 
   function pan(dx, dy) { camX -= dx / zoomF; camY -= dy / zoomF; clampCam(); }
@@ -175,7 +218,7 @@ const Renderer = (() => {
     }
   }
 
-  function focusCenter() { camX = MAP.ZW / 2; camY = MAP.ZH / 2; userZoomed = false; zoomF = autoZoom(); clampCam(); }
+  function focusCenter() { userZoomed = false; focusZone(curZone, false); }
 
   function screenToWorld(sx, sy) { const k = 1 / zoomF; return { x: camX + (sx - cw / 2) * k, y: camY + (sy - ch / 2) * k }; }
   function worldToScreen(wx, wy) { return { x: (wx - camX) * zoomF + cw / 2, y: (wy - camY) * zoomF + ch / 2, z: zoomF }; }
@@ -251,7 +294,8 @@ const Renderer = (() => {
       fx.push({ k: 'sell', x: e.x * 32, y: e.y * 32, t: 0, dur: 0.5, m: e.m });
       SFX.play('sell');
     } else if (e.k === 'upg') {
-      fx.push({ k: 'upg', x: e.x * 32, y: e.y * 32, t: 0, dur: 0.5 });
+      if (e.b != null) { const bp = bldPos(e.b); fx.push({ k: 'upg', x: bp.x, y: bp.y - 12, t: 0, dur: 0.6 }); }
+      else fx.push({ k: 'upg', x: e.x * 32, y: e.y * 32, t: 0, dur: 0.5 });
       SFX.play('upgrade');
     } else if (e.k === 'summon') {
       fx.push({ k: 'upg', x: e.x * 32, y: e.y * 32, t: 0, dur: 0.5 });
@@ -292,7 +336,7 @@ const Renderer = (() => {
     const mark = (k) => { if (window.__prof) { const n = performance.now(); window.__prof[k] = (window.__prof[k] || 0) + (n - (window.__prof.last || n)); window.__prof.last = n; } };
     if (window.__prof) window.__prof.last = PF;
     const terrain = ART.terrain();
-    if (terrain) ctx.drawImage(terrain, 0, 0, MAP.ZW, MAP.ZH);
+    if (terrain) ctx.drawImage(terrain, 0, 0, MAP.WZW, MAP.WZH);
     mark('terrain');
     if (state.path) ART.drawPath(ctx, state.path, t);
     mark('path');
@@ -398,6 +442,8 @@ const Renderer = (() => {
 
     if (state.specMe == null && state.buildMode != null) drawBuildGrid(state);
     if (state.specMe == null && state.buildMode != null && hover.x >= 0) drawGhost(state, t);
+    if (state.sets) drawSelectZone(ctx, state, t);
+    if (state.blds) drawUpgradeZone(ctx, state, t);
 
     mark('monsters');
     drawFx(t, dt);
@@ -687,41 +733,304 @@ const Renderer = (() => {
     }
   }
 
-  /** 미니맵 — 현재 보고 있는 구역(내 구역 또는 관전 중인 상대 구역)의 유닛·적·코어를 실시간 표시 */
+  /** 💠 유닛 선택 구역 — 1|2 / 3|4 패드 위 비콘 4개(세트 4종) + 세트 유닛 미리보기 (동적) */
+  function drawSelectZone(ctx, state, t) {
+    const Z = MAP.ZONES.select;
+    const zx = Z.x * 32, zy = Z.y * 32, zw = Z.w * 32, zh = Z.h * 32;
+    const halfW = cw / 2 / zoomF, halfH = ch / 2 / zoomF;   // 화면 반폭/반높이 (월드 px)
+    const vL = camX - halfW - 90, vR = camX + halfW + 90;
+    const vT = camY - halfH - 90, vB = camY + halfH + 90;
+    if (zx > vR || zx + zw < vL || zy > vB || zy + zh < vT) return;
+    const sets = state.sets || [];
+    const me = state.me;
+    const picks = (me && me.pk) || [-1, -1, -1, -1];
+    const nextPick = (me && me.pkx) || 0;
+    const hov = state.hoverSel || null;
+    const doneN = picks.filter(p => p >= 0).length;
+    ctx.save();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    ctx.font = "900 19px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
+    const title = nextPick ? `💠 유닛 선택 구역 — 지금 ${nextPick}구역 차례 (${doneN}/4)` : '💠 유닛 선택 구역 — 1~4구역 편성 완료 (4/4)';
+    ctx.strokeStyle = 'rgba(6,12,18,0.92)'; ctx.lineWidth = 6;
+    ctx.strokeText(title, zx + zw / 2, zy - 18);
+    ctx.fillStyle = nextPick ? '#9fd8ff' : '#a8ffc8';
+    ctx.fillText(title, zx + zw / 2, zy - 18);
+    ctx.restore();
+
+    for (let sec = 1; sec <= 4; sec++) {
+      const opts = sets[sec - 1] || [];
+      const picked = picks[sec - 1];
+      const isNext = nextPick === sec;
+      const padO = SELECT_PADS[sec];
+      const padX = (MAP.ZONES.select.x + padO.x) * 32, padY = (MAP.ZONES.select.y + padO.y) * 32;
+      for (let j = 0; j < opts.length; j++) {
+        const set = opts[j];
+        const bp = beaconPos(sec, j);
+        const mode = picked === j ? 'picked' : (picked >= 0 ? 'locked' : (isNext ? 'next' : 'idle'));
+        const hover = !!(hov && hov.sec === sec && hov.set === j);
+        const uArr = [];
+        if (set && set.u) for (const uc of set.u) for (let c = 0; c < uc[1]; c++) uArr.push(SHOP_KEYS[uc[0]] || 'marine');
+        const n = Math.max(1, uArr.length);
+        for (let k = 0; k < uArr.length; k++) {
+          const ang = -Math.PI / 2 + (k / n) * Math.PI * 2;
+          const ux = bp.x + Math.cos(ang) * 54, uy = bp.y + Math.sin(ang) * 42 + 14;
+          const key = uArr[k];
+          const box = ART.allySize ? ART.allySize(key) : 44;
+          const sc = Math.min(0.80, 40 / Math.max(18, box));
+          ctx.save();
+          ctx.globalAlpha = picked >= 0 && picked !== j ? 0.34 : 1;
+          ART.drawAlly(ctx, key, ux, uy, t + k * 0.35, ang + Math.PI / 2, 0, sc);
+          ctx.restore();
+        }
+        ART.drawBeacon(ctx, bp.x, bp.y + 6, t, mode, hover);
+        if (set) {
+          ctx.save();
+          ctx.font = "800 12px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+          const label = set.n;
+          const tw = ctx.measureText(label).width + 16;
+          const ly = bp.y + 90;
+          ctx.fillStyle = picked === j ? 'rgba(12,48,28,0.94)' : (isNext && picked < 0 ? 'rgba(14,34,58,0.94)' : 'rgba(8,14,22,0.88)');
+          ctx.strokeStyle = picked === j ? 'rgba(130,255,180,0.92)' : (isNext && picked < 0 ? 'rgba(120,200,255,0.88)' : 'rgba(90,120,150,0.6)');
+          ctx.lineWidth = 1.4;
+          roundRect(ctx, bp.x - tw / 2, ly - 9, tw, 18, 4);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = picked === j ? '#b6ffd0' : (isNext && picked < 0 ? '#d6efff' : '#9fb4c8');
+          ctx.fillText(label, bp.x, ly + 0.5);
+          ctx.font = "700 10px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
+          if (picked === j) { ctx.fillStyle = '#8cffc0'; ctx.fillText('✓ 선택 완료', bp.x, ly + 17); }
+          else if (isNext && picked < 0) { ctx.fillStyle = '#ffe9a3'; ctx.fillText('클릭해서 선택', bp.x, ly + 17); }
+          ctx.restore();
+        }
+      }
+      // 패드 상단 상태 뱃지
+      ctx.save();
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+      ctx.font = "800 13px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
+      const txt = picked >= 0 ? `${sec}구역 ✓ ${opts[picked] ? opts[picked].n : ''}` : (isNext ? `${sec}구역 — 비콘 선택!` : `${sec}구역`);
+      ctx.strokeStyle = 'rgba(6,12,8,0.92)'; ctx.lineWidth = 4;
+      ctx.strokeText(txt, padX + 11 * 16, padY + 13);
+      ctx.fillStyle = picked >= 0 ? '#a8ffc8' : (isNext ? '#ffe9a3' : 'rgba(210,238,170,0.78)');
+      ctx.fillText(txt, padX + 11 * 16, padY + 13);
+      ctx.restore();
+    }
+  }
+
+  /** 🏛️ 업그레이드 건물 구역 — 건물 4동 + 이름/레벨 명판 (동적) */
+  function drawUpgradeZone(ctx, state, t) {
+    const Z = MAP.ZONES.upgrade;
+    const zx = Z.x * 32, zy = Z.y * 32, zw = Z.w * 32, zh = Z.h * 32;
+    const halfW = cw / 2 / zoomF, halfH = ch / 2 / zoomF;
+    const vL = camX - halfW - 130, vR = camX + halfW + 130;
+    const vT = camY - halfH - 100, vB = camY + halfH + 100;
+    if (zx > vR || zx + zw < vL || zy > vB || zy + zh < vT) return;
+    const blds = state.blds || [];
+    const me = state.me;
+    ctx.save();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    ctx.font = "900 19px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
+    ctx.strokeStyle = 'rgba(8,10,14,0.92)'; ctx.lineWidth = 6;
+    const title = '🏛️ 업그레이드 건물 구역 — 건물 클릭 → 전투 보상으로 업그레이드';
+    ctx.strokeText(title, zx + zw / 2, zy - 18);
+    ctx.fillStyle = '#ffe08a';
+    ctx.fillText(title, zx + zw / 2, zy - 18);
+    ctx.restore();
+    for (let i = 0; i < blds.length; i++) {
+      const b = blds[i];
+      const p = bldPos(i);
+      const active = state.bld === i;
+      const hover = state.hoverBld === i;
+      ctx.save();
+      if (hover && !active) {
+        ctx.strokeStyle = 'rgba(255,233,163,0.78)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(p.x, p.y + 26, 62, 24, 0, 0, TAU); ctx.stroke();
+      }
+      ART.drawBuildingArt(ctx, i, p.x, p.y - 4, t, active, 1.0);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+      const nameY = p.y + 62;
+      const bname = b.s || b.n;
+      ctx.font = "900 13px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
+      ctx.strokeStyle = 'rgba(6,8,12,0.92)'; ctx.lineWidth = 4;
+      ctx.strokeText(bname, p.x, nameY);
+      ctx.fillStyle = active ? '#ffe9a3' : '#e8e2cf';
+      ctx.fillText(bname, p.x, nameY);
+      ctx.font = "700 11px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
+      const lvs = (b.ups || []).map(k => `${UPG_LABEL_KO[k] || k} Lv.${upLvOf(me, k)}`).join(' · ');
+      ctx.strokeStyle = 'rgba(6,8,12,0.92)'; ctx.lineWidth = 3.5;
+      ctx.strokeText(lvs, p.x, nameY + 16);
+      ctx.fillStyle = active ? '#b6ffd0' : '#9fb4c8';
+      ctx.fillText(lvs, p.x, nameY + 16);
+      if (active) {
+        ctx.font = "700 10px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
+        ctx.fillStyle = '#ffe9a3';
+        ctx.fillText('▼ 커맨드 카드에서 업그레이드 선택', p.x, nameY + 31);
+      }
+      ctx.restore();
+    }
+  }
+
+  /** 미니맵 — 3개 구역 패널(⚔️ 방어 전장 / 💠 유닛 선택 1|2·3|4 / 🏛️ 업그레이드 건물)을 모두 표시 */
   function drawMinimap(state) {
     const mc = document.getElementById('minimap');
     if (!mc) return;
     const mg = mc.getContext('2d');
     const W = mc.width, H = mc.height;
-    const mini = ART.terrainMini ? ART.terrainMini() : null;
     mg.clearRect(0, 0, W, H);
-    if (mini) mg.drawImage(mini, 0, 0, W, H);
-    else { mg.fillStyle = '#101418'; mg.fillRect(0, 0, W, H); }
-    const sx = W / MAP.ZW, sy = H / MAP.ZH;
-    const k = W / 216;   // 마커 크기 배율 (작은 미니맵 216px 기준 → 큰 미니맵 380px)
+    mg.fillStyle = '#080c12'; mg.fillRect(0, 0, W, H);
+    const zoneNow = state.zone || 'battle';
+    const minis = ART.terrainMini ? ART.terrainMini() : null;
     const me = state.specMe || state.me;
-    if (!me) return;
-    // 적 (빨간 점 / 보스는 주황 큰 점)
-    for (const m of (me.monsters || [])) {
-      const mx = (m.dispX != null ? m.dispX : m.x) * 32 * sx, my = (m.dispY != null ? m.dispY : m.y) * 32 * sy;
-      const big = (m.sc || 1) > 1.05;
-      mg.fillStyle = big ? '#ffb347' : '#ff5b52';
-      mg.beginPath(); mg.arc(mx, my, (big ? 2.8 : 1.6) * k, 0, Math.PI * 2); mg.fill();
+    const picks = (me && me.pk) || [-1, -1, -1, -1];
+    const nextPick = (me && me.pkx) || 0;
+    const sets = state.sets || [];
+    const tNow = performance.now() / 1000;
+    const pulse = 0.5 + 0.5 * Math.sin(tNow * 4);
+
+    const panel = (key, P, label) => {
+      const active = zoneNow === key;
+      mg.fillStyle = '#0d1219'; mg.fillRect(P.x - 2, P.y - 2, P.w + 4, P.h + 4);
+      if (minis && minis[key]) mg.drawImage(minis[key], P.x, P.y, P.w, P.h);
+      else { mg.fillStyle = '#141b24'; mg.fillRect(P.x, P.y, P.w, P.h); }
+      mg.strokeStyle = active ? '#ffe9a3' : 'rgba(110,140,170,0.55)';
+      mg.lineWidth = active ? 2.2 : 1;
+      mg.strokeRect(P.x - 0.5, P.y - 0.5, P.w + 1, P.h + 1);
+      mg.font = "800 10.5px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
+      mg.textAlign = 'left'; mg.textBaseline = 'middle';
+      mg.fillStyle = active ? '#ffe9a3' : '#b8c8d8';
+      mg.fillText(label, P.x, P.y - 10);
+    };
+    panel('battle', MINI_PANELS.battle, '⚔️ 방어 전장 (1~4구역)');
+    panel('select', MINI_PANELS.select, '💠 유닛 선택 1|2 · 3|4');
+    panel('upgrade', MINI_PANELS.upgrade, '🏛️ 업그레이드 건물');
+
+    // ⚔️ 전투 전장 마커 — 적(빨강)·아군(청록)·코어(파랑)·입구(보라)
+    if (me) {
+      const P = MINI_PANELS.battle;
+      const sx = P.w / (38 * 32), sy = P.h / (24 * 32);
+      mg.save();
+      mg.beginPath(); mg.rect(P.x, P.y, P.w, P.h); mg.clip();
+      for (const m of (me.monsters || [])) {
+        const mx = P.x + (m.dispX != null ? m.dispX : m.x) * 32 * sx, my = P.y + (m.dispY != null ? m.dispY : m.y) * 32 * sy;
+        const big = (m.sc || 1) > 1.05;
+        mg.fillStyle = big ? '#ffb347' : '#ff5b52';
+        mg.beginPath(); mg.arc(mx, my, big ? 2.6 : 1.4, 0, Math.PI * 2); mg.fill();
+      }
+      for (const u of (me.units || [])) {
+        const ux = P.x + u.x * 32 * sx, uy = P.y + u.y * 32 * sy;
+        mg.fillStyle = '#63f0d0';
+        mg.fillRect(ux - 1.5, uy - 1.5, 3, 3);
+      }
+      const cx = P.x + (MAP.EXIT[0] + 0.5) * 32 * sx, cy = P.y + (MAP.EXIT[1] + 0.5) * 32 * sy;
+      const lr = Math.max(0, Math.min(1, (me.l || 0) / (me.lm || 1000)));
+      mg.strokeStyle = lr > 0.5 ? '#5ae0ff' : lr > 0.25 ? '#ffd76a' : '#ff6a5a';
+      mg.lineWidth = 1.6;
+      mg.beginPath(); mg.arc(cx, cy, 5.5, 0, Math.PI * 2); mg.stroke();
+      mg.fillStyle = mg.strokeStyle;
+      mg.beginPath(); mg.arc(cx, cy, 2.2, 0, Math.PI * 2); mg.fill();
+      mg.restore();
     }
-    // 아군 (청록 점)
-    for (const u of (me.units || [])) {
-      const ux = u.x * 32 * sx, uy = u.y * 32 * sy;
-      mg.fillStyle = '#63f0d0';
-      mg.fillRect(ux - 1.6 * k, uy - 1.6 * k, 3.2 * k, 3.2 * k);
+
+    // 💠 유닛 선택 패널 — 1|2 / 3|4 패드 선택 상태
+    {
+      const P = MINI_PANELS.select;
+      for (let sec = 1; sec <= 4; sec++) {
+        const po = SELECT_PADS[sec];
+        const x0 = P.x + (po.x / 24) * P.w, y0 = P.y + (po.y / 24) * P.h;
+        const w = (11 / 24) * P.w, h = (11 / 24) * P.h;
+        const picked = picks[sec - 1];
+        const isNext = nextPick === sec;
+        mg.save();
+        if (picked >= 0) {
+          mg.fillStyle = 'rgba(90,230,140,0.30)';
+          mg.strokeStyle = '#8cffc0'; mg.lineWidth = 1.6;
+          mg.fillRect(x0, y0, w, h); mg.strokeRect(x0 + 0.5, y0 + 0.5, w - 1, h - 1);
+          mg.fillStyle = '#b6ffd0'; mg.font = "bold 10px monospace"; mg.textAlign = 'center'; mg.textBaseline = 'middle';
+          mg.fillText('✓', x0 + w - 9, y0 + 9);
+        } else if (isNext) {
+          mg.fillStyle = `rgba(255,233,163,${0.10 + pulse * 0.14})`;
+          mg.strokeStyle = `rgba(255,233,163,${0.55 + pulse * 0.4})`; mg.lineWidth = 2;
+          mg.fillRect(x0, y0, w, h); mg.strokeRect(x0 + 0.5, y0 + 0.5, w - 1, h - 1);
+        } else if (picks[sec - 1] < 0 && nextPick > 0 && sec > nextPick) {
+          mg.strokeStyle = 'rgba(150,170,190,0.45)'; mg.lineWidth = 1;
+          mg.setLineDash([3, 3]); mg.strokeRect(x0 + 0.5, y0 + 0.5, w - 1, h - 1); mg.setLineDash([]);
+        }
+        mg.restore();
+      }
     }
-    // 코어(생명 건물) — 남은 HP 비율에 따라 색상
-    const cx = (MAP.EXIT[0] + 0.5) * 32 * sx, cy = (MAP.EXIT[1] + 0.5) * 32 * sy;
-    const lr = Math.max(0, Math.min(1, (me.l || 0) / (me.lm || 1000)));
-    mg.strokeStyle = lr > 0.5 ? '#5ae0ff' : lr > 0.25 ? '#ffd76a' : '#ff6a5a';
-    mg.lineWidth = 1.6 * k;
-    mg.beginPath(); mg.arc(cx, cy, 5.5 * k, 0, Math.PI * 2); mg.stroke();
-    mg.fillStyle = mg.strokeStyle;
-    mg.beginPath(); mg.arc(cx, cy, 2.2 * k, 0, Math.PI * 2); mg.fill();
+
+    // 🏛️ 업그레이드 패널 — 건물 4동 표시 + 선택 링
+    {
+      const P = MINI_PANELS.upgrade, Z = MAP.ZONES.upgrade;
+      const cols = ['#ffb066', '#9be07a', '#7fd0ff', '#ffe08a'];
+      for (let i = 0; i < 4; i++) {
+        const bp = bldPos(i);
+        const bx = P.x + ((bp.x / 32 - Z.x) / Z.w) * P.w, by = P.y + ((bp.y / 32 - Z.y) / Z.h) * P.h;
+        mg.fillStyle = cols[i];
+        mg.beginPath(); mg.arc(bx, by, 4.2, 0, Math.PI * 2); mg.fill();
+        if (state.bld === i) {
+          mg.strokeStyle = '#ffe9a3'; mg.lineWidth = 1.8;
+          mg.beginPath(); mg.arc(bx, by, 7.5, 0, Math.PI * 2); mg.stroke();
+        }
+      }
+    }
+
+    // 범례 + 편성 현황 (오른쪽 아래)
+    {
+      const X = 112, Y = 152;
+      mg.font = "700 10px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
+      mg.textAlign = 'left'; mg.textBaseline = 'middle';
+      mg.fillStyle = '#8fa8c0';
+      mg.fillText('● 아군   ● 적   ◎ 코어 — 패널 클릭 = 구역 전환', X, Y);
+      mg.fillStyle = '#8fa8c0';
+      mg.fillText('1~4구역 편성 (1→2→3→4 순서):', X, Y + 18);
+      for (let sec = 1; sec <= 4; sec++) {
+        const picked = picks[sec - 1];
+        const nm = picked >= 0 ? (sets[sec - 1] && sets[sec - 1][picked] ? sets[sec - 1][picked].n : '선택됨') : '미선택';
+        const col = picked >= 0 ? '#a8ffc8' : (nextPick === sec ? '#ffe9a3' : '#6f8498');
+        mg.fillStyle = col;
+        mg.font = "800 10.5px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
+        mg.fillText(`${sec}구역 ${picked >= 0 ? '✓' : (nextPick === sec ? '▶' : '·')} ${nm}`, X, Y + 36 + (sec - 1) * 15);
+      }
+    }
+  }
+
+  // ---- 3구역 클릭/호버 판정 도우미 (main.js 입력 처리 · 테스트용) ----
+  function zoneAtWorld(wx, wy) {
+    const tx = wx / 32, ty = wy / 32;
+    for (const k in MAP.ZONES) {
+      const z = MAP.ZONES[k];
+      if (tx >= z.x && tx < z.x + z.w && ty >= z.y && ty < z.y + z.h) return k;
+    }
+    return null;
+  }
+  function beaconAt(wx, wy, sets) {
+    if (zoneAtWorld(wx, wy) !== 'select') return null;
+    const R2 = (SELECT_CELL_R * 32) ** 2;
+    for (let sec = 1; sec <= 4; sec++) {
+      const nopts = (sets && sets[sec - 1] && sets[sec - 1].length) || 4;
+      for (let j = 0; j < nopts; j++) {
+        const bp = beaconPos(sec, j);
+        if ((wx - bp.x) ** 2 + (wy - (bp.y + 6)) ** 2 <= R2) return { sec, set: j };
+      }
+    }
+    return null;
+  }
+  function buildingAt(wx, wy) {
+    if (zoneAtWorld(wx, wy) !== 'upgrade') return null;
+    let best = null, bd = 1e9;
+    for (let i = 0; i < 4; i++) {
+      const p = bldPos(i);
+      const d2 = (wx - p.x) ** 2 + (wy - (p.y + 6)) ** 2;
+      if (d2 < bd) { bd = d2; best = i; }
+    }
+    return bd <= (92 ** 2) ? best : null;
+  }
+  function minimapPanelAt(px, py) {
+    for (const k in MINI_PANELS) {
+      const P = MINI_PANELS[k];
+      if (px >= P.x && px <= P.x + P.w && py >= P.y && py <= P.y + P.h) return k;
+    }
+    return null;
   }
 
   function putHover(wx, wy) {
@@ -732,8 +1041,10 @@ const Renderer = (() => {
   function clearHover() { hover.x = -1; hover.y = -1; }
 
   return {
-    init, resize, draw, pan, zoomAt, focusCenter, screenToWorld, worldToScreen, adaptQuality,
-    addFx, burst, putHover, clearHover, drawMinimap,
+    init, resize, draw, pan, zoomAt, focusCenter, focusZone, screenToWorld, worldToScreen, adaptQuality,
+    addFx, burst, putHover, clearHover, drawMinimap, drawSelectZone, drawUpgradeZone,
+    zoneAtWorld, beaconAt, buildingAt, minimapPanelAt, zonePx,
+    get zone() { return curZone; },
     get padTop() { return padT; },
     get hover() { return hover; },
     get camX() { return camX; }, set camX(v) { camX = v; clampCam(); },
