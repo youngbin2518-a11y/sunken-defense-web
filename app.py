@@ -55,11 +55,13 @@ _pump_lock = threading.Lock()
 _pump_last = time.time()
 
 
-def pump(max_dt=0.5):
+def pump(max_dt=0.12):
     """벽시계 기준으로 시뮬레이션을 진행시킨다.
 
     요청 처리 스레드(/api/sync · /ws)에서도 호출하므로, 백그라운드 스레드가 돌지 않는
     호스팅 환경(Render 등)에서도 게임이 정상적으로 흐른다.
+    max_dt 를 작게 잡아 두는 이유: 3x 배속에서도 한 서브틱이 0.36초를 넘지 않아
+    적이 길막 유닛을 뚫고 지나가는 터널링이 생기지 않는다.
     """
     global _pump_last
     with _pump_lock:
