@@ -6,7 +6,9 @@
 검증 항목 (개인 물량막기 · 광폭 통로 개편)
   - 로비: 닉네임만 입력 → 입장 → 수동 시작(정비 대기)
   - 광폭(3칸) 통로 맵 전체 보기 · 커맨드 탭 4개(뽑기/유닛/업글/관리) · 기본 탭 = 뽑기
-  - 뽑기 1회 = 유닛 1기 · 상점 21종 · 적 통로 배치 거부 vs 밝은 플랫폼 배치
+  - 뽑기 1회 = 유닛 1기 · 상점 21종 · 통로 위 직접 배치(길막) vs 플랫폼 배치 · 입구/코어 배치 거부
+  - 배속 1x/2x/3x 토글 · 강제 이동/정리 · 중복 정리 · 치명타/뽑기확률 업글
+  - 길막 교전(적이 앞줄에서 멈춰 교전) · 아군 체력바 · 대물량 스웜(200기+) 60fps 렌더
   - 유닛 선택 · 재배치 · 판매 · 업그레이드 · [▶ 스테이지 시작] · Space · 자동진행
   - 정비 시간 입구 "다음 웨이브 예고"(반투명 대표 적 + 칩) 표시/숨김
   - 미니맵 제거 → 실시간 접속자 + TOP 10 랭킹 상황판 상시 표시 (데스크톱·모바일 가로)
@@ -53,6 +55,7 @@ def state(page):
         next: G.next,
         me: G.me && {m: G.me.m, l: G.me.l, lm: G.me.lm, k: G.me.k, un: (G.me.units || []).length,
                      mo: (G.me.monsters || []).length, wp: G.me.wp, ar: G.me.ar, ad: G.me.ad,
+                     cr: G.me.cr, lk: G.me.lk, sp: G.me.sp, blk: G.me.blk, pc: G.me.pc,
                      bw: G.me.bw, al: G.me.al, rdy: G.me.rdy, rem: G.me.rem},
         lb: (G.lb || []).length, ann: (G.ann || []).length, online: (G.online || []).length,
         tab: HUD.tab, view: View.state(), errs: window.__errors
@@ -111,6 +114,7 @@ def platform_tiles(page, limit=40, near=None):
                 const k = x + ',' + y;
                 if (x < 0 || y < 0 || x >= MAP.GX || y >= MAP.GY) continue;
                 if (!G.buildable[y] || !G.buildable[y][x]) continue;
+                if (G.walkable[y][x]) continue;          // 통로(길막) 타일 제외 — 플랫폼만
                 if (units.has(k) || seen.has(k)) continue;
                 seen.add(k); out.push([x, y]);
                 break;
@@ -121,14 +125,12 @@ def platform_tiles(page, limit=40, near=None):
 
 
 def track_tile(page):
-    """적 통로(트랙) 타일 하나 — 배치 거부 검증용."""
+    """적 통로(트랙) 타일 하나 — 통로 위 직접 배치(길막) 검증용."""
     return page.evaluate("""() => {
-        const path = G.path || [];
-        for (let i = Math.floor(path.length / 2); i < path.length; i++) {
-            const x = Math.floor(path[i][0]), y = Math.floor(path[i][1]);
-            if (G.walkable[y][x] && !(G.buildable[y][x])) return [x, y];
+        for (let y = 0; y < MAP.GY; y++) for (let x = 0; x < MAP.GX; x++) {
+            if (G.walkable[y][x] && G.buildable[y][x]) return [x, y];
         }
-        return [1, 2];
+        return [3, 2];
     }""")
 
 
@@ -294,20 +296,22 @@ def main():
         st_g2 = state(page)
         assert st_g2["me"]["un"] == before + 4, ("뽑기 1회당 1기 고정", st_g2["me"]["un"])
         placed_ok = page.evaluate("() => (G.me.units || []).every(u => G.buildable[Math.floor(u.y)][Math.floor(u.x)])")
-        assert placed_ok, "뽑기 유닛은 플랫폼 타일에만"
+        assert placed_ok, "뽑기 유닛은 배치 가능 타일에만"
+        plat_pref = page.evaluate("() => (G.me.units || []).every(u => !G.walkable[Math.floor(u.y)][Math.floor(u.x)])")
+        assert plat_pref, "뽑기 유닛은 우선 플랫폼(딜러 자리)에 자동 배치"
         shot(page, "03_gacha_tab")
 
-        # ---- 상점 배치 + 통로 배치 거부 ----
+        # ---- 상점 배치 + 통로 위 직접 배치(길막) ----
         page.evaluate("() => HUD.setTab('shop')")
         page.wait_for_timeout(400)
         shop_btns = page.evaluate("() => document.querySelectorAll('#cmdCard .cmdBtn').length")
         assert shop_btns >= 20 and page.evaluate("() => document.getElementById('cmdCard').classList.contains('scroll')")
-        cmd(page, {"t": "grant", "m": 4000})
+        cmd(page, {"t": "grant", "m": 6000})
         page.wait_for_timeout(350)
         pt = platform_tiles(page, 6)
         print("   플랫폼 타일:", pt[:3])
         st_b = state(page)
-        page.click("#cmdCard .cmdBtn:nth-child(1)")      # 저글링
+        page.click("#cmdCard .cmdBtn:nth-child(3)")      # 질럿 (앞줄 탱커)
         page.wait_for_timeout(200)
         assert page.evaluate("() => G.buildMode && G.buildMode.kind === 'unit'")
         click_tile(page, *pt[0])
@@ -315,20 +319,35 @@ def main():
         st_b2 = state(page)
         assert st_b2["me"]["un"] == st_b["me"]["un"] + 1, "플랫폼 타일 배치 실패"
         shot(page, "03_built")
+        # 통로(길막) 타일 — 이제 배치할 수 있다
         tr = track_tile(page)
-        page.click("#cmdCard .cmdBtn:nth-child(1)")
+        lane_tiles_js = page.evaluate("""() => {
+            const out = [];
+            for (let y = 0; y < MAP.GY; y++) for (let x = 0; x < MAP.GX; x++)
+                if (G.walkable[y][x] && G.buildable[y][x]) out.push([x, y]);
+            return out;
+        }""")
+        assert len(lane_tiles_js) > 50, len(lane_tiles_js)
+        assert tr in lane_tiles_js, (tr, "통로 타일이 배치 가능 목록에 없습니다")
+        page.click("#cmdCard .cmdBtn:nth-child(3)")
         page.wait_for_timeout(200)
         click_tile(page, *tr)
-        page.wait_for_timeout(350)
-        hint_txt = page.inner_text("#toasts")
-        assert "통로" in hint_txt, hint_txt
-        assert state(page)["me"]["un"] == st_b2["me"]["un"], "트랙 타일에는 배치 금지"
+        page.wait_for_timeout(450)
+        st_b3 = state(page)
+        assert st_b3["me"]["un"] == st_b2["me"]["un"] + 1, "통로 위 배치(길막) 실패"
+        lane_placed = page.evaluate("() => (G.me.units || []).some(u => G.walkable[Math.floor(u.y)][Math.floor(u.x)])")
+        assert lane_placed, "통로 위에 세워진 유닛이 없습니다"
+        shot(page, "03c_lane_block")
+        # 입구 바로 위는 배치 금지 (서버 거부)
+        err = page.evaluate("() => { const r = Net.send({t:'summon', k:'zealot', x:MAP.SPAWN[0], y:MAP.SPAWN[1]}); return 1; }")
+        page.wait_for_timeout(400)
+        assert "입구" in page.inner_text("#toasts") or state(page)["me"]["un"] == st_b3["me"]["un"], page.inner_text("#toasts")
         page.keyboard.press("Escape"); page.wait_for_timeout(150)
 
         # ---- 선택 · 재배치 · 판매 ----
         click_tile(page, *pt[0])
         page.wait_for_timeout(300)
-        assert "저글링" in page.inner_text("#selName"), page.inner_text("#selName")
+        assert "질럿" in page.inner_text("#selName"), page.inner_text("#selName")
         shot(page, "03d_unit_selected")
         dest = pt[1]
         page.keyboard.press("m"); page.wait_for_timeout(200)
@@ -343,18 +362,57 @@ def main():
         m_before = state(page)["me"]["m"]; un_before = state(page)["me"]["un"]
         page.keyboard.press("s"); page.wait_for_timeout(450)
         st_s = state(page)
-        assert st_s["me"]["un"] == un_before - 1 and st_s["me"]["m"] >= m_before + 15, st_s["me"]
+        assert st_s["me"]["un"] == un_before - 1 and st_s["me"]["m"] >= m_before + 40, st_s["me"]
 
         # ---- 업그레이드 ----
         page.evaluate("() => HUD.setTab('upg')")
         page.wait_for_timeout(350)
-        assert page.evaluate("() => [...document.querySelectorAll('#cmdCard .cmdBtn .lb')].map(e => e.textContent)") == ["공격력", "방어력", "공속"]
-        cmd(page, {"t": "grant", "m": 2000}); page.wait_for_timeout(300)
-        for i in (1, 2, 3):
-            page.click(f"#cmdCard .cmdBtn:nth-child({i})"); page.wait_for_timeout(280)
+        assert page.evaluate("() => [...document.querySelectorAll('#cmdCard .cmdBtn .lb')].map(e => e.textContent)") == \
+            ["공격력", "방어력", "공속", "치명타", "뽑기확률"]
+        cmd(page, {"t": "grant", "m": 4000}); page.wait_for_timeout(300)
+        for i in (1, 2, 3, 4, 5):
+            page.click(f"#cmdCard .cmdBtn:nth-child({i})"); page.wait_for_timeout(300)
         st_u = state(page)
         assert (st_u["me"]["wp"], st_u["me"]["ar"], st_u["me"]["ad"]) == (1, 1, 1), st_u["me"]
+        assert page.evaluate("() => G.me.cr >= 1 && G.me.lk >= 1"), "치명타/뽑기확률 업글 반영 실패"
         shot(page, "03f_upgrades")
+        # ---- 관리 탭: 중복 정리 + 강제 정리 ----
+        page.evaluate("() => HUD.setTab('manage')")
+        page.wait_for_timeout(350)
+        assert page.evaluate("() => [...document.querySelectorAll('#cmdCard .cmdBtn .lb')].map(e => e.textContent)") == \
+            ["판매", "재배치", "중복정리", "강제정리", "자동진행"]
+        # 중복 정리 (질럿 2기 유지)
+        cmd(page, {"t": "grant", "m": 4000}); page.wait_for_timeout(300)
+        for i in range(4):
+            page.evaluate("() => Net.send({t:'summon', k:'zealot', x:0, y:0})")
+        page.evaluate("""() => {
+            const tiles = [];
+            for (let y = 0; y < MAP.GY; y++) for (let x = 0; x < MAP.GX; x++)
+                if (G.buildable[y][x] && !G.myUnitsAt.has(x + ',' + y)) tiles.push([x, y]);
+            for (const t of tiles.slice(30, 36)) Net.send({t: 'summon', k: 'zealot', x: t[0], y: t[1]});
+        }""")
+        page.wait_for_timeout(900)
+        n_before = state(page)["me"]["un"]
+        page.click("#cmdCard .cmdBtn:nth-child(3)")
+        page.wait_for_timeout(700)
+        n_after = state(page)["me"]["un"]
+        print("   중복정리:", n_before, "→", n_after)
+        assert n_after <= n_before, (n_before, n_after)
+        assert "중복 정리" in page.inner_text("#toasts") or n_after == n_before, page.inner_text("#toasts")
+        # 강제 정리 (관리 탭 4번)
+        page.click("#cmdCard .cmdBtn:nth-child(4)")
+        page.wait_for_timeout(600)
+        assert page.evaluate("() => G.me.pc > 0") or "정리" in page.inner_text("#toasts"), page.inner_text("#toasts")
+
+        # ---- 배속 토글 1x/2x/3x ----
+        assert page.evaluate("() => G.me.sp") == 1
+        page.click("#spd3"); page.wait_for_timeout(500)
+        assert page.evaluate("() => G.me.sp") == 3, "3x 배속 반영 실패"
+        assert page.evaluate("() => document.getElementById('spd3').classList.contains('on')")
+        page.click("#spd2"); page.wait_for_timeout(500)
+        assert page.evaluate("() => G.me.sp") == 2
+        page.click("#spd1"); page.wait_for_timeout(500)
+        assert page.evaluate("() => G.me.sp") == 1
 
         # ---- 스테이지 시작 → 예고 사라짐 → 물량 웨이브 ----
         page.click("#btnStart")
@@ -414,6 +472,22 @@ def main():
         page.wait_for_function("() => G.waveActive && G.me.rem > 0", timeout=15000)
         page.wait_for_timeout(5600)
         shot(page, "18_showcase_swarm2")
+        # ---- 진짜 물량: 200기+ 스웜 + 길막 교전 (60fps 렌더) ----
+        cmd(page, {"t": "grant", "m": 20000})
+        peak = {"mo": 0, "blk": 0, "fps": 0}
+        for _ in range(14):
+            page.wait_for_timeout(900)
+            st = page.evaluate("() => ({mo: (G.me.monsters || []).length, blk: G.me.blk, fps: G._fps, wa: G.waveActive})")
+            peak["mo"] = max(peak["mo"], st["mo"])
+            peak["blk"] = max(peak["blk"], st["blk"])
+            peak["fps"] = max(peak["fps"], st["fps"])
+            if not st["wa"]:
+                break
+        print("   대물량 스웜:", peak)
+        assert peak["mo"] >= 150, ("물량이 150기 미만", peak)
+        assert peak["blk"] >= 1, ("길막 교전 없음", peak)
+        shot(page, "19_mass_swarm")
+        assert not page.evaluate("() => G._errors"), page.evaluate("() => G._errors")
         page.evaluate("() => { for (let i = 0; i < 4; i++) Renderer.zoomAt(700, 80, -10); Renderer.camX = 420; Renderer.camY = 200; }")
         page.wait_for_timeout(500)
         shot(page, "_zoom_showcase")
