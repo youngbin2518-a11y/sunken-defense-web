@@ -3,8 +3,8 @@
    ========================================================================= */
 'use strict';
 
-const SPAWN_TILE = [0, 2], EXIT_TILE = [14, 12];
-const MAP_GX = 28, MAP_GY = 24;
+const SPAWN_TILE = MAP.SPAWN.slice(), EXIT_TILE = MAP.EXIT.slice();
+const MAP_GX = MAP.GX, MAP_GY = MAP.GY;
 
 const G = {
   me: null,
@@ -29,6 +29,7 @@ const G = {
   ann: [],
   pendingSave: null,
   joinedOnce: false,
+  next: null,            // 다음 스테이지 예고(대표 적·수량) — 서버 스냅샷 snap.nx
   _lastLeakToast: 0,
 
   doCommand(c) {
@@ -100,6 +101,7 @@ function applySnapshot(snap) {
   const prevStage = G.stage;
   G.phase = snap.ph === 'play' ? 'play' : snap.ph === 'over' ? 'over' : 'lobby';
   G.stage = Math.max(1, snap.stage || (snap.p && snap.p.wv) || 1);
+  G.next = snap.nx || null;
   G.stageName = snap.sn || '';
   G.prep = snap.prep || 0;
   G.waveActive = snap.wa || 0;
@@ -122,11 +124,21 @@ function applySnapshot(snap) {
     });
     const cur = new Map((old.monsters || []).map(m => [m.id, m]));
     const list = [];
+    const nowMs = performance.now();
     for (const mo of (np.mo || [])) {
-      const [id, ti, d, hp] = mo;
+      const [id, ti, x, y, hp, att] = mo;
       let m = cur.get(id);
-      if (!m) m = { id, ti, d, dispD: d, hp, det: 1, ph: Math.random() * 6 };
-      else { m.d = d; m.hp = hp; m.det = 1; if (Math.abs(m.dispD - d) > 2.5) m.dispD = d; }
+      if (!m) {
+        m = { id, ti, x, y, dispX: x, dispY: y, vx: 0, vy: 0, hp, att: att || 0, ph: Math.random() * 6, faceX: 1, st: nowMs };
+      } else {
+        // 서버 위치 갱신 → 이동 속도 추정(클라이언트 보간·좌우 반전용)
+        const dtS = Math.max(0.05, (nowMs - (m.st || nowMs)) / 1000);
+        m.vx = (x - m.x) / dtS;
+        m.vy = (y - m.y) / dtS;
+        if (Math.abs(x - m.dispX) > 3.2 || Math.abs(y - m.dispY) > 3.2) { m.dispX = x; m.dispY = y; }
+        m.x = x; m.y = y; m.hp = hp; m.att = att || 0; m.st = nowMs;
+        if (Math.abs(m.vx) > 0.15) m.faceX = m.vx < 0 ? -1 : 1;
+      }
       list.push(m);
     }
     G.me = {
@@ -235,8 +247,8 @@ function handleEvent(ev) {
       Save.write(G, true);
       break;
     case 'gacha':
-      HUD.toast(`뽑기: ${ev.res.text}`, ev.res.kind === 'jackpot' || ev.res.kind === 'hero' ? 'gold' : 'good');
-      SFX.play(ev.res.kind === 'jackpot' || ev.res.kind === 'hero' ? 'jackpot' : 'sell');
+      HUD.toast(`뽑기: ${ev.res.text}`, ev.res.kind === 'hero' || ev.res.kind === 'rare' ? 'gold' : 'good');
+      SFX.play(ev.res.kind === 'hero' || ev.res.kind === 'rare' ? 'jackpot' : 'sell');
       break;
     case 'civ':
       HUD.toast(`일꾼 +1 (보유 ${ev.civ})`, 'gold');
@@ -390,8 +402,36 @@ const Input = (() => {
   }
 
   function canvasPos(e) {
-    const r = document.getElementById('game').getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
+    // 가로 강제 회전(90도) 상태에서도 올바른 캔버스 레이아웃 좌표를 얻는다
+    return View.canvasPoint(document.getElementById('game'), e.clientX, e.clientY);
+  }
+
+  /** 탭 지점 → 타일. 살짝 빗나가면 가까운 타일로 스냅(손가락 터치 보정) */
+  function pickTile(wx, wy, snapRadius) {
+    const gx = Math.floor(wx / 32), gy = Math.floor(wy / 32);
+    const inb = (x, y) => x >= 0 && y >= 0 && x < MAP_GX && y < MAP_GY;
+    const r = snapRadius || 0;
+    let best = null, bd = r * r;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const x = gx + dx, y = gy + dy;
+        if (!inb(x, y)) continue;
+        const d2 = (wx - (x + 0.5)) ** 2 + (wy - (y + 0.5)) ** 2;
+        if (d2 <= bd) { bd = d2; best = { gx: x, gy: y }; }
+      }
+    }
+    return best || { gx, gy };
+  }
+
+  function nearestUnitTile(wx, wy, rad) {
+    // wx/wy 는 월드 픽셀, 유닛 좌표는 타일 단위 → 타일로 환산해 비교
+    const tx = wx / 32, ty = wy / 32;
+    let best = null, bd = rad * rad;
+    for (const u of (G.me && G.me.units) || []) {
+      const d2 = (tx - u.x) ** 2 + (ty - u.y) ** 2;
+      if (d2 <= bd) { bd = d2; best = { gx: Math.floor(u.x), gy: Math.floor(u.y), unit: u }; }
+    }
+    return best;
   }
 
   function updateHover(e) {
@@ -421,35 +461,52 @@ const Input = (() => {
   function tap(e) {
     const { x, y } = canvasPos(e);
     const w = Renderer.screenToWorld(x, y);
-    const gx = Math.floor(w.x / 32), gy = Math.floor(w.y / 32);
-    if (gx < 0 || gy < 0 || gx >= MAP_GX || gy >= MAP_GY) return;
+    const pick = pickTile(w.x, w.y, 1.0);
+    const gx = pick.gx, gy = pick.gy;
+    if (gx < 0 || gy < 0 || gx >= MAP_GX || gy >= MAP_GY) {
+      const near0 = nearestUnitTile(w.x, w.y, 1.3);
+      if (near0) G.sel = { kind: 'unit', id: near0.unit.id };
+      return;
+    }
 
     if (G.buildMode && (G.buildMode.kind === 'unit' || G.buildMode.kind === 'move')) {
-      const onPath = G.walkable && G.walkable[gy] && G.walkable[gy][gx] && !(G.buildable && G.buildable[gy] && G.buildable[gy][gx]);
+      const ok = (x2, y2) => G.buildable && G.buildable[y2] && G.buildable[y2][x2];
+      let tx = gx, ty = gy;
+      // 빗나간 탭은 근처의 빈 플랫폼 타일로 보정
+      if (!ok(tx, ty)) {
+        let found = null, bd = 1.7 * 1.7;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+          const x2 = gx + dx, y2 = gy + dy;
+          if (x2 < 0 || y2 < 0 || x2 >= MAP_GX || y2 >= MAP_GY) continue;
+          if (!ok(x2, y2)) continue;
+          const d2 = (w.x - (x2 + 0.5)) ** 2 + (w.y - (y2 + 0.5)) ** 2;
+          if (d2 <= bd) { bd = d2; found = { x: x2, y: y2 }; }
+        }
+        if (found) { tx = found.x; ty = found.y; }
+      }
+      const onPath = G.walkable && G.walkable[ty] && G.walkable[ty][tx] && !(G.buildable && G.buildable[ty] && G.buildable[ty][tx]);
       if (onPath) { HUD.toast('적 이동 통로에는 배치할 수 없습니다 — 밝은 플랫폼 타일!', 'warn'); SFX.play('err'); return; }
-      if (!G.buildable || !G.buildable[gy] || !G.buildable[gy][gx]) { HUD.toast('여기에는 놓을 수 없습니다', 'warn'); SFX.play('err'); return; }
+      if (!ok(tx, ty)) { HUD.toast('여기에는 놓을 수 없습니다', 'warn'); SFX.play('err'); return; }
       if (G.buildMode.kind === 'unit') {
-        if (G.myUnitsAt.has(gx + ',' + gy)) { HUD.toast('이미 유닛이 있습니다', 'warn'); SFX.play('err'); return; }
-        Net.send({ t: 'summon', k: G.buildMode.key, x: gx, y: gy });
+        if (G.myUnitsAt.has(tx + ',' + ty)) { HUD.toast('이미 유닛이 있습니다', 'warn'); SFX.play('err'); return; }
+        Net.send({ t: 'summon', k: G.buildMode.key, x: tx, y: ty });
         G.buildMode = null; HUD.hint('');
         return;
       }
       // move
       const own = (G.me && (G.me.units || []).find(u => u.id === G.buildMode.id));
       const ownKey = own ? Math.floor(own.x) + ',' + Math.floor(own.y) : '';
-      if (G.myUnitsAt.has(gx + ',' + gy) && (gx + ',' + gy) !== ownKey) { HUD.toast('이미 유닛이 있습니다', 'warn'); SFX.play('err'); return; }
-      Net.send({ t: 'move', id: G.buildMode.id, x: gx, y: gy });
+      if (G.myUnitsAt.has(tx + ',' + ty) && (tx + ',' + ty) !== ownKey) { HUD.toast('이미 유닛이 있습니다', 'warn'); SFX.play('err'); return; }
+      Net.send({ t: 'move', id: G.buildMode.id, x: tx, y: ty });
       G.buildMode = null; HUD.hint('');
       return;
     }
-    if (G.me) {
-      for (const u of G.me.units || []) {
-        if (Math.floor(u.x) === gx && Math.floor(u.y) === gy) {
-          G.sel = { kind: 'unit', id: u.id };
-          SFX.play('unit', { key: u.key });
-          return;
-        }
-      }
+    // 유닛 선택 — 타일을 살짝 벗어난 탭도 가까운 유닛으로 보정
+    const near = nearestUnitTile(w.x, w.y, 0.95);
+    if (near) {
+      G.sel = { kind: 'unit', id: near.unit.id };
+      SFX.play('unit', { key: near.unit.key });
+      return;
     }
     G.sel = null;
   }
@@ -466,15 +523,13 @@ function loop(ts) {
   const dt = Math.min(0.06, lastT ? t - lastT : 0.016);
   lastT = t;
   if (G.me) {
+    // 서버(12Hz) 위치를 부드럽게 보간 — 통로 폭 전체에 퍼진 위치 그대로
     for (const m of G.me.monsters) {
-      const sp = (MSPEED[ART.MTYPES[m.ti]] || 1.2) * MSPEED_SCALE;
-      const plen = G.path ? G.path.length : 145;
-      const stopD = plen - 1.2;
-      m.dispD += sp * dt;
-      if (m.dispD > stopD) m.dispD = stopD;
-      const err = m.d - m.dispD;
-      if (Math.abs(err) > 2.5) m.dispD = m.d;
-      else if (m.dispD < stopD - 0.05) m.dispD += err * Math.min(1, dt * 9);
+      const tx = (m.x || 0) + (m.vx || 0) * 0.06;
+      const ty = (m.y || 0) + (m.vy || 0) * 0.06;
+      const k = Math.min(1, dt * 13);
+      m.dispX += (tx - m.dispX) * k;
+      m.dispY += (ty - m.dispY) * k;
     }
   }
   Renderer.draw(G, t, dt);
@@ -514,9 +569,12 @@ window.addEventListener('unhandledrejection', (e) => {
 });
 
 window.addEventListener('DOMContentLoaded', () => {
+  // 가로 모드(폰) — 먼저 레이아웃 클래스를 정하고 캔버스를 맞춘다
+  View.init(() => { try { HUD.onView(); } catch (e) { } });
   Renderer.init();
   HUD.init({
     onJoin: (profile, save) => {
+      View.enterLandscape();          // 사용자 제스처 안에서 전체화면 + 가로 방향 잠금 시도
       G.pendingSave = save;
       Net.best = Save.best();
       Net.connect(profile, { best: Save.best() });
@@ -533,6 +591,7 @@ window.addEventListener('DOMContentLoaded', () => {
     onLobby: () => { Save.write(G, true); location.reload(); },
   });
   Save.init(G);
+  HUD.onView();          // 가로/세로 상태에 맞춰 가로 토글 버튼·레이아웃 반영
 
   Net.onJoined = (msg) => {
     G.joinedOnce = true;
@@ -560,6 +619,15 @@ window.addEventListener('DOMContentLoaded', () => {
 
   Input.init();
   requestAnimationFrame(loop);
+  // 가로 고정 토글 (폰에서만 보인다)
+  if (document.getElementById('btnLand')) {
+    document.getElementById('btnLand').onclick = () => {
+      const on = View.toggleLand();
+      HUD.toast(on ? '가로 화면 고정' : '세로 화면 그대로 사용', '');
+      setTimeout(() => Renderer.resize(), 60);
+      setTimeout(() => Renderer.resize(), 300);
+    };
+  }
 
   const ni = document.getElementById('nickInput');
   const qnick = new URLSearchParams(location.search).get('nick');
@@ -567,6 +635,9 @@ window.addEventListener('DOMContentLoaded', () => {
   else if (!ni.value) ni.value = localStorage.getItem('sd_nick') || ('플레이어' + Math.floor(Math.random() * 900 + 100));
   ni.addEventListener('change', () => localStorage.setItem('sd_nick', ni.value.trim().slice(0, 12)));
   ni.addEventListener('keydown', (e) => { if (e.key === 'Enter') HUD.el.joinBtn.click(); });
+  // 닉네임 입력 중에는 90도 회전을 잠시 풀어 정상 방향으로 타이핑
+  ni.addEventListener('focus', () => View.setHold(true));
+  ni.addEventListener('blur', () => View.setHold(false));
 
   if (/[?&]continue=1/.test(location.search) && Save.stage() >= 1) {
     setTimeout(() => HUD.el.continueBtn.click(), 300);
@@ -574,7 +645,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   window.G = G; window.HUD = HUD; window.Renderer = Renderer; window.Net = Net;
   window.SFX = SFX; window.MAP = MAP; window.ART = ART; window.Save = Save;
-  window.SHOP_KEYS = SHOP_KEYS;
+  window.SHOP_KEYS = SHOP_KEYS; window.View = View;
 
   document.addEventListener('visibilitychange', () => { if (!document.hidden) SFX.ensure(); });
 });

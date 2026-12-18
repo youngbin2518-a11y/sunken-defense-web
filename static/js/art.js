@@ -7,38 +7,29 @@
    ========================================================================= */
 'use strict';
 
-/* 소용돌이(달팽이 껍질) 절벽 미로 — sim.py LAYOUT 과 같은 배치 (28×24).
-   '#'=절벽 벽, '.'=통로/플랫폼 바닥, 'S'=입구, 'E'=중앙 코어(넥서스) */
+/* 광폭(3칸) 3단 스위치백 통로 — sim.py LAYOUT 과 같은 배치 (24×15).
+   '#'=절벽 벽, '.'=적 이동 통로(트랙), 'p'=아군 배치 플랫폼, 'S'=입구, 'E'=코어(생명 건물) */
 const MAP_LAYOUT = [
-  '############################',
-  '#..........................#',
-  'S..........................#',
-  '#######################....#',
-  '#######################....#',
-  '#......................##..#',
-  '#......................##..#',
-  '#..################....##..#',
-  '#..################....##..#',
-  '#..##..............##..##..#',
-  '#..##..............##..##..#',
-  '#..##..##..........##..##..#',
-  '#..##..##.....E....##..##..#',
-  '#..##..##..........##..##..#',
-  '#..##..##..........##..##..#',
-  '#..##....##########....##..#',
-  '#..##....##########....##..#',
-  '#..##..................##..#',
-  '#..##..................##..#',
-  '#....##################....#',
-  '#....##################....#',
-  '#..........................#',
-  '#..........................#',
-  '############################',
+  '########################',
+  '#......................#',
+  'S......................#',
+  '#......................#',
+  'pppppppppppppppppppp...#',
+  'pppppppppppppppppppp...#',
+  '#......................#',
+  '#......................#',
+  '#......................#',
+  '#...ppppppppppppppppppp#',
+  '#...ppppppppppppppppppp#',
+  '#......................#',
+  '#.....................E#',
+  '#......................#',
+  '########################',
 ];
 
 const MAP = (() => {
-  const TILE = 32, GX = 28, GY = 24, ZW = GX * TILE, ZH = GY * TILE;
-  const SPAWN = [0, 2], EXIT = [14, 12];
+  const TILE = 32, GX = 24, GY = 15, ZW = GX * TILE, ZH = GY * TILE;
+  const SPAWN = [0, 2], EXIT = [22, 12];
   return { TILE, GX, GY, ZW, ZH, SPAWN, EXIT, LAYOUT: MAP_LAYOUT };
 })();
 
@@ -367,15 +358,20 @@ const ART = (() => {
   // =====================================================================
   let terrain = null, terrainMini = null, layoutKey = '';
   const SPAWN_TILE = [0, 2];
-  const EXIT_TILE = [14, 12];
+  const EXIT_TILE = [22, 10];
   const TILE = 32;
-  const GX = 28, GY = 24;
+  const GX = 24, GY = 15;
 
   function layoutChar(lay, x, y) {
     if (y < 0 || y >= MAP.GY || x < 0 || x >= MAP.GX) return '#';
     return (lay[y] || '')[x] || '#';
   }
   function isFloorAt(lay, x, y) { return layoutChar(lay, x, y) !== '#'; }
+  function isTrackAt(lay, x, y) {
+    const c = layoutChar(lay, x, y);
+    return c === '.' || c === 'S' || c === 'E';
+  }
+  function isPlatAt(lay, x, y) { return layoutChar(lay, x, y) === 'p'; }
 
   function buildTerrain(layArg) {
     const lay = layArg || MAP.LAYOUT;
@@ -422,7 +418,7 @@ const ART = (() => {
     // ---- 1) 바닥: 밝고 선명한 강철 건설 플랫폼 + 은은한 건설 격자 ----
     for (let y = 0; y < MAP.GY; y++) for (let x = 0; x < MAP.GX; x++) {
       const k = kind[y][x];
-      if (!k) continue;
+      if (!k || isTrackAt(lay, x, y)) continue;
       const px = x * T, py = y * T;
       const hv = ((x * 73 + y * 157) % 97) / 97;
       const sh = 0.93 + hv * 0.11;
@@ -535,6 +531,41 @@ const ART = (() => {
       }
     }
 
+    // ---- 1b) 적 이동 통로(3칸 광폭 트랙): 어두운 자줏빛 도로 + 붉은 네온 경계 ----
+    for (let y = 0; y < MAP.GY; y++) for (let x = 0; x < MAP.GX; x++) {
+      if (!isTrackAt(lay, x, y)) continue;
+      const px = x * T, py = y * T;
+      const hv = ((x * 53 + y * 91) % 89) / 89;
+      // 도로 바닥 — 가운데가 깊고 가장자리로 갈수록 밝은 자줏빛 아스팔트
+      const mid = g.createLinearGradient(px, py, px + T, py + T);
+      mid.addColorStop(0, `rgb(${34 + hv * 8 | 0},${16 + hv * 5 | 0},${44 + hv * 8 | 0})`);
+      mid.addColorStop(0.5, `rgb(${22 + hv * 6 | 0},${10 + hv * 4 | 0},${30 + hv * 6 | 0})`);
+      mid.addColorStop(1, `rgb(${30 + hv * 8 | 0},${13 + hv * 5 | 0},${40 + hv * 8 | 0})`);
+      g.fillStyle = mid; g.fillRect(px, py, T, T);
+      // 아스팔트 알갱이
+      for (let i = 0; i < 7; i++) {
+        g.fillStyle = R() > 0.5 ? 'rgba(140,90,170,0.10)' : 'rgba(0,0,0,0.22)';
+        g.fillRect(px + R() * T, py + R() * T, 1 + R() * 2, 1 + R() * 2);
+      }
+      // 침목(레일 타이) — 도로를 가로지르는 자줏빛 틱
+      g.strokeStyle = 'rgba(255,120,170,0.10)'; g.lineWidth = 1.4; g.lineCap = 'butt';
+      g.beginPath(); g.moveTo(px, py + 10.5); g.lineTo(px + T, py + 10.5);
+      g.moveTo(px, py + 21.5); g.lineTo(px + T, py + 21.5); g.stroke();
+      // 도로 경계 — 바로 옆이 트랙이 아니면 붉은 네온 라인 + 발광
+      const edge = (ex, ey, nx, ny) => {
+        if (isTrackAt(lay, nx, ny)) return;
+        g.save();
+        g.shadowColor = 'rgba(255,60,110,0.85)'; g.shadowBlur = 8;
+        g.strokeStyle = '#ff3d6e'; g.lineWidth = 2.2; g.lineCap = 'butt';
+        g.beginPath(); g.moveTo(ex, ey); g.lineTo(ex + (ny !== y ? T : 0), ey + (nx !== x ? T : 0)); g.stroke();
+        g.restore();
+      };
+      edge(px, py, x, y - 1);
+      edge(px, py + T, x, y + 1);
+      edge(px, py, x - 1, y);
+      edge(px + T, py, x + 1, y);
+    }
+
     // ---- 3) 바깥 테두리 프레임 ----
     g.strokeStyle = 'rgba(130,180,220,0.35)'; g.lineWidth = 2;
     g.strokeRect(3, 3, MAP.ZW - 6, MAP.ZH - 6);
@@ -571,7 +602,8 @@ const ART = (() => {
     const mw = mm.c.width / MAP.GX, mh = mm.c.height / MAP.GY;
     for (let y = 0; y < MAP.GY; y++) for (let x = 0; x < MAP.GX; x++) {
       const k = kind[y][x];
-      if (k === 0) gg2.fillStyle = '#0a0e16';
+      if (isTrackAt(lay, x, y)) gg2.fillStyle = '#2a0f24';
+      else if (k === 0) gg2.fillStyle = '#0a0e16';
       else if (k === 1) gg2.fillStyle = '#4a6c8e';
       else gg2.fillStyle = '#6f95ba';
       gg2.fillRect(x * mw, y * mh, Math.ceil(mw), Math.ceil(mh));
@@ -589,8 +621,9 @@ const ART = (() => {
     terrainMini = mm.c;
   }
 
-  /** 적 이동 트랙 (서버 최단경로) — 어두운 자줏빛 전용 레일 + 붉은 네온 경계 + 흐르는 방향 표시
-      밝은 청강철 건설 플랫폼 위에 깔리므로 통로(적 길) vs 배치 공간이 한눈에 구분된다. */
+  /** 적 이동 트랙 (서버 최단경로) — 지형에 깔린 광폭 도로 위로 흐르는 방향 표시
+      도로 바닥·붉은 네온 경계는 지형(art.buildTerrain)에 미리 그려져 있고,
+      여기서는 중앙 흐름 점선과 진행 화살표만 동적으로 그린다. */
   function drawPath(ctx, path, time) {
     if (!path || path.length < 2) return;
     const P = path.map(p => [p[0] * TILE, p[1] * TILE]);
@@ -600,47 +633,25 @@ const ART = (() => {
       ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]);
       for (let i = 1; i < P.length; i++) ctx.lineTo(P[i][0], P[i][1]);
     };
-    // 1) 붉은 네온 레일(외곽) + 발광
+    // 1) 도로 중앙의 은은한 어둠(차선)
+    ctx.strokeStyle = 'rgba(8,3,14,0.42)'; ctx.lineWidth = 13; trace(); ctx.stroke();
+    // 2) 중앙 흐르는 에너지 점선 (방향 흐름)
+    ctx.setLineDash([5, 13]);
+    ctx.lineDashOffset = -((time * 34) % 18);
     ctx.save();
-    ctx.shadowColor = 'rgba(255,60,110,0.65)'; ctx.shadowBlur = 9;
-    ctx.strokeStyle = '#ff3d6e'; ctx.lineWidth = 28.5;
+    ctx.shadowColor = 'rgba(255,190,90,0.7)'; ctx.shadowBlur = 6;
+    ctx.strokeStyle = 'rgba(255,205,130,0.85)'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
     trace(); ctx.stroke();
     ctx.restore();
-    // 2) 어두운 자줏빛 트랙 바닥
-    ctx.strokeStyle = '#150a1c'; ctx.lineWidth = 25.5; trace(); ctx.stroke();
-    ctx.strokeStyle = '#2b1236'; ctx.lineWidth = 22; trace(); ctx.stroke();
-    ctx.strokeStyle = 'rgba(74,36,92,0.55)'; ctx.lineWidth = 16; trace(); ctx.stroke();
-    ctx.strokeStyle = 'rgba(12,5,18,0.72)'; ctx.lineWidth = 9; trace(); ctx.stroke();
-    // 3) 침목(레일 타이) — 자줏빛 틱
-    ctx.strokeStyle = 'rgba(255,120,160,0.22)'; ctx.lineWidth = 1.6; ctx.lineCap = 'butt';
-    ctx.beginPath();
-    for (let i = 0; i < P.length - 1; i++) {
-      const ax = P[i][0], ay = P[i][1], bx = P[i + 1][0], by = P[i + 1][1];
-      const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1;
-      const ux = dx / L, uy = dy / L, nx = -uy, ny = ux;
-      for (let s = 6; s < L; s += 10) {
-        const cx = ax + ux * s, cy = ay + uy * s;
-        ctx.moveTo(cx + nx * 10.5, cy + ny * 10.5);
-        ctx.lineTo(cx - nx * 10.5, cy - ny * 10.5);
-      }
-    }
-    ctx.stroke();
-    // 4) 중앙 흐르는 에너지 점선 (방향 흐름)
-    ctx.setLineDash([6, 12]);
-    ctx.lineDashOffset = -((time * 34) % 18);
-    ctx.strokeStyle = 'rgba(255,205,130,0.85)'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
-    trace(); ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,245,220,0.55)'; ctx.lineWidth = 0.9;
-    trace(); ctx.stroke();
     ctx.setLineDash([]);
-    // 5) 방향 화살표
-    for (let i = 2; i < P.length - 1; i += 5) {
+    // 3) 방향 화살표
+    for (let i = 2; i < P.length - 1; i += 4) {
       const [ax, ay] = P[i], [bx, by] = P[i + 1];
       const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1;
       const ux = dx / L, uy = dy / L;
       const cx = ax + dx * 0.5, cy = ay + dy * 0.5;
-      poly(ctx, [[cx + ux * 6.5, cy + uy * 6.5], [cx - uy * 4.6 - ux * 2, cy + ux * 4.6 - uy * 2],
-        [cx + uy * 4.6 - ux * 2, cy - ux * 4.6 - uy * 2]], 'rgba(255,232,190,0.88)');
+      poly(ctx, [[cx + ux * 7, cy + uy * 7], [cx - uy * 5 - ux * 2, cy + ux * 5 - uy * 2],
+        [cx + uy * 5 - ux * 2, cy - ux * 5 - uy * 2]], 'rgba(255,232,190,0.8)');
     }
     ctx.restore();
   }

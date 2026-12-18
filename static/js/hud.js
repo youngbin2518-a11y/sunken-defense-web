@@ -11,24 +11,24 @@ const HUD = (() => {
   const STYLE_NAME = { single: '단일', splash: '광역', line: '직선 관통', storm: '사이오닉 스톰', scarab: '스캐럽 폭발' };
   // 서버 sim.SHOP 과 같은 순서 · 같은 비용
   const SHOP_INFO = [
-    { key: 'zergling', name: '저글링', cost: 35, dmg: 9, cd: 0.65, range: 2.0, air: false, style: 'single', tier: 1, desc: '값싼 근접 요원 · 빠른 연타' },
+    { key: 'zergling', name: '저글링', cost: 35, dmg: 10, cd: 0.65, range: 2.6, air: false, style: 'single', tier: 1, desc: '값싼 근접 요원 · 빠른 연타' },
     { key: 'marine', name: '마린', cost: 45, dmg: 11, cd: 0.55, range: 4.4, air: true, style: 'single', tier: 1, desc: '지상/공중 사격 · 가성비 기본병' },
-    { key: 'zealot', name: '질럿', cost: 70, dmg: 22, cd: 0.85, range: 2.2, air: false, style: 'single', tier: 1, desc: '근접 쌍수 사이오닉 블레이드' },
-    { key: 'firebat', name: '파이어뱃', cost: 105, dmg: 20, cd: 0.85, range: 2.4, air: false, style: 'splash', tier: 1, desc: '근접 화염 스플래시' },
+    { key: 'zealot', name: '질럿', cost: 70, dmg: 22, cd: 0.85, range: 2.8, air: false, style: 'single', tier: 1, desc: '근접 쌍수 사이오닉 블레이드' },
+    { key: 'firebat', name: '파이어뱃', cost: 105, dmg: 20, cd: 0.85, range: 3.0, air: false, style: 'splash', tier: 1, desc: '근접 화염 스플래시' },
     { key: 'vulture', name: '벌쳐', cost: 110, dmg: 18, cd: 0.50, range: 4.0, air: false, style: 'single', tier: 2, desc: '초고속 연사 레이서' },
     { key: 'hydralisk', name: '히드라리스크', cost: 140, dmg: 20, cd: 0.90, range: 4.6, air: true, style: 'single', tier: 2, desc: '지상/공중 모두 사격' },
     { key: 'dragoon', name: '드라군', cost: 170, dmg: 34, cd: 1.10, range: 5.0, air: true, style: 'single', tier: 2, desc: '사거리 긴 플라즈마 포' },
     { key: 'goliath', name: '골리앗', cost: 180, dmg: 24, cd: 0.60, range: 4.6, air: true, style: 'single', tier: 2, desc: '공중 대응 기계 병기' },
     { key: 'ghost', name: '고스트', cost: 205, dmg: 48, cd: 1.25, range: 6.2, air: true, style: 'single', tier: 2, desc: '초장거리 저격' },
     { key: 'mutalisk', name: '뮤탈리스크', cost: 220, dmg: 18, cd: 0.70, range: 4.0, air: true, style: 'splash', tier: 2, desc: '공중 연쇄 스플래시' },
-    { key: 'darktemplar', name: '다크 템플러', cost: 230, dmg: 60, cd: 0.80, range: 2.4, air: false, style: 'splash', tier: 2, desc: '근접 베기 · 소형 스플래시' },
+    { key: 'darktemplar', name: '다크 템플러', cost: 230, dmg: 60, cd: 0.80, range: 3.0, air: false, style: 'splash', tier: 2, desc: '근접 베기 · 소형 스플래시' },
     { key: 'hightemplar', name: '하이 템플러', cost: 270, dmg: 42, cd: 1.80, range: 6.0, air: true, style: 'storm', tier: 2, desc: '사이오닉 스톰 — 넓은 범위 마법' },
     { key: 'tank', name: '시즈 탱크', cost: 290, dmg: 68, cd: 2.00, range: 7.0, air: false, style: 'splash', tier: 3, desc: '초장거리 광역 포격' },
     { key: 'lurker', name: '러커', cost: 255, dmg: 40, cd: 1.30, range: 4.6, air: false, style: 'line', tier: 3, desc: '직선 관통 가시' },
     { key: 'reaver', name: '리버', cost: 340, dmg: 90, cd: 2.10, range: 6.5, air: false, style: 'scarab', tier: 3, desc: '스캐럽 강력 스플래시' },
-    { key: 'archon', name: '아콘', cost: 350, dmg: 52, cd: 0.90, range: 3.6, air: true, style: 'splash', tier: 3, desc: '플라즈마 광역' },
+    { key: 'archon', name: '아콘', cost: 350, dmg: 52, cd: 0.90, range: 4.0, air: true, style: 'splash', tier: 3, desc: '플라즈마 광역' },
     { key: 'guardian', name: '가디언', cost: 400, dmg: 75, cd: 2.00, range: 8.0, air: true, style: 'splash', tier: 3, desc: '초장거리 폭격' },
-    { key: 'torrasque', name: '토라스크', cost: 420, dmg: 85, cd: 1.20, range: 3.2, air: false, style: 'splash', tier: 3, desc: '거대 울트라 — 근접 학살' },
+    { key: 'torrasque', name: '토라스크', cost: 420, dmg: 85, cd: 1.20, range: 3.6, air: false, style: 'splash', tier: 3, desc: '거대 울트라 — 근접 학살' },
     { key: 'rayner', name: '짐 레이너', cost: 560, dmg: 70, cd: 0.45, range: 6.0, air: true, style: 'single', tier: 4, desc: '테란 영웅 — 초고속 저격' },
     { key: 'kerrigan', name: '케리건', cost: 660, dmg: 110, cd: 0.70, range: 5.0, air: true, style: 'splash', tier: 4, desc: '저그 여왕 — 광역 사이오닉' },
     { key: 'battlecruiser', name: '배틀크루저', cost: 790, dmg: 120, cd: 1.40, range: 8.0, air: true, style: 'splash', tier: 4, desc: '테란 제독함 — 대함 폭격' },
@@ -82,6 +82,7 @@ const HUD = (() => {
       'helpOverlay', 'helpClose', 'btnHelp', 'btnRank', 'btnSound',
       'rankPanel', 'rankList', 'rankMe', 'rankClose', 'annList', 'annTicker', 'annBanner',
       'onlineCount', 'onlineList', 'btnStart', 'startNum', 'btnAuto',
+      'nextWave', 'btnLand',
     ].forEach(id => el[id] = $(id));
 
     const saved = JSON.parse(localStorage.getItem('sd_profile') || 'null');
@@ -111,6 +112,7 @@ const HUD = (() => {
       b.onclick = () => setTab(b.dataset.tab);
     });
     buildCommandCard();
+    if (!el.console) el.console = $('console');
     wireCanvas = el.wire; wireCtx = wireCanvas.getContext('2d');
     window.addEventListener('resize', () => { iconTime = 0; });
     renderContinue();
@@ -120,7 +122,10 @@ const HUD = (() => {
     if (!TABS[t]) t = 'gacha';
     tab = t;
     el.cmdTabs.querySelectorAll('.ctab').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+    if (!el.console) el.console = $('console');
+    if (el.console) el.console.classList.toggle('shop-open', t === 'shop');
     buildCommandCard();
+    setTimeout(relayout, 30);
     iconTime = 0;
   }
 
@@ -221,6 +226,49 @@ const HUD = (() => {
   function upCost(kind, lv) { return UPG_BASE[kind] + UPG_STEP[kind] * (lv || 0); }
 
   // ------------------------------------------------------------------
+  function relayout() { try { Renderer.resize(); } catch (e) { } }
+
+  function onView() {
+    // 가로/세로 전환 시 아이콘 다시 그리고 버튼 라벨 갱신
+    iconTime = 0;
+    if (el.btnLand) {
+      const show = View.phoneLike ? View.phoneLike() : false;
+      el.btnLand.classList.toggle('hidden', !show);
+      el.btnLand.classList.toggle('on', !!(View.state && View.state().pref));
+      el.btnLand.textContent = View.state && View.state().rotated ? '🔄 가로(회전)' : '🔄 가로';
+    }
+    relayout();
+  }
+
+  /** 정비 시간 예고 칩 — 입구 위에 “다음: 질럿 ×24” */
+  function updateNextWave(G) {
+    const box = el.nextWave;
+    if (!box) return;
+    const nx = G.next;
+    const show = !!(nx && G.phase === 'play' && !G.waveActive && G.me && !G.me.ov);
+    if (!show) { box.classList.add('hidden'); return; }
+    box.classList.remove('hidden');
+    box.classList.toggle('boss', !!nx.boss);
+    box.querySelector('.nwName').textContent = nx.name || '';
+    box.querySelector('.nwCount').textContent = '×' + (nx.cnt || 0);
+    const badges = [];
+    if (nx.boss) badges.push('<i class="bd boss">보스</i>');
+    else if (nx.mini) badges.push('<i class="bd mini">특수</i>');
+    if (nx.air) badges.push('<i class="bd air">공중</i>');
+    box.querySelector('.nwBadges').innerHTML = badges.join('');
+    box.title = `STAGE ${nx.n} ${nx.sname || ''} — 총 ${nx.total}기 · ${(nx.comp || []).join(' · ')}`;
+    try {
+      const p = Renderer.worldToScreen((MAP.SPAWN[0] + 0.5) * 32, (MAP.SPAWN[1] + 0.5) * 32);
+      const stage = document.getElementById('stage');
+      const w = box.offsetWidth || 120, h = box.offsetHeight || 22;
+      const sw = stage ? stage.offsetWidth : 800, sh = stage ? stage.offsetHeight : 600;
+      const left = Math.max(6, Math.min(sw - w - 6, p.x + 2));
+      const top = Math.max(64, Math.min(sh - h - 6, p.y + 46));
+      box.style.left = Math.round(left) + 'px';
+      box.style.top = Math.round(top) + 'px';
+    } catch (e) { }
+  }
+
   function update(G) {
     const me = G.me;
     const t = performance.now() / 1000;
@@ -253,6 +301,7 @@ const HUD = (() => {
     }
     updateSelection(G, t);
     updateCmds(G);
+    updateNextWave(G);
     renderOnline(G);
     renderRank(G);
     renderAnn(G);
@@ -318,10 +367,10 @@ const HUD = (() => {
         costTxt = `${m}`;
         enabled = alive && me.m >= m && nUnits < 80;
         b.title = c.kind === 'hero'
-          ? '영웅 뽑기 — 250 미네랄로 희귀~영웅 유닛 대박 (2기 확률 높음)'
+          ? '영웅 뽑기 — 250 미네랄 · 1회 1기! 고급(티어3)·영웅(티어4) 확률 대박'
           : c.kind === 'adv'
-            ? '고급 뽑기 — 160 미네랄로 중급 유닛 다수 + 영웅 확률'
-            : '일반 뽑기 — 90 미네랄로 랜덤 유닛 1~3기 / 영웅 대박 (메인!)';
+            ? '고급 뽑기 — 160 미네랄 · 1회 1기! 중급(티어2~3) 위주 + 영웅 확률'
+            : '일반 뽑기 — 90 미네랄 · 1회 1기! 값싼 유닛 위주 (가끔 고급 · 영웅) (메인!)';
       } else if (c.k === 'summon') {
         const s = SHOP_INFO[c.shop];
         costTxt = s ? `${s.cost}` : '';
@@ -473,6 +522,7 @@ const HUD = (() => {
   // ------------------------------------------------------------------
   function showLobby(G) {
     el.lobbyOverlay.classList.remove('hidden');
+    try { View.setLobby(true); } catch (e) { }
     el.resultOverlay.classList.add('hidden');
     el.joinBtn.disabled = false;
     el.continueBtn.disabled = false;
@@ -481,7 +531,10 @@ const HUD = (() => {
     if (G && G.lb) { renderRank(G); renderAnn(G); }
   }
 
-  function hideLobby() { el.lobbyOverlay.classList.add('hidden'); }
+  function hideLobby() {
+    el.lobbyOverlay.classList.add('hidden');
+    try { View.setLobby(false); } catch (e) { }   // 입장 → 가로(landscape) 플레이로 전환
+  }
 
   function renderResult(G) {
     if (G.phase !== 'over' || !G.me) { el.resultOverlay.classList.add('hidden'); return; }
@@ -509,7 +562,7 @@ const HUD = (() => {
   }
 
   return {
-    init, update, toast, banner, announce, hint, toggleRank, setTab,
+    init, update, toast, banner, announce, hint, toggleRank, setTab, onView,
     showLobby, hideLobby, renderResult, renderContinue, get tab() { return tab; },
     el, profile: () => profile, COLORS, SHOP_INFO, TABS, STYLE_NAME, GACHA_COST, UPG_MAX,
     CMDS: GACHA_TAB, cmdsForTab, upCost,

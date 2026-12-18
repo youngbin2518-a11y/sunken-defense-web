@@ -6,35 +6,10 @@
 const SHOP_KEYS = ['zergling', 'marine', 'zealot', 'firebat', 'vulture', 'hydralisk', 'dragoon', 'goliath',
   'ghost', 'mutalisk', 'darktemplar', 'hightemplar', 'tank', 'lurker', 'reaver', 'archon', 'guardian',
   'torrasque', 'rayner', 'kerrigan', 'battlecruiser'];
-const SPAWN_PT = [0.5, 2.5];
-const EXIT_PT = [14.5, 12.5];
-const MSPEED_SCALE = 2.0;   // sim.py SPEED_SCALE 과 반드시 같게
-const MSPEED = {
-  zergling: 1.55, marine: 1.45, zealot: 1.15, firebat: 1.30, reaver: 0.95, hydralisk: 1.25,
-  dragoon: 1.10, vulture: 2.20, scourge: 2.30, mutalisk: 1.75, ghost: 1.35, darktemplar: 1.45,
-  goliath: 1.00, siegetank: 0.85, hightemplar: 1.20, ultralisk: 0.85, torrasque: 0.78,
-  archon: 1.00, guardian: 0.70, battlecruiser: 0.78, hero_archon: 0.62,
-};
-
-function posOnPath(path, d) {
-  if (!path || path.length < 2) return { x: SPAWN_PT[0], y: SPAWN_PT[1], dx: 1, dy: 0 };
-  if (d <= 0) {
-    const [ax, ay] = path[0], [bx, by] = path[1];
-    return { x: ax, y: ay, dx: Math.sign(bx - ax), dy: Math.sign(by - ay) };
-  }
-  let acc = 0;
-  for (let i = 0; i < path.length - 1; i++) {
-    const [ax, ay] = path[i], [bx, by] = path[i + 1];
-    const L = Math.hypot(bx - ax, by - ay);
-    if (d <= acc + L) {
-      const t = L ? (d - acc) / L : 0;
-      return { x: ax + (bx - ax) * t, y: ay + (by - ay) * t, dx: bx - ax, dy: by - ay };
-    }
-    acc += L;
-  }
-  const n = path.length;
-  return { x: path[n - 1][0], y: path[n - 1][1], dx: 1, dy: 0 };
-}
+const SPAWN_PT = [MAP.SPAWN[0] + 0.5, MAP.SPAWN[1] + 0.5];
+const EXIT_PT = [MAP.EXIT[0] + 0.5, MAP.EXIT[1] + 0.5];
+/* 서버가 적의 실제 좌표(x,y)를 내려주므로 클라이언트는 속도 시뮬레이션 없이
+   부드럽게 보간만 한다 (광폭 통로의 횡대 이동을 그대로 재현). */
 
 const Renderer = (() => {
   let cv = null, ctx = null, cw = 0, ch = 0, dpr = 1;
@@ -81,15 +56,16 @@ const Renderer = (() => {
   }
 
   function resize() {
-    const r = cv.getBoundingClientRect();
+    // offsetWidth/offsetHeight = 레이아웃 크기 (body 회전(가로 강제) 변환에 영향받지 않는다)
     dpr = Math.min(2, window.devicePixelRatio || 1);
-    cw = Math.max(280, r.width); ch = Math.max(200, r.height);
+    cw = Math.max(280, cv.offsetWidth || window.innerWidth);
+    ch = Math.max(200, cv.offsetHeight || window.innerHeight);
     cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    const mm = mini.getBoundingClientRect();
-    mini.width = Math.round(Math.max(120, mm.width) * dpr);
-    mini.height = Math.round(Math.max(90, mm.height) * dpr);
+    const mw = mini.offsetWidth || 160, mh = mini.offsetHeight || 120;
+    mini.width = Math.round(Math.max(120, mw) * dpr);
+    mini.height = Math.round(Math.max(90, mh) * dpr);
     mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (!userZoomed) { zoomF = autoZoom(); clampCam(); }
   }
@@ -247,28 +223,27 @@ const Renderer = (() => {
     const nowMs = performance.now();
     for (const u of allies) {
       const rc = u.shotT ? Math.max(0, 1 - (nowMs - u.shotT) / 170) : 0;
+      // 발밑의 옅은 청록 링 — 적(붉은 통로)과 아군(플랫폼)을 한눈에 구분
+      ctx.save();
+      ctx.strokeStyle = 'rgba(110,240,225,0.55)'; ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.ellipse(u.x * 32, u.y * 32 + 3.5, 10.5, 4.6, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
       ART.drawAlly(ctx, u.key, u.x * 32, u.y * 32, t, u.aim, rc);
       if (state.sel && state.sel.kind === 'unit' && state.sel.id === u.id) drawSelection(u, t, 'unit');
     }
-    // 몬스터
+    // 몬스터 — 통로 폭 전체에 퍼진 실제 위치로 그린다
     const ms = (me && me.monsters ? me.monsters.slice() : []);
-    ms.sort((a, b) => a.dispD - b.dispD);
+    ms.sort((a, b) => (a.dispY || 0) - (b.dispY || 0));
     for (const m of ms) {
-      const p = posOnPath(state.path, m.dispD);
-      const dirX = p.dx < -0.01 ? -1 : 1;
-      const hidden = m.det === 0;      // 은신 상태(탐지 범위 밖)
-      if (hidden) { ctx.save(); ctx.globalAlpha = 0.24; }
-      const atk = state.path && m.dispD >= (state.path.length - 1) - 1.3;
-      ART.drawMonster(ctx, m.ti, p.x * 32, p.y * 32, t, m.dispD * 0.9, m.hp, 1, dirX, atk);
-      if (hidden) {
-        ctx.restore();
-        ctx.save();
-        ctx.globalAlpha = 0.35;
-        ctx.strokeStyle = '#9f8cff'; ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.ellipse(p.x * 32, p.y * 32 - 4, 10, 13, 0, 0, Math.PI * 2); ctx.stroke();
-        ctx.restore();
-      }
+      const mwx = (m.dispX != null ? m.dispX : SPAWN_PT[0]) * 32;
+      const mwy = (m.dispY != null ? m.dispY : SPAWN_PT[1]) * 32;
+      const dirX = (m.faceX || 0) < -0.01 ? -1 : 1;
+      const phase = (m.ph || 0) + (m.id || 0) * 0.37;
+      ART.drawMonster(ctx, m.ti, mwx, mwy, t, phase, m.hp, 1, dirX, !!m.att);
     }
+
+    // 정비 시간: 입구에 다음 스테이지 대표 적 미리보기(반투명 예고)
+    if (state.next && state.phase !== 'lobby' && !state.waveActive && !state.over) drawNextPreview(state, t);
 
     if (state.buildMode != null) drawBuildGrid(state);
     if (state.buildMode != null && hover.x >= 0) drawGhost(state, t);
@@ -283,6 +258,32 @@ const Renderer = (() => {
       ctx.fillStyle = g; ctx.fillRect(0, 0, cw, ch);
     }
     drawMini(state, t);
+  }
+
+  /** 정비 시간 예고 — 입구에 다음 웨이브 대표 적 1마리(반투명·글로우) */
+  function drawNextPreview(state, t) {
+    const nx = state.next;
+    if (!nx || nx.ti == null) return;
+    const bx = (SPAWN_PT[0] + 1.3) * 32, by = (SPAWN_PT[1] + 1.05) * 32;
+    const pulse = 0.5 + 0.5 * Math.sin(t * 2.6);
+    ctx.save();
+    // 예고 글로우
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const gr = ctx.createRadialGradient(bx, by - 10, 2, bx, by - 10, 40 + pulse * 8);
+    gr.addColorStop(0, nx.boss ? `rgba(255,120,90,${0.34 + pulse * 0.2})` : `rgba(255,190,120,${0.24 + pulse * 0.14})`);
+    gr.addColorStop(1, 'rgba(120,40,20,0)');
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(bx, by - 10, 40 + pulse * 8, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    // 바퀴 표시 링
+    ctx.strokeStyle = nx.boss ? `rgba(255,90,70,${0.5 + pulse * 0.3})` : `rgba(255,205,140,${0.45 + pulse * 0.25})`;
+    ctx.lineWidth = 2; ctx.setLineDash([6, 6]); ctx.lineDashOffset = -(t * 18) % 12;
+    ctx.beginPath(); ctx.ellipse(bx, by + 2, 22, 10, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    // 반투명 대표 적
+    ctx.globalAlpha = 0.62 + pulse * 0.22;
+    ART.drawMonster(ctx, nx.ti, bx, by + 2, t, (t * 6) % 8, 1, 1.12, 1, false);
+    ctx.restore();
   }
 
   function drawBuildGrid(state) {
@@ -503,9 +504,10 @@ const Renderer = (() => {
       mctx.fillStyle = '#8fe6ff';
       for (const u of me.units || []) mctx.fillRect(MX(u.x) - 1, MY(u.y) - 1, 2, 2);
       for (const m of me.monsters || []) {
-        const p = posOnPath(state.path, m.dispD);
-        mctx.fillStyle = m.det === 0 ? '#9f8cff' : '#ff5b52';
-        mctx.fillRect(MX(p.x) - 0.9, MY(p.y) - 0.9, 2, 2);
+        const mwx = m.dispX != null ? m.dispX : SPAWN_PT[0];
+        const mwy = m.dispY != null ? m.dispY : SPAWN_PT[1];
+        mctx.fillStyle = m.att ? '#ffd166' : '#ff5b52';
+        mctx.fillRect(MX(mwx) - 0.9, MY(mwy) - 0.9, 2, 2);
       }
     }
     mctx.fillStyle = '#5ae0ff';
