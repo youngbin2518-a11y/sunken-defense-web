@@ -13,6 +13,9 @@
   - 업글 6종(공격/방어/공속/치명타/뽑기확률/인구수 확장) · 관리 5종 · 배속 1x/2x/3x
   - Round 1 시작 → 섹터 방어선 교전 → 돌파 → TOP10/공지 → 새로고침 후 이어하기(v7)
   - 실시간 친구 구역 관전: 접속자 닉네임 클릭 → 상대 유닛·적·섹터·미니맵 실시간 · 관전 배너 · 내 조작 잠금 · 복귀
+  - 스타1 감성 루프 BGM(Web Audio) — 입장 시 시작 · 🎵 별도 토글 · 🔊 전체 음소거 연동 · 볼륨 ≤ 0.16
+  - 실시간 채팅 — PC 하단 콘솔 패널(최근 메시지+입력칸+전송) · Enter 전송 · 입력 중 단축키 가드 · XSS 방지(textContent) · 두 클라이언트 송수신+알림음 · 최대 50줄 유지
+  - 모바일 가로 채팅 — 상단 💬 토글(새 메시지 배지)로 드로어 열기/닫기 · 전장 비가림 · 전송
   - 모바일 가로(844×390): 레일 레이아웃 · 미니맵 숨김 · 상단 접속자 바 · 섹터 바 · '전체 선택' 버튼 · 탭 선택→탭 이동→탭 일점사
   - 모바일 세로 90도 회전 폴백 · 스프라이트/SCR 다프레임 시트 · 중앙선 행군(4섹터) · 스크린샷 생성
 """
@@ -307,6 +310,33 @@ def main():
         assert "실시간 접속자" in hud_txt["sp"] and "TOP 10" in hud_txt["sp"] and "내 현재 라운드" in hud_txt["sp"]
         assert "Round 1" in page.inner_text("#spRound")
 
+        # ---- 스타1 감성 루프 BGM (Web Audio) — 입장 시 시작 · 별도 토글 · 볼륨 ≤ 0.16 ----
+        bgm = page.evaluate("() => SFX.bgmStatus()")
+        print("   BGM(입장 직후):", bgm)
+        assert bgm["on"] is True and bgm["playing"] is True and bgm["hasCtx"] is True, bgm
+        assert bgm["vol"] <= 0.16 and bgm["level"] <= 0.161, ("BGM 볼륨 ≤ 0.16", bgm)
+        assert bgm["bpm"] >= 80 and bgm["step"] >= 1, bgm
+        assert page.evaluate("() => document.getElementById('btnBgm').classList.contains('on')"), "🎵 버튼 ON 표시"
+        page.click("#btnBgm"); page.wait_for_timeout(350)
+        bgm_off = page.evaluate("() => ({st: SFX.bgmStatus(), ls: localStorage.getItem('sd_bgm'), off: document.getElementById('btnBgm').classList.contains('off')})")
+        print("   BGM 끔:", bgm_off)
+        assert bgm_off["st"]["on"] is False and bgm_off["st"]["playing"] is False, bgm_off
+        assert bgm_off["ls"] == "0" and bgm_off["off"], bgm_off
+        assert bgm_off["st"]["level"] < 0.02, ("BGM 끔 — 볼륨 0", bgm_off)
+        page.click("#btnBgm"); page.wait_for_timeout(400)
+        bgm_on = page.evaluate("() => SFX.bgmStatus()")
+        print("   BGM 켬:", bgm_on)
+        assert bgm_on["on"] is True and bgm_on["playing"] is True and bgm_on["level"] > 0.10, bgm_on
+        assert page.evaluate("() => localStorage.getItem('sd_bgm')") == "1"
+        # 🔊 전체 음소거는 효과음+BGM 모두 0
+        page.click("#btnSound"); page.wait_for_timeout(300)
+        assert page.evaluate("() => SFX.muted()") and page.inner_text("#btnSound") == "🔇"
+        assert page.evaluate("() => SFX.bgmStatus().level") < 0.02, "전체 음소거 시 BGM 도 0"
+        page.click("#btnSound"); page.wait_for_timeout(400)
+        assert not page.evaluate("() => SFX.muted()") and page.evaluate("() => SFX.bgmStatus().level") > 0.10
+        assert page.inner_text("#btnSound") == "🔊", "음소거 해제"
+        shot(page, "28_bgm_toggle")
+
         # ---- 사각 소용돌이 4섹터 지형 · 미니맵(좌측 하단) · 다음 웨이브 예고 ----
         mapsz = page.evaluate("""() => ({
             gx: MAP.GX, gy: MAP.GY, spawn: MAP.SPAWN, exit: MAP.EXIT, tiles: G.path.length, lay: G.lay,
@@ -417,6 +447,48 @@ def main():
         assert page.evaluate("() => G.auto") == 1
         page.click("#btnAuto"); page.wait_for_timeout(320)
         assert page.evaluate("() => G.auto") == 0
+
+        # ---- 실시간 채팅 (PC 하단 콘솔) — 최근 메시지 · 입력칸 · 전송 버튼 · Enter 전송 · 단축키 가드 ----
+        chat_geom = page.evaluate("""() => {
+            const R = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)]; };
+            const cp = document.getElementById('chatPanel'), sel = document.getElementById('selPanel');
+            const st = document.getElementById('stage').getBoundingClientRect();
+            return { panel: R('chatPanel'), sel: R('selPanel'), list: R('chatList'), input: R('chatInput'), send: R('chatSend'),
+                     inSel: sel.contains(cp), inConsole: document.getElementById('console').contains(cp),
+                     stage: [Math.round(st.left), Math.round(st.top), Math.round(st.width), Math.round(st.height)],
+                     disp: getComputedStyle(cp).display,
+                     btnChatDisp: getComputedStyle(document.getElementById('btnChat')).display,
+                     placeholder: document.getElementById('chatInput').placeholder };
+        }""")
+        print("   채팅 패널(PC):", chat_geom)
+        assert chat_geom["inSel"] and chat_geom["inConsole"] and chat_geom["disp"] != "none"
+        assert chat_geom["panel"][2] >= 260 and chat_geom["panel"][3] >= 120, "채팅 패널 크기"
+        assert chat_geom["input"][2] >= 120 and chat_geom["send"][0] >= chat_geom["input"][0] + chat_geom["input"][2] - 1, chat_geom
+        assert chat_geom["btnChatDisp"] == "none", "PC 에서는 채팅 패널 상시 표시(상단 💬 버튼 숨김)"
+        assert "Enter" in chat_geom["placeholder"]
+        # Enter 로 전송
+        page.click("#chatInput")
+        page.keyboard.type("영빈 첫 채팅")
+        page.keyboard.press("Enter")
+        page.wait_for_function("() => (G.chat || []).some(m => m.m === '영빈 첫 채팅')", timeout=4000)
+        page.wait_for_timeout(250)
+        assert "영빈 첫 채팅" in page.inner_text("#chatList")
+        assert page.evaluate("() => document.getElementById('chatInput').value") == "", "전송 후 입력칸 비움"
+        # 채팅 입력 중 게임 단축키(Q/W/E/M/1~3 등) 미간섭
+        before_guard = page.evaluate("() => ({m: G.me.m, bm: G.buildMode, sel: G.sel, tab: HUD.tab, wp: G.me.wp, un: (G.me.units||[]).length})")
+        page.click("#chatInput")
+        page.keyboard.type("qwe123m a")
+        page.wait_for_timeout(250)
+        guard = page.evaluate("() => ({m: G.me.m, bm: G.buildMode, sel: G.sel, tab: HUD.tab, wp: G.me.wp, un: (G.me.units||[]).length, val: document.getElementById('chatInput').value})")
+        print("   채팅 입력 단축키 가드:", guard)
+        assert guard["val"] == "qwe123m a" and 0 <= guard["m"] - before_guard["m"] <= 5 and guard["bm"] is None, ("PC 채팅 입력 중 단축키 미간섭", guard, before_guard)
+        assert guard["tab"] == before_guard["tab"] and guard["wp"] == before_guard["wp"] and guard["un"] == before_guard["un"]
+        page.fill("#chatInput", "")
+        page.evaluate("() => document.getElementById('chatInput').blur()")
+        # 전송 버튼 클릭으로도 전송
+        page.fill("#chatInput", "전송 버튼으로 보냄")
+        page.click("#chatSend"); page.wait_for_timeout(450)
+        assert page.evaluate("() => (G.chat || []).some(m => m.m === '전송 버튼으로 보냄')"), "전송 버튼"
 
         # ---- 탭 / [1섹터][2섹터][3섹터][4섹터] 선택 바 ----
         tabs = page.evaluate("() => [...document.querySelectorAll('#cmdTabs .ctab')].map(b => b.textContent.trim())")
@@ -869,6 +941,26 @@ def main():
         wp.wait_for_timeout(900)
         join(wp, "친구")
         wp.wait_for_timeout(700)
+        # ---- 두 클라이언트 간 실시간 채팅 — 친구 → 영빈 수신 + SFX.play('chat') / 영빈 → 친구 답장 ----
+        page.evaluate("() => { window.__sfx = []; if (!window.__sfxWrapped) { window.__sfxWrapped = true; const o = SFX.play; SFX.play = (n, opt) => { window.__sfx.push(n); return o(n, opt); }; } }")
+        wp.click("#chatInput")
+        wp.keyboard.type("친구 인사! 영빈아 반가워")
+        wp.keyboard.press("Enter")
+        page.wait_for_function("() => (G.chat || []).some(m => m.m === '친구 인사! 영빈아 반가워')", timeout=4000)
+        page.wait_for_timeout(300)
+        d_chat = page.evaluate("() => ({last: G.chat.slice(-1)[0], list: document.getElementById('chatList').innerText, sfx: window.__sfx.slice()})")
+        print("   친구→영빈 채팅 수신:", d_chat["last"], "sfx chat:", d_chat["sfx"].count("chat"))
+        assert d_chat["last"]["n"] == "친구" and d_chat["last"]["m"] == "친구 인사! 영빈아 반가워", d_chat["last"]
+        assert "친구 인사! 영빈아 반가워" in d_chat["list"]
+        assert "chat" in d_chat["sfx"], ("채팅 수신 시 SFX.play('chat')", d_chat["sfx"][-5:])
+        page.click("#chatInput")
+        page.keyboard.type("친구야 안녕 ㅋㅋ")
+        page.keyboard.press("Enter")
+        wp.wait_for_function("() => (G.chat || []).some(m => m.m === '친구야 안녕 ㅋㅋ')", timeout=4000)
+        wp.wait_for_timeout(300)
+        assert "친구야 안녕 ㅋㅋ" in wp.inner_text("#chatList"), "영빈→친구 채팅 수신"
+        assert wp.evaluate("() => G.chat.slice(-1)[0].n") == "영빈"
+        shot(page, "26_chat_desktop")
         cmd(wp, {"t": "grant", "m": 9000}); wp.wait_for_timeout(250)
         # 친구: 3섹터(하단 가로)에 3기
         place_in_sector(wp, ["torrasque", "archon", "marine"], sectors=(3,))
@@ -1020,6 +1112,15 @@ def main():
         print("   입장 후 view:", pv2)
         assert pv2["land"] is True and pv2["rotated"] is True, "폰 세로 → 가로(90도 회전) 플레이"
         assert await_land_layout(m), "가로 레이아웃(맵 왼쪽 · 레일 오른쪽)"
+        # 회전(90도) 상태에서도 상단 💬 채팅 토글 → 드로어 열기/닫기
+        mbtn = m.evaluate("() => { const b = document.getElementById('btnChat'); return { disp: getComputedStyle(b).display, open: document.getElementById('chatPanel').classList.contains('open'), panelDisp: getComputedStyle(document.getElementById('chatPanel')).display }; }")
+        assert mbtn["disp"] != "none" and not mbtn["open"] and mbtn["panelDisp"] == "none", mbtn
+        tap_el(m, "#btnChat"); m.wait_for_timeout(400)
+        mrot = m.evaluate("() => ({ open: document.getElementById('chatPanel').classList.contains('open'), disp: getComputedStyle(document.getElementById('chatPanel')).display, layout: View.layoutOffset(document.getElementById('chatPanel')), w: document.getElementById('chatPanel').offsetWidth, h: document.getElementById('chatPanel').offsetHeight })")
+        print("   회전 모드 채팅 드로어:", mrot)
+        assert mrot["open"] and mrot["disp"] != "none" and mrot["w"] >= 240 and mrot["h"] >= 200, mrot
+        tap_el(m, "#chatClose"); m.wait_for_timeout(300)
+        assert not m.evaluate("() => document.getElementById('chatPanel').classList.contains('open')")
         mfit = fit_metrics(m)
         print("   fitView(모바일 회전/가로):", mfit)
         assert mfit["a"][0] >= -2 and mfit["a"][1] >= mfit["hudB"] - 2, ("회전 화면: 맵이 HUD 에 가리지 않음", mfit)
@@ -1119,6 +1220,71 @@ def main():
         assert top["speed"][1] <= top["online"][0] + 1 or abs(top["speed"][2] - top["online"][2]) > 10, ("속도바·접속자바 겹침", top)
         assert top["badge"][1] <= top["speed"][0] + 1, ("라운드 배지·속도바 겹침", top)
 
+        # ---- 모바일 가로 실시간 채팅: 상단 💬 토글(새 메시지 배지) → 드로어 열기/닫기 · 전송 ----
+        mchat = l.evaluate("""() => {
+            const R = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)]; };
+            return { btn: R('btnChat'), btnDisp: getComputedStyle(document.getElementById('btnChat')).display,
+                     panelDisp: getComputedStyle(document.getElementById('chatPanel')).display,
+                     open: document.getElementById('chatPanel').classList.contains('open'),
+                     badgeHidden: document.getElementById('chatBadge').classList.contains('hidden'),
+                     top: R('topbar') };
+        }""")
+        print("   모바일 채팅 버튼:", mchat)
+        assert mchat["btnDisp"] != "none" and mchat["btn"][2] >= 20 and mchat["btn"][0] + mchat["btn"][2] <= 844
+        assert mchat["panelDisp"] == "none" and not mchat["open"], "모바일 가로는 채팅 드로어 기본 닫힘(전장 비가림)"
+        # 데스크톱 친구가 메시지 전송 → 닫힌 드로어 위에 새 메시지 배지
+        page.fill("#chatInput", "가로 화면 확인 메시지")
+        page.click("#chatSend")
+        l.wait_for_function("() => (G.chat || []).some(m => m.m === '가로 화면 확인 메시지')", timeout=4000)
+        l.wait_for_timeout(300)
+        badge = l.evaluate("() => ({unread: G.chatUnread, badge: document.getElementById('chatBadge').innerText, hidden: document.getElementById('chatBadge').classList.contains('hidden'), open: document.getElementById('chatPanel').classList.contains('open')})")
+        print("   모바일 새 메시지 배지:", badge)
+        assert badge["unread"] >= 1 and not badge["hidden"] and badge["badge"] == str(badge["unread"]), badge
+        assert not badge["open"]
+        # 💬 토글 탭 → 드로어 열림 · 배지 지움 · 전장(캔버스) 안 일부만 덮음
+        tap_el(l, "#btnChat"); l.wait_for_timeout(450)
+        opened = l.evaluate("""() => {
+            const cp = document.getElementById('chatPanel'); const b = cp.getBoundingClientRect();
+            const stg = document.getElementById('stage').getBoundingClientRect();
+            return { open: cp.classList.contains('open'), disp: getComputedStyle(cp).display,
+                     box: [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)],
+                     stage: [Math.round(stg.left), Math.round(stg.top), Math.round(stg.width), Math.round(stg.height)],
+                     badgeHidden: document.getElementById('chatBadge').classList.contains('hidden'),
+                     unread: G.chatUnread, text: document.getElementById('chatList').innerText };
+        }""")
+        print("   모바일 채팅 드로어 열림:", {k: opened[k] for k in ("open", "disp", "box", "stage", "unread", "badgeHidden")})
+        assert opened["open"] and opened["disp"] != "none", opened
+        assert opened["box"][0] >= opened["stage"][0] and opened["box"][2] <= opened["stage"][2] - 40, ("드로어가 전장 왼쪽 일부만 덮음", opened)
+        assert opened["box"][1] >= opened["stage"][1] - 2 and opened["box"][1] + opened["box"][3] <= opened["stage"][1] + opened["stage"][3] + 2, ("드로어가 전장 세로 안", opened)
+        assert opened["badgeHidden"] and opened["unread"] == 0, "열면 배지 지움"
+        assert "가로 화면 확인 메시지" in opened["text"]
+        shot(l, "27_mobile_chat")
+        # 모바일에서 입력칸에 입력 → 전송 버튼 탭 → 데스크톱 영빈 화면에 수신 · 입력 중 단축키 미간섭
+        before_m = l.evaluate("() => ({m: G.me.m, bm: G.buildMode, tab: HUD.tab})")
+        l.evaluate("() => document.getElementById('chatInput').focus()")
+        l.keyboard.type("qwe1 가로에서 전송")
+        l.wait_for_timeout(200)
+        mid_m = l.evaluate("() => ({m: G.me.m, bm: G.buildMode, tab: HUD.tab, val: document.getElementById('chatInput').value})")
+        assert mid_m["val"] == "qwe1 가로에서 전송" and 0 <= mid_m["m"] - before_m["m"] <= 5 and mid_m["bm"] is None and mid_m["tab"] == before_m["tab"], ("모바일 채팅 입력 중 단축키 미간섭", mid_m, before_m)
+        l.evaluate("() => { document.getElementById('chatInput').value = '가로에서 전송'; }")
+        tap_el(l, "#chatSend"); l.wait_for_timeout(400)
+        page.wait_for_function("() => (G.chat || []).some(m => m.m === '가로에서 전송' && m.n === '가로')", timeout=4000)
+        page.wait_for_timeout(250)
+        assert "가로에서 전송" in page.inner_text("#chatList"), "모바일 전송 → 데스크톱 수신"
+        # 모바일 Enter 로도 전송
+        l.evaluate("() => document.getElementById('chatInput').focus()")
+        l.keyboard.type("가로 Enter 전송")
+        l.keyboard.press("Enter")
+        page.wait_for_function("() => (G.chat || []).some(m => m.m === '가로 Enter 전송' && m.n === '가로')", timeout=4000)
+        # ✕ 닫기 → 드로어 닫힘(전장 복귀)
+        tap_el(l, "#chatClose"); l.wait_for_timeout(400)
+        closed = l.evaluate("() => ({open: document.getElementById('chatPanel').classList.contains('open'), disp: getComputedStyle(document.getElementById('chatPanel')).display, btnOpen: document.getElementById('btnChat').classList.contains('open')})")
+        assert not closed["open"] and closed["disp"] == "none" and not closed["btnOpen"], closed
+        # 다시 💬 버튼 → 열림 토글 확인 후 닫기
+        tap_el(l, "#btnChat"); l.wait_for_timeout(300)
+        assert l.evaluate("() => document.getElementById('chatPanel').classList.contains('open')")
+        tap_el(l, "#chatClose"); l.wait_for_timeout(250)
+
         # ---- 모바일 터치 RTS: 탭 선택 → 탭 이동 / 탭 일점사 / 전체 선택 버튼 / 섹터 버튼 ----
         l.evaluate("() => { Net.send({t:'grant', m:9000}); }")
         l.wait_for_timeout(400)
@@ -1195,6 +1361,25 @@ def main():
         shot(l, "23_land_rank")
         assert l.evaluate("() => document.getElementById('rankPanel').classList.contains('open')")
         tap_el(l, "#rankClose"); l.wait_for_timeout(300)
+
+        # ---- 채팅 XSS 방지(textContent) · 클라이언트 최대 50줄 유지 ----
+        cmd(l, {"t": "chat", "m": "<img src=x onerror=window.__xss=1>"})
+        page.wait_for_function("() => (G.chat || []).some(m => m.m === '<img src=x onerror=window.__xss=1>')", timeout=4000)
+        page.wait_for_timeout(300)
+        xss = page.evaluate("() => ({ imgs: document.querySelectorAll('#chatList img').length, xss: window.__xss || 0, txt: document.getElementById('chatList').innerText })")
+        print("   채팅 XSS 방지:", {k: xss[k] for k in ("imgs", "xss")})
+        assert xss["imgs"] == 0 and xss["xss"] == 0, "채팅은 textContent 로만 렌더(img/onerror 미실행)"
+        assert "<img src=x onerror=window.__xss=1>" in xss["txt"]
+        page.evaluate("""() => {
+            const rows = [];
+            for (let i = 5000; i < 5060; i++) rows.push([i, 'x', '테스터', 0, '줄 ' + i, 0]);
+            applyChat(rows, 5060);
+        }""")
+        page.wait_for_timeout(450)
+        capres = page.evaluate("() => ({ len: G.chat.length, first: G.chat[0].i, last: G.chat[G.chat.length - 1].i, dom: document.getElementById('chatList').children.length })")
+        print("   채팅 50줄 유지:", capres)
+        assert capres["len"] == 50 and capres["first"] == 5010 and capres["last"] == 5059 and capres["dom"] == 50, capres
+        assert page.evaluate("() => G.chat.length <= 50")
 
         print("== 오류 ==")
         for e in errors[:20]:

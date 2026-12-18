@@ -1083,6 +1083,42 @@ def test_online_and_board():
     print("  announce/board OK — '%s' · TOP1 %s(R%d)" % (ann["msg"], top[0]["n"], top[0]["b"]))
 
 
+def test_chat():
+    """실시간 채팅 — 스냅샷 ch/chs 로 모든 접속자 공유 · 120자·빈 메시지·60줄 보관·최근 40줄 전송."""
+    g = new_game()
+    a = start(g, 1)
+    b = one_player(g, "친구")
+    # 로비(미시작) 플레이어도 채팅 가능
+    assert g.cmd(b, {"t": "chat", "m": "  안녕 친구들  "}) is None
+    assert g.cmd(a, {"t": "chat", "m": "   "}) is None            # 빈 메시지 무시
+    assert g.cmd(a, {"t": "chat", "m": "x" * 200}) is None        # 120자 제한
+    assert g.cmd(a, {"t": "chat", "m": "<img src=x onerror=alert(1)>"}) is None  # 원문 저장 (클라 textContent)
+    assert len(g.chat) == 3 and g.chat_seq == 3
+    assert g.chat[0]["m"] == "안녕 친구들" and g.chat[0]["n"] == "친구" and g.chat[0]["s"] == b.id
+    assert g.chat[0]["i"] == 1 and g.chat[0]["c"] == b.color and g.chat[0]["t"] > 0
+    assert len(g.chat[1]["m"]) == 120 and g.chat[1]["n"] == "테스터" and g.chat[1]["s"] == a.id
+    assert g.chat[2]["m"] == "<img src=x onerror=alert(1)>"
+    sa = g.snapshot(a); sb = g.snapshot(b)
+    assert sa["chs"] == 3 and len(sa["ch"]) == 3 and len(sb["ch"]) == 3
+    assert sa["ch"][0] == [1, b.id, "친구", b.color, "안녕 친구들", g.chat[0]["t"]]
+    assert [c[0] for c in sb["ch"]] == [1, 2, 3]
+    # 관전 중에도 채팅 가능 · 관전 스냅샷(spec)에는 ch 를 싣지 않는다
+    assert g.cmd(a, {"t": "spectate", "id": b.id}) is None
+    assert g.cmd(a, {"t": "chat", "m": "관전 중에도 한마디"}) is None
+    sp = g.snapshot(a)
+    assert sp["chs"] == 4 and sp["ch"][-1][4] == "관전 중에도 한마디" and "spec" in sp
+    assert "ch" not in sp["spec"] and "chs" not in sp["spec"]
+    assert g.cmd(a, {"t": "spectate", "id": None}) is None
+    # 60줄 보관 · 스냅샷은 최근 40줄만
+    for k in range(70):
+        g.cmd(b, {"t": "chat", "m": "메시지 %d" % k})
+    assert len(g.chat) == 60 and g.chat_seq == 74
+    s2 = g.snapshot(b)
+    assert len(s2["ch"]) == 40 and s2["ch"][-1][0] == 74 and s2["ch"][0][0] == 35
+    assert s2["ch"][-1][4] == "메시지 69"
+    print("  chat OK — 전체 공유 · 120자·빈 메시지 무시 · 로비/관전 중 가능 · 60줄 보관/최근 40줄 · XSS 원문 보관")
+
+
 def test_fifteen_rounds_clearable():
     """밸런스 봇: 15라운드(Round 1 ~ Final 15) 완주 확인 — 섹터 한도(4→3→2→1섹터) 안에서 분산 방어."""
     import balance
