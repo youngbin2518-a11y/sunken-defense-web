@@ -72,6 +72,7 @@ const HUD = (() => {
   let btnEls = [];
   let wireCanvas = null, wireCtx = null, iconTime = 0;
   let rankSig = '', annSig = '', lastAnnId = 0;
+  let chatSig = '', chatUnread = 0, chatMobile = false;
 
   function init(callbacks) {
     cb = callbacks || {};
@@ -92,6 +93,8 @@ const HUD = (() => {
       'statusPanel', 'spOnlineCount', 'spOnlineList', 'spTopList', 'spRound', 'spRoundMax',
       'minimap', 'miniWrap', 'miniZone', 'specBar', 'specText', 'specBack', 'btnSelectAll',
       'secBar', 'sec1', 'sec2', 'sec3', 'sec4',
+      'chatPanel', 'chatList', 'chatInput', 'chatSend', 'chatClose', 'chatOnline',
+      'btnBgm', 'btnChat', 'chatBadge',
     ].forEach(id => el[id] = $(id));
 
     const saved = JSON.parse(localStorage.getItem('sd_profile') || 'null');
@@ -120,6 +123,17 @@ const HUD = (() => {
       el.btnSound.textContent = m ? '🔇' : '🔊';
     };
     el.btnSound.textContent = SFX.muted() ? '🔇' : '🔊';
+    // 배경음악(BGM) 별도 ON/OFF 토글
+    if (el.btnBgm) {
+      refreshBgmBtn();
+      el.btnBgm.onclick = () => {
+        SFX.ensure();
+        const on = SFX.toggleBgm();
+        refreshBgmBtn();
+        toast(on ? '배경음악 ON' : '배경음악 OFF', '');
+      };
+    }
+    initChat();
 
     el.cmdTabs.querySelectorAll('.ctab').forEach(b => {
       b.onclick = () => setTab(b.dataset.tab);
@@ -188,6 +202,123 @@ const HUD = (() => {
     el.continueBtn.disabled = true;
     el.joinBtn.textContent = '접속 중…';
     if (cb.onJoin) cb.onJoin(profile, useSave ? Save.read() : null);
+  }
+
+  function refreshBgmBtn() {
+    if (!el.btnBgm) return;
+    const on = SFX.bgm();
+    el.btnBgm.classList.toggle('on', on);
+    el.btnBgm.classList.toggle('off', !on);
+    el.btnBgm.textContent = '🎵';
+    el.btnBgm.title = on ? '배경음악(BGM) ON — 누르면 끄기' : '배경음악(BGM) OFF — 누르면 켜기';
+  }
+
+  // ------------------------------------------------------------------
+  // 실시간 채팅 — 입력/전송(Enter) · 모바일 드로어 토글 · 새 메시지 배지
+  // ------------------------------------------------------------------
+  function isChatMobile() {
+    return document.body.classList.contains('mobile-land') ||
+      (window.matchMedia && window.matchMedia('(max-width:760px)').matches);
+  }
+  function chatVisible() {
+    if (!el.chatPanel) return false;
+    if (isChatMobile()) return el.chatPanel.classList.contains('open');
+    return getComputedStyle(el.chatPanel).display !== 'none';
+  }
+  function setChatOpen(open) {
+    if (!el.chatPanel) return;
+    el.chatPanel.classList.toggle('open', !!open);
+    if (el.btnChat) el.btnChat.classList.toggle('open', !!open);
+    if (open) {
+      chatUnread = 0;
+      if (el.chatBadge) { el.chatBadge.classList.add('hidden'); el.chatBadge.textContent = '0'; }
+      if (cb.onChatRead) cb.onChatRead();
+      renderChat(G, true);
+      scrollChatBottom();
+    }
+  }
+  function scrollChatBottom() {
+    if (el.chatList) el.chatList.scrollTop = el.chatList.scrollHeight;
+  }
+  function sendChatInput() {
+    if (!el.chatInput) return;
+    const text = String(el.chatInput.value || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (!text) { el.chatInput.value = ''; return; }
+    if (cb.onChat) cb.onChat(text);
+    el.chatInput.value = '';
+    el.chatInput.focus();
+  }
+  function initChat() {
+    if (!el.chatInput || !el.chatSend) return;
+    el.chatSend.onclick = (e) => { e.preventDefault(); sendChatInput(); };
+    el.chatInput.addEventListener('keydown', (e) => {
+      // 한글 IME 조합 중의 Enter 는 전송하지 않는다
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); sendChatInput(); }
+      else if (e.key === 'Escape') { el.chatInput.blur(); }
+      e.stopPropagation();
+    });
+    el.chatInput.addEventListener('focus', () => { try { View.setHold(true); } catch (err) { } });
+    el.chatInput.addEventListener('blur', () => { try { View.setHold(false); } catch (err) { } });
+    if (el.btnChat) el.btnChat.onclick = () => {
+      setChatOpen(!el.chatPanel.classList.contains('open'));
+    };
+    if (el.chatClose) el.chatClose.onclick = () => setChatOpen(false);
+    // 입력칸을 누를 때 게임 캔버스 단축키/드래그로 번지지 않게 막는다
+    ['pointerdown', 'mousedown', 'touchstart'].forEach(ev => {
+      el.chatPanel.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+    });
+    window.addEventListener('resize', () => {
+      const m = isChatMobile();
+      if (m !== chatMobile) { chatMobile = m; chatSig = ''; }
+    });
+  }
+  function setChatUnread(n) {
+    chatUnread = Math.max(0, n | 0);
+    if (chatVisible()) chatUnread = 0;
+    if (el.chatBadge) {
+      el.chatBadge.textContent = chatUnread > 99 ? '99+' : String(chatUnread);
+      el.chatBadge.classList.toggle('hidden', chatUnread <= 0);
+    }
+  }
+  function renderChat(G, force) {
+    if (!el.chatList || !G) return;
+    const list = G.chat || [];
+    const last = list.length ? list[list.length - 1].i : 0;
+    const on = (G.online || []).length;
+    const sig = list.length + ':' + last + ':' + on;
+    if (!force && sig === chatSig) return;
+    chatSig = sig;
+    if (el.chatOnline) el.chatOnline.textContent = on;
+    const nearBottom = el.chatList.scrollHeight - el.chatList.scrollTop - el.chatList.clientHeight < 30;
+    const frag = document.createDocumentFragment();
+    if (!list.length) {
+      const em = document.createElement('div');
+      em.className = 'chatEmpty';
+      em.textContent = '아직 채팅이 없습니다 — 친구에게 한마디!';
+      frag.appendChild(em);
+    } else {
+      const myId = G.me && G.me.i;
+      for (const m of list.slice(-50)) {
+        const row = document.createElement('div');
+        row.className = 'chatMsg' + (myId && m.sid === myId ? ' me' : '');
+        const nk = document.createElement('span');
+        nk.className = 'cmNick';
+        nk.textContent = String(m.n || '?');
+        if (!(myId && m.sid === myId)) {
+          nk.style.color = COLORS[((m.c | 0) % COLORS.length + COLORS.length) % COLORS.length];
+        }
+        const tx = document.createElement('span');
+        tx.className = 'cmText';
+        tx.textContent = String(m.m == null ? '' : m.m);   // XSS 방지 — 항상 textContent
+        try { if (m.t) row.title = new Date(m.t * 1000).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }); } catch (e) { }
+        row.appendChild(nk); row.appendChild(tx);
+        frag.appendChild(row);
+      }
+    }
+    el.chatList.textContent = '';
+    el.chatList.appendChild(frag);
+    if (nearBottom || force) scrollChatBottom();
   }
 
   function buildCommandCard() {
@@ -390,6 +521,7 @@ const HUD = (() => {
     renderOnline(G);
     renderRank(G);
     renderAnn(G);
+    renderChat(G);
     if (t - iconTime > 0.22) { iconTime = t; drawIcons(t); }
     if (G.phase === 'over') renderResult(G);
   }
@@ -737,6 +869,7 @@ const HUD = (() => {
   return {
     init, update, toast, banner, announce, hint, toggleRank, setTab, onView,
     showLobby, hideLobby, renderResult, renderContinue, get tab() { return tab; },
+    chatVisible, setChatOpen, setChatUnread, refreshBgmBtn,
     el, profile: () => profile, COLORS, SHOP_INFO, TABS, STYLE_NAME, GACHA_COST, UPG_MAX,
     CMDS: GACHA_TAB, cmdsForTab, upCost,
   };

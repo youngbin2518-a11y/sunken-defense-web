@@ -42,6 +42,11 @@ const G = {
   specStage: 1, specLabel: '', specSn: '',
   specLastEv: 0,
   _lastLeakToast: 0,
+  // ---- 실시간 채팅 ----
+  chat: [],             // 최근 50줄 { i, sid, n, c, m, t }
+  chatSeq: 0,           // 서버 채팅 번호 (snap.chs)
+  chatInit: false,      // 첫 스냅샷의 과거 기록에는 알림음을 울리지 않는다
+  chatUnread: 0,
 
   doCommand(c) {
     const me = G.me;
@@ -242,6 +247,34 @@ function buildZone(np, old) {
 }
 
 // ---------------------------------------------------------------------------
+// 실시간 채팅 — 스냅샷 ch/chs 병합 · 새 메시지 알림음/배지
+// ---------------------------------------------------------------------------
+function applyChat(ch, chs) {
+  const list = Array.isArray(ch) ? ch : [];
+  const seq = typeof chs === 'number' ? chs : 0;
+  const first = !G.chatInit;
+  const map = new Map(G.chat.map(c => [c.i, c]));
+  let newOther = 0;
+  for (const row of list) {
+    if (!Array.isArray(row) || row.length < 5) continue;
+    const i = row[0], sid = row[1], n = row[2], c = row[3], m = row[4], t = row[5] || 0;
+    if (i == null) continue;
+    const had = map.has(i);
+    map.set(i, { i, sid, n, c, m, t });
+    if (!had && !first && sid !== (G.me && G.me.i)) newOther++;
+  }
+  G.chat = [...map.values()].sort((a, b) => a.i - b.i);
+  if (G.chat.length > 50) G.chat = G.chat.slice(-50);
+  G.chatInit = true;
+  if (seq > G.chatSeq) G.chatSeq = seq;
+  if (newOther > 0) {
+    SFX.play('chat');
+    if (!HUD.chatVisible()) G.chatUnread = Math.min(99, G.chatUnread + newOther);
+  }
+  HUD.setChatUnread(G.chatUnread);
+}
+
+// ---------------------------------------------------------------------------
 // 스냅샷
 // ---------------------------------------------------------------------------
 function applySnapshot(snap) {
@@ -273,6 +306,7 @@ function applySnapshot(snap) {
   G.online = snap.online || [];
   G.lb = snap.lb || [];
   G.ann = snap.ann || [];
+  if (snap.ch !== undefined || snap.chs !== undefined) applyChat(snap.ch, snap.chs);
   if (snap.path && snap.pathv !== G.pathv) { G.path = snap.path; G.pathv = snap.pathv; }
 
   const np = snap.p;
@@ -956,6 +990,8 @@ window.addEventListener('DOMContentLoaded', () => {
     onWatchBack: () => watchBack(),
     onSelectAll: () => selectAllToggle(),
     onSector: (n) => setSector(n),
+    onChat: (text) => { if (!Net.sendChat(text)) HUD.toast('메시지를 보낼 수 없습니다', 'warn'); },
+    onChatRead: () => { G.chatUnread = 0; HUD.setChatUnread(0); },
     onRetry: () => {
       HUD.el.resultOverlay.classList.add('hidden');
       Net.send({ t: 'new', stage: Math.max(1, G.stage) });
@@ -993,6 +1029,10 @@ window.addEventListener('DOMContentLoaded', () => {
   Net.onSnapshot = applySnapshot;
 
   Input.init();
+  // 브라우저 자동재생 정책 — 첫 클릭/터치/키 입력에서 AudioContext 를 깨우고 BGM 시작
+  const kickAudio = () => { try { SFX.ensure(); } catch (e) { } };
+  window.addEventListener('pointerdown', kickAudio, { once: true, capture: true });
+  window.addEventListener('keydown', kickAudio, { once: true, capture: true });
   requestAnimationFrame(loop);
   if (document.getElementById('btnLand')) {
     document.getElementById('btnLand').onclick = () => {

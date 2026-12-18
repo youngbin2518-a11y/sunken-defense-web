@@ -133,6 +133,14 @@ const Net = (() => {
     S.ws.send(JSON.stringify(obj));
   }
 
+  // 실시간 채팅 전송 — 서버는 받은 메시지를 스냅샷(ch/chs)으로 모든 접속자에게 돌려준다
+  function sendChat(text) {
+    const t = String(text == null ? '' : text).replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (!t) return false;
+    send({ t: 'chat', m: t });
+    return true;
+  }
+
   // ---- 폴링 폴백 ----
   function startPolling(reason) {
     if (S.usingPoll) return;
@@ -215,7 +223,7 @@ const Net = (() => {
   }
 
   return {
-    connect, send, leave,
+    connect, send, sendChat, leave,
     set onSnapshot(f) { S.onSnapshot = f; }, set onJoined(f) { S.onJoined = f; },
     set onStatus(f) { S.onStatus = f; }, set onErr(f) { S.onErr = f; },
     get pid() { return S.pid; }, get joined() { return S.joined; },
