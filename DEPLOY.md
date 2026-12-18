@@ -1,5 +1,7 @@
 # 배포 절차 (GitHub → Render 무료) — 개인 물량막기
 
+> **2026-12-18 배포 완료(미니맵→실시간 접속자·TOP10 상황판 · 통로 중앙선 행군 · 좌우 반전 수정 · 8프레임 부위별 모션)**: GitHub 웹 업로드 커밋 `3717b25` · Render Manual Deploy 12:30 KST(40.3s, Deploy succeeded|Live) · 라이브 `/static/index.html` `statusPanel`·`spOnlineList`·`spTopList` 서빙·`minimap` 제거 · `art.js` `SPR_BASE_FACE`/`buildAnimFrames`/`ANIM_N = 8` · 라이브 모바일 가로 검증(8프레임 시트·flip 규칙·중앙 행군 spread 1.66칸/maxOff 0.83칸/bad 0·JS 오류 0) · 스크린샷 `live_06_status_land.png`·`live_07_centerline_land.png`
+> **2026-12-18 배포 완료(모바일 가로·광폭 통로·뽑기 1:1·다음 웨이브 예고·세이브 v4)**: 최종 라이브 소스 커밋 `fb99f98` · Manual Deploy 11:25 KST · 빌드 후 `/static/js/view.js` 200 · `render.js` `drawNextPreview` · `save.js` `sd_solo_v4` 서빙 확인 · 라이브 플레이 검증(가로 844×390 레일 레이아웃·터치 배치·뽑기 1:1·물량 웨이브) 오류 0
 > **2026-12-18 배포 완료**: https://sunken-defense.onrender.com (Render Free, Blueprint `sunken-defense`, service id `srv-dci7db2vcj2c73ekcnv0`, GitHub https://github.com/youngbin2518-a11y/sunken-defense-web)
 > 공개 Git 저장소 연결(자동 배포 없음) → 수정 후에는 Render 대시보드에서 **Manual Deploy → Deploy latest commit**.
 > `gh` 토큰은 push 권한이 없어, 이전과 같이 **브라우저 GitHub 웹 upload** 로 변경 파일을 올리고 Render 대시보드에서 수동 배포합니다.
