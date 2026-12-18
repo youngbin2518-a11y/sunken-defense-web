@@ -73,7 +73,7 @@ const HUD = (() => {
     [
       'hudMin', 'hudLife', 'hudKills', 'hudCiv', 'hudTimer', 'hudWp', 'hudAr', 'hudAd',
       'stageNum', 'stageName', 'banner', 'toasts', 'buildHint',
-      'cmdCard', 'cmdTabs', 'minimap', 'wire',
+      'cmdCard', 'cmdTabs', 'wire',
       'selName', 'selDmg', 'selRng', 'selKills', 'selUp', 'selHint', 'selHp', 'lbl1', 'lbl2', 'lbl3', 'lbl4',
       'lobbyOverlay', 'nickInput', 'lobbyInfo', 'joinBtn', 'lobbyRankBtn',
       'continueBox', 'continueBtn', 'newRunBtn',
@@ -83,6 +83,7 @@ const HUD = (() => {
       'rankPanel', 'rankList', 'rankMe', 'rankClose', 'annList', 'annTicker', 'annBanner',
       'onlineCount', 'onlineList', 'btnStart', 'startNum', 'btnAuto',
       'nextWave', 'btnLand',
+      'statusPanel', 'spOnlineCount', 'spOnlineList', 'spTopList',
     ].forEach(id => el[id] = $(id));
 
     const saved = JSON.parse(localStorage.getItem('sd_profile') || 'null');
@@ -464,24 +465,42 @@ const HUD = (() => {
   let onlineSig = '';
   function renderOnline(G) {
     const list = G.online || [];
-    const sig = list.map(q => `${q.n}:${q.s}:${q.on}:${q.me}:${q.ov}`).join('|');
+    const sig = list.map(q => `${q.n}:${q.s}:${q.on}:${q.me}:${q.ov}:${q.al}`).join('|');
     if (sig === onlineSig) return;
     onlineSig = sig;
     if (el.onlineCount) el.onlineCount.textContent = list.length;
-    if (!el.onlineList) return;
-    if (!list.length) { el.onlineList.innerHTML = '<span class="obEmpty">접속자가 없습니다</span>'; return; }
-    el.onlineList.innerHTML = list.map(q => {
-      const st = q.on ? `S${q.s}${q.ov ? ' ☠' : ''}` : '로비';
-      return `<span class="obChip${q.me ? ' me' : ''}${q.on ? ' play' : ''}">${esc(q.n)} <b>${st}</b></span>`;
-    }).join('');
+    if (el.spOnlineCount) el.spOnlineCount.textContent = list.length;
+    if (el.onlineList) {
+      if (!list.length) { el.onlineList.innerHTML = '<span class="obEmpty">접속자가 없습니다</span>'; }
+      else {
+        el.onlineList.innerHTML = list.map(q => {
+          const st = q.on ? `S${q.s}${q.ov ? ' ☠' : ''}` : '로비';
+          return `<span class="obChip${q.me ? ' me' : ''}${q.on ? ' play' : ''}">${esc(q.n)} <b>${st}</b></span>`;
+        }).join('');
+      }
+    }
+    // 상황판(미니맵 자리) — 닉네임 + 현재 스테이지 / 로비 / 패배 표시
+    if (el.spOnlineList) {
+      if (!list.length) { el.spOnlineList.innerHTML = '<div class="spEmpty">지금은 접속자가 없습니다</div>'; }
+      else {
+        el.spOnlineList.innerHTML = list.map(q => {
+          let st, cls = '';
+          if (!q.on) { st = '로비'; cls = ' lobby'; }
+          else if (q.ov) { st = '☠ S' + q.s; cls = ' dark'; }
+          else st = (q.al ? '▶ ' : '') + 'S' + q.s;
+          return `<div class="spRow spOnRow${q.me ? ' me' : ''}${q.on ? '' : ' idle'}">
+            <i class="spLiveDot"></i><span class="spNk">${esc(q.n)}</span><span class="spSt${cls}">${st}</span></div>`;
+        }).join('');
+      }
+    }
   }
 
   function renderRank(G) {
     const lb = G.lb || [];
-    const sig = lb.map(q => `${q.r}:${q.n}:${q.b}:${q.s}`).join('|');
+    const sig = lb.map(q => `${q.r}:${q.n}:${q.b}:${q.s}:${q.me ? 1 : 0}`).join('|');
     if (sig === rankSig) return;
     rankSig = sig;
-    let html = '';
+    let html = '', spHtml = '';
     lb.forEach(q => {
       const cls = q.me ? ' me' : (q.live ? ' live' : '');
       const medal = q.r === 1 ? '🥇' : q.r === 2 ? '🥈' : q.r === 3 ? '🥉' : q.r;
@@ -490,9 +509,13 @@ const HUD = (() => {
         <span class="nm">${esc(q.n)}</span>
         <span class="sc"><b>${q.b}</b><i>스테이지</i></span>
       </li>`;
+      spHtml += `<li class="spRow spTopRow r${q.r}${q.me ? ' me' : ''}${q.live ? ' live' : ''}">
+        <span class="spRk">${q.r}</span><span class="spNk">${esc(q.n)}</span><span class="spSt">S${q.b}</span></li>`;
     });
     if (!lb.length) html = '<li class="rankEmpty">아직 기록이 없습니다 — 첫 돌파의 주인공이 되세요!</li>';
+    if (!lb.length) spHtml = '<li class="spEmpty">아직 기록이 없습니다<br>첫 돌파의 주인공이 되세요!</li>';
     el.rankList.innerHTML = html;
+    if (el.spTopList) el.spTopList.innerHTML = spHtml;
     const mine = (G.me && lb.find(q => q.me)) || null;
     el.rankMe.innerHTML = mine
       ? `내 순위 <b>#${mine.r}</b> · <b>${mine.b}</b> 스테이지 클리어`

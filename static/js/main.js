@@ -346,15 +346,6 @@ const Input = (() => {
       else G.sel = null;
     });
 
-    const mm = document.getElementById('minimap');
-    const mmClick = (e) => {
-      const r = mm.getBoundingClientRect();
-      const w = Renderer.miniToWorld(e.clientX - r.left, e.clientY - r.top);
-      Renderer.camX = w.x; Renderer.camY = w.y;
-    };
-    mm.addEventListener('pointerdown', mmClick);
-    mm.addEventListener('pointermove', (e) => { if (e.buttons) mmClick(e); });
-
     window.addEventListener('keydown', (e) => {
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       if (!G.joinedOnce) return;

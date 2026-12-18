@@ -93,7 +93,11 @@ const ART = (() => {
       if (SPR[k]) return;
       const im = new Image();
       im.decoding = 'async';
-      im.onload = () => { SPR[k] = im; sprReady++; };
+      im.onload = () => {
+        SPR[k] = im; sprReady++;
+        // 로드되면 오프스크린으로 8프레임 걷기/날갯짓 스프라이트 시트를 생성해 둔다
+        setTimeout(() => { try { buildAnimFrames(k); } catch (e) { } }, 0);
+      };
       im.onerror = () => { SPR[k] = null; };
       im.src = '/static/sprites/' + k + '.png';
       SPR[k] = im;
@@ -104,6 +108,199 @@ const ART = (() => {
     return !!(im && im.complete && im.naturalWidth > 0);
   }
   function spritesReady() { return SPR_KEYS.every(hasSprite); }
+
+  // =====================================================================
+  // 스프라이트 기본 방향(좌우 반전 버그 수정) + 멀티프레임 걷기·비행 모션
+  // =====================================================================
+  // 원본 128×128 PNG 가 바라보는 기본 방향 (+1 = 오른쪽, -1 = 왼쪽).
+  // 원작 리마스터 렌더는 대부분 왼쪽을 보고 있고, 고스트만 오른쪽을 본다.
+  // 이동/조준 벡터의 좌우와 이 기본 방향을 비교해 반전 여부를 정확히 결정한다.
+  const SPR_BASE_FACE = {
+    zergling: -1, marine: -1, zealot: -1, firebat: -1, reaver: -1, hydralisk: -1, dragoon: -1,
+    vulture: -1, scourge: -1, mutalisk: -1, ghost: 1, darktemplar: -1, goliath: -1, siegetank: -1,
+    hightemplar: -1, ultralisk: -1, torrasque: -1, archon: -1, guardian: -1, battlecruiser: -1,
+    hero_archon: -1, tank: -1, lurker: -1, kerrigan: -1, rayner: -1,
+  };
+  function sprBaseFace(key) { return (SPR_BASE_FACE[key] || -1); }
+  /** 원하는 바라보는 방향(faceRight=true→오른쪽)에 맞춰 좌우 반전이 필요한지 */
+  function flipFor(key, faceRight) { return (sprBaseFace(key) > 0) !== !!faceRight; }
+
+  // 공개 스프라이트 시트(스타크래프트 fandom·spriters-resource·github)를 확인했으나
+  // 현재 128×128 리마스터 렌더와 같은 화풍/각도의 걷기 프레임 시트는 구할 수 없었다
+  // (fandom 은 클래식 저해상도·등각 게임 GIF 뿐, spriters-resource 는 클래식 픽셀 시트,
+  //  Factorio HD 모드 저장소는 그래픽 파일이 저장소에 없음).
+  // 대신 각 유닛 PNG 를 부위(다리·몸통·꼬리·머리/포탑·날개)별로 다르게 변형하는
+  // 메시 워프로 8프레임 걷기/뛰기/비행 스프라이트 시트를 오프스크린에서 생성한다.
+  const ANIM_N = 8;
+  const ANIM = {};
+  const ANIM_CFG = {
+    // 저그 — 네 발 · 꼬리 · 날개
+    zergling: { mode: 'quad', legFrac: 0.42, legSwing: 7.0, legLift: 5.2, bob: 2.2, lean: 4.5, squash: 0.05, tail: 5.5, head: 1.8, fps: 12 },
+    hydralisk: { mode: 'quad', legFrac: 0.30, legSwing: 4.2, legLift: 3.2, bob: 2.2, lean: 4.0, squash: 0.04, tail: 6.5, head: 2.4, fps: 10 },
+    ultralisk: { mode: 'quad', legFrac: 0.34, legSwing: 5.2, legLift: 3.8, bob: 2.4, lean: 3.6, squash: 0.04, tail: 3.0, head: 1.5, fps: 8 },
+    torrasque: { mode: 'quad', legFrac: 0.34, legSwing: 5.4, legLift: 4.0, bob: 2.6, lean: 3.8, squash: 0.04, tail: 3.2, head: 1.6, fps: 8 },
+    lurker: { mode: 'quad', legFrac: 0.36, legSwing: 5.4, legLift: 3.4, bob: 1.8, lean: 3.2, squash: 0.03, tail: 4.5, head: 1.2, fps: 10 },
+    mutalisk: { mode: 'flyer', wingAmp: 0.24, wingY: 0.34, bob: 3.0, lean: 3.0, tail: 5.0, head: 1.5, fps: 12 },
+    scourge: { mode: 'flyer', wingAmp: 0.28, wingY: 0.40, bob: 2.4, lean: 2.0, tail: 3.0, head: 1.2, fps: 13 },
+    guardian: { mode: 'flyer', wingAmp: 0.20, wingY: 0.34, bob: 2.8, lean: 2.6, tail: 4.0, head: 1.4, fps: 9 },
+    // 테란 — 2족 보행 · 차량/기계
+    marine: { mode: 'biped', legFrac: 0.40, legSwing: 5.4, legLift: 4.2, bob: 1.8, lean: 3.0, squash: 0.03, head: 1.4, fps: 12 },
+    firebat: { mode: 'biped', legFrac: 0.36, legSwing: 4.4, legLift: 3.4, bob: 1.6, lean: 2.4, squash: 0.03, head: 1.2, fps: 10 },
+    ghost: { mode: 'biped', legFrac: 0.42, legSwing: 4.8, legLift: 3.8, bob: 1.6, lean: 2.6, squash: 0.03, head: 1.3, fps: 10 },
+    rayner: { mode: 'biped', legFrac: 0.40, legSwing: 5.4, legLift: 4.2, bob: 1.8, lean: 3.0, squash: 0.03, head: 1.4, fps: 12 },
+    goliath: { mode: 'biped', legFrac: 0.42, legSwing: 5.8, legLift: 4.2, bob: 2.0, lean: 2.6, squash: 0.03, head: 1.2, fps: 9 },
+    vulture: { mode: 'hover', legFrac: 0.30, legSwing: 2.6, legLift: 1.4, bob: 2.4, lean: 3.0, head: 1.4, fps: 13 },
+    tank: { mode: 'tread', legFrac: 0.34, legSwing: 2.6, bob: 1.0, lean: 1.6, head: 1.5, fps: 8 },
+    siegetank: { mode: 'tread', legFrac: 0.32, legSwing: 2.4, bob: 1.0, lean: 1.6, head: 1.4, fps: 8 },
+    battlecruiser: { mode: 'flyer', wingAmp: 0.045, wingY: 0.46, bob: 2.6, lean: 1.8, head: 1.0, fps: 7 },
+    // 프로토스 — 2족/기계 · 에너지 생명체
+    zealot: { mode: 'biped', legFrac: 0.40, legSwing: 5.6, legLift: 4.2, bob: 1.8, lean: 3.2, squash: 0.03, head: 1.5, fps: 12 },
+    dragoon: { mode: 'quad', legFrac: 0.38, legSwing: 4.8, legLift: 3.8, bob: 2.0, lean: 2.4, squash: 0.03, head: 1.2, fps: 9 },
+    hightemplar: { mode: 'biped', legFrac: 0.36, legSwing: 4.2, legLift: 3.2, bob: 1.6, lean: 2.6, squash: 0.03, head: 1.3, fps: 10 },
+    darktemplar: { mode: 'biped', legFrac: 0.38, legSwing: 4.6, legLift: 3.4, bob: 1.6, lean: 2.8, squash: 0.03, head: 1.3, fps: 10 },
+    reaver: { mode: 'hover', legFrac: 0.28, legSwing: 2.8, legLift: 1.6, bob: 2.0, lean: 2.2, head: 1.2, fps: 8 },
+    archon: { mode: 'energy', pulse: 0.055, bob: 3.0, lean: 2.0, head: 1.5, fps: 12 },
+    hero_archon: { mode: 'energy', pulse: 0.06, bob: 3.2, lean: 2.0, head: 1.6, fps: 12 },
+    kerrigan: { mode: 'flyer', wingAmp: 0.16, wingY: 0.36, pulse: 0.035, bob: 2.8, lean: 2.4, tail: 2.0, head: 1.4, fps: 11 },
+  };
+
+  /** 원본 PNG → 8프레임 걷기/비행 스프라이트 시트(오프스크린 캔버스 배열) 생성 */
+  function buildAnimFrames(key) {
+    if (ANIM[key]) return ANIM[key];
+    const img = SPR[key];
+    if (!img || !img.complete || !img.naturalWidth) return null;
+    const W = 128, H = 128;
+    const scv = document.createElement('canvas'); scv.width = W; scv.height = H;
+    const sg = scv.getContext('2d');
+    sg.imageSmoothingEnabled = true; sg.imageSmoothingQuality = 'high';
+    sg.drawImage(img, 0, 0, W, H);
+    let sd;
+    try { sd = sg.getImageData(0, 0, W, H).data; } catch (e) { ANIM[key] = [scv]; return ANIM[key]; }
+    let x0 = W, x1 = -1, y0 = H, y1 = -1;
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        if (sd[(y * W + x) * 4 + 3] > 20) {
+          if (x < x0) x0 = x; if (x > x1) x1 = x;
+          if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+      }
+    }
+    if (x1 <= x0 || y1 <= y0) { ANIM[key] = [scv]; return ANIM[key]; }
+    const C = Object.assign({}, ANIM_CFG.marine, ANIM_CFG[key] || {});
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    const cx = (x0 + x1) / 2;
+    const y1f = y1;
+    const legTop = y1 - bh * (C.legFrac != null ? C.legFrac : 0.4);
+    const legH = Math.max(1, y1 - legTop);
+    const pivY = y0 + bh * 0.46;
+    const wingY = y0 + bh * (C.wingY != null ? C.wingY : 0.36);
+    const fwd = sprBaseFace(key) < 0 ? -1 : 1;       // 원본이 보는 방향 기준 앞쪽 부호
+    const ss = (a, b, v) => { let t = (v - a) / ((b - a) || 1e-6); t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
+    const frames = [];
+    for (let f = 0; f < ANIM_N; f++) {
+      const th = (f / ANIM_N) * Math.PI * 2;
+      const out = new ImageData(W, H);
+      const od = out.data;
+      const s1 = Math.sin(th);
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          const legW = ss(legTop - 3, legTop + 5, y);
+          const tLeg = Math.max(0, Math.min(1.2, (y - legTop) / legH));
+          const sideW = ss(cx + 4, cx - 4, x);      // 1 = 왼쪽 절반, 0 = 오른쪽 절반
+          let dx = 0, dy = 0;
+          // 1) 다리 — 좌우 절반이 반대 위상으로 교차하며 걷는다 (뒤로 찼다가 앞으로 들며 전진)
+          if (C.mode === 'quad' || C.mode === 'biped') {
+            const sA = fwd * Math.sin(th), sB = -sA;
+            dx += legW * (sideW * sA + (1 - sideW) * sB) * (C.legSwing || 0) * tLeg;
+            dy -= legW * (sideW * Math.max(0, sA) + (1 - sideW) * Math.max(0, sB)) * (C.legLift || 0) * tLeg;
+          } else if (C.mode === 'tread') {
+            dx += legW * s1 * (C.legSwing || 2);     // 궤도 하부가 앞뒤로 구르는 느낌
+          } else if (C.mode === 'hover') {
+            dx += legW * s1 * (C.legSwing || 2) * 0.5;
+            dy -= legW * Math.max(0, s1) * (C.legLift || 1) * 0.5;
+          }
+          // 2) 몸통 — 보행 리듬의 상하 바운스 + 좌우 기울임(lean) + 압축/신축
+          const bodyW = 1 - legW * 0.85;
+          dy += bodyW * (C.bob || 0) * Math.sin(th * 2 + 0.4);
+          const relY = Math.max(-1.2, Math.min(1.2, (pivY - y) / (bh * 0.5)));
+          dx += bodyW * (C.lean || 0) * s1 * relY;
+          if (C.squash) dy += bodyW * (y - pivY) * C.squash * Math.sin(th * 2);
+          // 3) 꼬리 / 후면 촉수 — 뒤쪽(+x)일수록 큰 물결
+          if (C.tail) {
+            const tailW = ss(cx + bw * 0.08, cx + bw * 0.34, x) * (1 - legW * 0.45);
+            const wv = Math.sin(th * 2 - (x - cx) * 0.11);
+            dy += tailW * C.tail * wv;
+            dx += tailW * C.tail * 0.45 * Math.cos(th * 2 - (x - cx) * 0.11);
+          }
+          // 4) 머리 / 포탑 — 윗부분이 살짝 끄덕이며 흔들
+          if (C.head) {
+            const headW = ss(y0 + bh * 0.46, y0 + bh * 0.10, y);
+            dx += headW * C.head * Math.sin(th * 2 + 0.9) * 0.6;
+            dy += headW * C.head * 0.4 * Math.sin(th + 0.5);
+          }
+          // 5) 날개 퍼덕임 — 날개 뿌리(wingY) 기준 상하 스케일 + 좌우 쓸기
+          if (C.wingAmp) {
+            const wingW = ss(wingY + bh * 0.10, wingY - bh * 0.16, y);
+            const wy = (y - wingY) / (bh * 0.5);
+            dy += wingW * (y - wingY) * C.wingAmp * s1;
+            dx += wingW * wy * C.wingAmp * 5.0 * Math.cos(th);
+          }
+          // 6) 에너지 생명체(아콘·케리건) — 맥동 + 소용돌이
+          if (C.pulse) {
+            dx += (x - cx) * C.pulse * s1;
+            dy += (y - pivY) * C.pulse * Math.sin(th + 1.1);
+          }
+          // 역방향 샘플링 (bilinear, premultiplied opacity)
+          const sx = x - dx, sy = y - dy;
+          const ix = Math.floor(sx), iy = Math.floor(sy);
+          const fx = sx - ix, fy = sy - iy;
+          let r = 0, g = 0, b = 0, a = 0;
+          for (let k = 0; k < 4; k++) {
+            const xx = ix + (k & 1), yy = iy + (k >> 1);
+            if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+            const wgt = (k & 1 ? fx : 1 - fx) * (k >> 1 ? fy : 1 - fy);
+            const si = (yy * W + xx) * 4;
+            const sa = sd[si + 3] * wgt;
+            if (sa <= 0) continue;
+            r += sd[si] * sa; g += sd[si + 1] * sa; b += sd[si + 2] * sa; a += sa;
+          }
+          if (a > 0.5) {
+            const di = (y * W + x) * 4;
+            od[di] = Math.round(r / a);
+            od[di + 1] = Math.round(g / a);
+            od[di + 2] = Math.round(b / a);
+            od[di + 3] = Math.min(255, Math.round(a));
+          }
+        }
+      }
+      const fc = document.createElement('canvas'); fc.width = W; fc.height = H;
+      fc.getContext('2d').putImageData(out, 0, 0);
+      frames.push(fc);
+    }
+    ANIM[key] = frames;
+    return frames;
+  }
+
+  /** 해당 유닛의 애니메이션 프레임 배열(없으면 즉시 생성 시도) */
+  function animFrames(key) {
+    if (!ANIM[key] && hasSprite(key)) buildAnimFrames(key);
+    return ANIM[key] || null;
+  }
+  /** 시간·개체 시드에 맞는 애니메이션 프레임 인덱스 */
+  function animIdx(key, time, seed) {
+    const frs = ANIM[key];
+    const n = (frs && frs.length) || ANIM_N;
+    const fps = (ANIM_CFG[key] && ANIM_CFG[key].fps) || 8;
+    return ((Math.floor(time * fps + (seed || 0)) % n) + n) % n;
+  }
+  function animFrame(key, idx) {
+    const frs = ANIM[key];
+    if (frs && frs.length) return frs[((idx % frs.length) + frs.length) % frs.length];
+    return hasSprite(key) ? SPR[key] : null;
+  }
+  function animsReady() {
+    return SPR_KEYS.every(k => !hasSprite(k) || (ANIM[k] && ANIM[k].length >= 4));
+  }
 
   // ---------------------------------------------------------------- 색 유틸
   const _rgbCache = new Map();
@@ -703,7 +900,7 @@ const ART = (() => {
   };
 
   function typeSprite(type, fr) {
-    if (hasSprite(type)) return SPR[type];          // 원작 스프라이트 우선
+    if (hasSprite(type)) return animFrame(type, fr);   // 원작 스프라이트(멀티프레임 시트) 우선
     const D = dimsOf(type);
     const key = 'u_' + type + '_' + fr;
     let cv = cache.get(key);
@@ -712,7 +909,7 @@ const ART = (() => {
   }
   function allySprite(key, fr) {
     const A = ALLY_SPR[key] || ALLY_SPR.zergling;
-    if (hasSprite(A.type)) return SPR[A.type];
+    if (hasSprite(A.type)) return animFrame(A.type, fr);
     const ck = 'a_' + key + '_' + fr;
     let cv = cache.get(ck);
     if (!cv) {
@@ -752,11 +949,15 @@ const ART = (() => {
     const seed = x * 0.031 + y * 0.017;
     const fr = ((Math.floor(time * (hover ? 10 : 6) + seed) % NF) + NF) % NF;
     const useSpr = hasSprite(A.type);
-    const spr = useSpr ? SPR[A.type] : allySprite(key, fr);
+    const aFr = useSpr ? animIdx(A.type, time, seed * 1.7) : fr;
+    const spr = useSpr ? animFrame(A.type, aFr) : allySprite(key, fr);
     const box = sprBox(D);
     const w = useSpr ? box : D.pw * PIX, h = useSpr ? box : D.ph * PIX;
     const rc = Math.max(0, recoil || 0);
-    const flip = aim != null && Math.cos(aim) < -0.05;
+    // 조준 벡터(aim)의 좌우와 원본 스프라이트의 기본 방향을 맞춰 정확히 반전한다
+    const faceRight = aim == null ? true : Math.cos(aim) >= -0.05;
+    const flip = useSpr ? flipFor(A.type, faceRight) : !faceRight;   // 벡터 폴백은 오른쪽이 기본
+    const rearRight = !faceRight;                                    // 후미(엔진)가 오른쪽에 있는지
     const bob = hover ? Math.sin(time * 2.6 + x * 0.05) * 1.8 : Math.sin(time * 3.1 + seed) * 0.55;
     const tilt = hover ? Math.sin(time * 1.9 + seed * 2.3) * 0.045 : Math.sin(time * 3.1 + seed) * 0.022;
     // 공격 반동: 조준 반대쪽으로 살짝 밀림 + 몸이 팝
@@ -790,11 +991,11 @@ const ART = (() => {
         ctx.beginPath(); ctx.ellipse(x, y - 2, w * 0.22 * p, w * 0.08 * p, 0, 0, TAU); ctx.fill();
         ctx.restore();
       }
-      blitSprite(ctx, spr, drawX, drawY, w, h, flip, tilt + (rc ? rc * 0.05 * (flip ? 1 : -1) : 0), pop);
-      if (A.type === 'battlecruiser') engineGlow(ctx, drawX, drawY, w, h * 0.45, time, flip);
+      blitSprite(ctx, spr, drawX, drawY, w, h, flip, tilt + (rc ? rc * 0.05 * (faceRight ? -1 : 1) : 0), pop);
+      if (A.type === 'battlecruiser') engineGlow(ctx, drawX, drawY, w, h * 0.45, time, rearRight);
     } else {
       blit(ctx, spr, drawX, drawY, w, h, flip);
-      if (A.type === 'battlecruiser') engineGlow(ctx, drawX, drawY, w, h, time, flip);
+      if (A.type === 'battlecruiser') engineGlow(ctx, drawX, drawY, w, h, time, rearRight);
     }
   }
 
@@ -1686,7 +1887,11 @@ const ART = (() => {
       ? (((Math.floor(time * 10 + phase * 1.7) % NF) + NF) % NF)
       : (((Math.floor(phase * 2.4 + (atk ? time * 12 : 0)) % NF) + NF) % NF);
     const useSpr = hasSprite(T);
-    const spr = useSpr ? SPR[T] : unitSprite(ti, fr);
+    // 걷기·날갯짓 프레임 — 이동 중에는 걸음 위상이 시간에 따라 흘러가고, 공격 중엔 빨라진다
+    const aFr = useSpr ? animIdx(T, time, phase * 1.7 + (atk ? time * 5.0 : 0)) : fr;
+    const spr = useSpr ? animFrame(T, aFr) : unitSprite(ti, fr);
+    const faceRight = dirX >= 0;
+    const flip = useSpr ? flipFor(T, faceRight) : !faceRight;   // 벡터 폴백은 오른쪽이 기본
     const sm = (M.sc || 1) * scale;
     const box = Math.max(M.pw, M.ph) * PIX * sm;
     const w = useSpr ? box : M.pw * PIX * sm, h = useSpr ? box : M.ph * PIX * sm;
@@ -1707,9 +1912,9 @@ const ART = (() => {
       ctx.restore();
     }
     if (useSpr) {
-      blitSprite(ctx, spr, x, y + bob, w, h, dirX < 0, tilt * (dirX < 0 ? -1 : 1), 1);
+      blitSprite(ctx, spr, x, y + bob, w, h, flip, tilt * (dirX < 0 ? -1 : 1), 1);
     } else {
-      blit(ctx, spr, x, y + bob, w, h, dirX < 0);
+      blit(ctx, spr, x, y + bob, w, h, flip);
     }
     // 연속(실시간) 엔진 맥동 — 프레임 사이를 부드럽게
     if (T === 'battlecruiser') engineGlow(ctx, x, y + bob, w, h * (useSpr ? 0.45 : 1), time, dirX < 0);
@@ -2287,13 +2492,14 @@ const ART = (() => {
     const useSpr = hasSprite(T);
     const sz = Math.max(M.pw, M.ph) * PIX * (M.sc || 1);
     const w = useSpr ? sz : M.pw * PIX * (M.sc || 1), h = useSpr ? sz : M.ph * PIX * (M.sc || 1);
+    const flip = useSpr ? flipFor(T, dirX >= 0) : (dirX < 0);
     ctx.save();
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     if (race === 'zerg') {
       const sc = 1 - k * 0.35;
       ctx.globalAlpha = Math.max(0, 1 - k * 1.15);
       const spr = unitSprite(ti, 1);
-      blit(ctx, spr, x, y + k * 4, w * sc, h * sc, dirX < 0);
+      blit(ctx, spr, x, y + k * 4, w * sc, h * sc, flip);
       ctx.globalAlpha = 1;
       for (let i = 0; i < 7; i++) {
         const a = i * 0.9 + k * 2, r = 4 + k * 16 + (i % 3) * 3;
@@ -2308,7 +2514,7 @@ const ART = (() => {
       const spr = unitSprite(ti, 1);
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      blit(ctx, spr, x, y - k * 6, w * (1 - k * 0.2), h * (1 - k * 0.2), dirX < 0);
+      blit(ctx, spr, x, y - k * 6, w * (1 - k * 0.2), h * (1 - k * 0.2), flip);
       ctx.restore();
       ctx.globalAlpha = 1;
       if (k < 0.6) {
@@ -2331,7 +2537,7 @@ const ART = (() => {
     } else {
       const spr = unitSprite(ti, 0);
       ctx.globalAlpha = Math.max(0, 1 - k * 1.6);
-      blit(ctx, spr, x, y, w * (1 - k * 0.15), h * (1 - k * 0.15), dirX < 0);
+      blit(ctx, spr, x, y, w * (1 - k * 0.15), h * (1 - k * 0.15), flip);
       ctx.globalAlpha = 1;
       if (k < 0.5) {
         const a = 1 - k / 0.5;
@@ -2510,6 +2716,7 @@ const ART = (() => {
     drawEntrance, drawPath, drawAlly, drawCreepPulse,
     drawWire, drawCmdIcon, towerSprite, deathDraw, MSPR, MTYPES, TOWER_NAMES, MCOLOR,
     SPR_KEYS, hasSprite, spritesReady, allySize,
+    sprBaseFace, flipFor, animFrames, animIdx, animsReady, ANIM_CFG,
     terrain: () => terrain, terrainMini: () => terrainMini,
     raceOf: (ti) => (MSPR[MTYPES[ti]] ? MSPR[MTYPES[ti]].race : 'zerg'),
   };

@@ -17,15 +17,12 @@ const Renderer = (() => {
   let fx = [], texts = [], parts = [];
   let hover = { x: -1, y: -1, ok: false };
   let shake = 0, leakFlash = 0;
-  let mini = null, mctx = null;
   let backdrop = null;
   let userZoomed = false;
 
   function init() {
     cv = document.getElementById('game');
     ctx = cv.getContext('2d');
-    mini = document.getElementById('minimap');
-    mctx = mini.getContext('2d');
     buildBackdrop();
     ART.init();
     resize();
@@ -63,10 +60,6 @@ const Renderer = (() => {
     cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    const mw = mini.offsetWidth || 160, mh = mini.offsetHeight || 120;
-    mini.width = Math.round(Math.max(120, mw) * dpr);
-    mini.height = Math.round(Math.max(90, mh) * dpr);
-    mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (!userZoomed) { zoomF = autoZoom(); clampCam(); }
   }
 
@@ -257,7 +250,6 @@ const Renderer = (() => {
       g.addColorStop(0, 'rgba(255,40,30,0)'); g.addColorStop(1, `rgba(220,20,20,${leakFlash * 0.5})`);
       ctx.fillStyle = g; ctx.fillRect(0, 0, cw, ch);
     }
-    drawMini(state, t);
   }
 
   /** 정비 시간 예고 — 입구에 다음 웨이브 대표 적 1마리(반투명·글로우) */
@@ -474,60 +466,6 @@ const Renderer = (() => {
     }
   }
 
-  // ---------------------------------------------------------------- minimap
-  function miniRect() {
-    const W = mini.width / dpr, H = mini.height / dpr;
-    // 맵 비율(28:24)을 유지해 미니맵 안에 가운데 맞춤 (세로 모바일에서도 소용돌이 형태 유지)
-    const s = Math.min(W / MAP.ZW, H / MAP.ZH);
-    const dw = MAP.ZW * s, dh = MAP.ZH * s;
-    return { W, H, dw, dh, ox: (W - dw) / 2, oy: (H - dh) / 2 };
-  }
-
-  function drawMini(state, t) {
-    if (!mctx) return;
-    const { W, H, dw, dh, ox, oy } = miniRect();
-    mctx.clearRect(0, 0, W, H);
-    mctx.fillStyle = '#04070c'; mctx.fillRect(0, 0, W, H);
-    const tm = ART.terrainMini();
-    if (tm) mctx.drawImage(tm, ox, oy, dw, dh);
-    else { mctx.fillStyle = '#20262e'; mctx.fillRect(ox, oy, dw, dh); }
-    const MX = (wx) => ox + (wx / MAP.GX) * dw, MY = (wy) => oy + (wy / MAP.GY) * dh;
-    if (state.path) {
-      mctx.strokeStyle = 'rgba(255,90,130,0.85)'; mctx.lineWidth = 1.5;
-      mctx.beginPath();
-      mctx.moveTo(MX(state.path[0][0]), MY(state.path[0][1]));
-      for (const p of state.path) mctx.lineTo(MX(p[0]), MY(p[1]));
-      mctx.stroke();
-    }
-    const me = state.me;
-    if (me) {
-      mctx.fillStyle = '#8fe6ff';
-      for (const u of me.units || []) mctx.fillRect(MX(u.x) - 1, MY(u.y) - 1, 2, 2);
-      for (const m of me.monsters || []) {
-        const mwx = m.dispX != null ? m.dispX : SPAWN_PT[0];
-        const mwy = m.dispY != null ? m.dispY : SPAWN_PT[1];
-        mctx.fillStyle = m.att ? '#ffd166' : '#ff5b52';
-        mctx.fillRect(MX(mwx) - 0.9, MY(mwy) - 0.9, 2, 2);
-      }
-    }
-    mctx.fillStyle = '#5ae0ff';
-    mctx.fillRect(MX(EXIT_PT[0]) - 1.5, MY(EXIT_PT[1]) - 1.5, 3, 3);
-    mctx.fillStyle = '#ff6a4a';
-    mctx.fillRect(MX(SPAWN_PT[0]) - 1.5, MY(SPAWN_PT[1]) - 1.5, 3, 3);
-    const vw = cw / zoomF, vh = ch / zoomF;
-    mctx.strokeStyle = 'rgba(255,255,255,0.55)'; mctx.lineWidth = 1;
-    mctx.strokeRect(MX((camX - vw / 2) / 32), MY((camY - vh / 2) / 32), (vw / MAP.ZW) * dw, (vh / MAP.ZH) * dh);
-    mctx.strokeStyle = 'rgba(110,150,180,0.5)';
-    mctx.strokeRect(ox + 0.5, oy + 0.5, dw - 1, dh - 1);
-  }
-
-  function miniToWorld(px, py) {
-    const { dw, dh, ox, oy } = miniRect();
-    const x = Math.max(0, Math.min(1, (px - ox) / dw)) * MAP.ZW;
-    const y = Math.max(0, Math.min(1, (py - oy) / dh)) * MAP.ZH;
-    return { x, y };
-  }
-
   function putHover(wx, wy) {
     const gx = Math.floor(wx / 32), gy = Math.floor(wy / 32);
     hover.x = gx; hover.y = gy;
@@ -536,7 +474,7 @@ const Renderer = (() => {
   function clearHover() { hover.x = -1; hover.y = -1; }
 
   return {
-    init, resize, draw, pan, zoomAt, focusCenter, screenToWorld, worldToScreen, miniToWorld,
+    init, resize, draw, pan, zoomAt, focusCenter, screenToWorld, worldToScreen,
     addFx, burst, putHover, clearHover,
     get hover() { return hover; },
     get camX() { return camX; }, set camX(v) { camX = v; clampCam(); },
