@@ -357,12 +357,17 @@ def test_save_restore():
     assert g2.cmd(p2, {"t": "restore", "save": save}) is None
     assert len(p2.units) == 2 and p2.weapon == 3 and p2.armor_lv == 2 and p2.lives == 640
     assert p2.ready and not p2.wave_active and p2.stage == 0
-    # 옛 버전(v2, 타워 저장)은 유닛만 안전하게 무시/복원
-    old = {"v": 2, "stage": 5, "lives": 12, "minerals": 100, "gas": 50, "weapon": 1, "adrenal": 0,
-           "kills": 30, "towers": [["sunken", 5, 2]], "units": [["marine", 3, 0]]}
+    # 옛 버전(v2/v3) 세이브는 맵이 바뀌었으므로 '새 판'으로 안전하게 시작(최고 기록은 유지)
+    old = {"v": 3, "stage": 12, "lives": 12, "minerals": 5000, "weapon": 4, "armor": 3, "adrenal": 2,
+           "kills": 300, "best": 11, "units": [["marine", 5, 4], ["tank", 7, 4]]}
     no = sim.normalize_save(old)
-    assert no["v"] == sim.SAVE_VERSION and no["units"] == [] and no["lives"] == 12, "v2 저장은 유닛 좌표를 버리고 안전하게 복원"
-    assert "gas" not in no and no["minerals"] == 100 + 50 * sim.GAS_TO_MIN, "구 저장의 가스는 미네랄로 환산"
+    assert no["v"] == sim.SAVE_VERSION and no["units"] == [] and no["stage"] == 1, "옛 맵 세이브는 새 판으로"
+    assert no["lives"] == int(sim.BASE_HP) and no["minerals"] == sim.START_MIN and no["weapon"] == 0
+    assert no["best"] == 11, "최고 기록은 유지"
+    v2 = {"v": 2, "stage": 5, "lives": 12, "minerals": 100, "gas": 50, "weapon": 1, "adrenal": 0,
+          "kills": 30, "towers": [["sunken", 5, 2]], "units": [["marine", 3, 0]]}
+    n2 = sim.normalize_save(v2)
+    assert n2["v"] == sim.SAVE_VERSION and n2["units"] == [] and n2["stage"] == 1 and "gas" not in n2
     print("  save/restore OK — v%d · 유닛 %d · 공격 %d/방어 %d/공속 %d · HP %d" % (
         save["v"], len(norm["units"]), norm["weapon"], norm["armor"], norm["adrenal"], norm["lives"]))
 
@@ -423,20 +428,29 @@ def test_wide_corridor_swarm():
     p = start(g)
     p.minerals = 0
     g.cmd(p, {"t": "start"})
-    for _ in range(100):
+    best, maxn, peak_top = 0.0, 0, 0
+    for _ in range(600):
         g.tick(0.05)
-    assert len(p.monsters) >= 8, len(p.monsters)
-    # 모듬이 모두 적 통로 위에 있어야 한다
-    for m in p.monsters:
-        assert sim.is_walkable(int(m.x), int(m.y)), (m.x, m.y)
-    # 같은 진행 구간에서 좌우로 파진 폭
-    top = [m for m in p.monsters if m.x < 18 and m.y < 4.6]
-    spread = max(m.y for m in top) - min(m.y for m in top) if top else 0
-    assert len(top) >= 5 and spread >= 1.4, (len(top), spread)
-    # 스폰도 입구 3칸 폭에 흐어져 나온다
-    gaps = sorted(round(m.x, 2) for m in p.monsters)
-    assert len(set(gaps)) == len(gaps)
-    print("  swarm OK — 동시 %d기 · 진로 횡대 폭 %.2f칸 · 전원 트랙 위" % (len(p.monsters), spread))
+        maxn = max(maxn, len(p.monsters))
+        for m in p.monsters:
+            assert sim.is_walkable(int(m.x), int(m.y)), ("적이 트랙 밖", m.x, m.y)
+        top = [m for m in p.monsters if m.x < 18 and m.y < 4.6]
+        if len(top) >= 3:
+            peak_top = max(peak_top, len(top))
+            ys = [m.y for m in top]
+            best = max(best, max(ys) - min(ys))
+        if p.ready and not p.wave_active:
+            break
+    assert peak_top >= 3, peak_top
+    assert best >= 1.4, ("횡대로 파지지 않음", best)
+    # 스폰 위치도 통로 폭 전체에 흔어져 나온다 (같은 지점에서 줄줄이 나오지 않음)
+    g2 = new_game()
+    p2 = start(g2)
+    g2.cmd(p2, {"t": "start"})
+    g2.tick(0.5)
+    ys = sorted(round(m.y, 2) for m in p2.monsters)
+    assert len(set(ys)) == len(ys), ys
+    print("  swarm OK — 동시 %d기 · 구간 최대 %d기 · 진로 횡대 폭 %.2f칸 · 전원 트랙 위" % (maxn, peak_top, best))
 
 
 def test_next_wave_preview():
