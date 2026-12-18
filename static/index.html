@@ -24,11 +24,6 @@
     </div>
   </header>
 
-  <div id="onlineBar" title="실시간 접속자 현황">
-    <span class="obLive"><i></i>접속 <b id="onlineCount">0</b>명</span>
-    <div id="onlineList"><span class="obEmpty">접속자 정보를 불러오는 중…</span></div>
-  </div>
-
   <div id="midRow">
     <main id="stage">
       <canvas id="game"></canvas>
@@ -39,17 +34,15 @@
         <span id="stageName">첫 침공</span>
       </div>
 
+      <!-- 실시간 접속자 & 스테이지 — STAGE 표시 바로 아래 -->
+      <div id="onlineBar" title="실시간 접속자 현황">
+        <span class="obLive"><i></i>접속 <b id="onlineCount">0</b>명</span>
+        <div id="onlineList"><span class="obEmpty">접속자 정보를 불러오는 중…</span></div>
+      </div>
+
       <div id="resHud" class="panel">
         <div class="res-row">
-          <div class="res"><i class="ico-min"></i><b id="hudMin">0</b></div>
-          <div class="res"><i class="ico-gas"></i><b id="hudGas">0</b></div>
-        </div>
-        <div class="res-row">
-          <div class="res life"><span class="heart">❤</span><b id="hudLife">1000</b></div>
           <div class="res"><span class="wlabel">킬</span><b id="hudKills">0</b></div>
-        </div>
-        <div class="res-row">
-          <div class="res civ"><span class="civico">👷</span><b id="hudCiv">0</b><span class="wlabel">일꾼</span></div>
         </div>
         <div class="res-row small">
           <div id="hudTimer">정비 시간 — 준비되면 [▶ 시작]</div>
@@ -105,6 +98,12 @@
     </div>
 
     <div id="cmdWrap">
+      <!-- 보유 자원 바 — 하단 커맨드 카드 바로 위 (미네랄 · 일꾼 · 생명 건물 HP) -->
+      <div id="resBar" class="panel" title="보유 자원">
+        <div class="rb rbMin"><i class="ico-min"></i><b id="hudMin">0</b></div>
+        <div class="rb rbCiv"><span class="civico">👷</span><b id="hudCiv">0</b></div>
+        <div class="rb rbLife"><span class="heart">❤</span><b id="hudLife">1000</b></div>
+      </div>
       <div id="cmdTabs">
         <button class="ctab on" data-tab="gacha">뽑기</button>
         <button class="ctab" data-tab="shop">유닛</button>
