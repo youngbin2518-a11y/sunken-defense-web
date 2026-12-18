@@ -38,6 +38,15 @@ for _sec in (1, 2, 3, 4):
 TANK_WANT = [CL - 10, CL - 9, CL - 10, CL - 8, CL - 11, CL - 9]
 DPS_WANT = [CL - 8, CL - 7, CL - 6, CL - 5, CL - 4, CL - 8, CL - 7, CL - 6, CL - 5, CL - 3]
 SECS = (4, 3, 2, 1)               # 코어 앞(4섹터)부터 바깥으로
+# 5칸 통로 길목을 막는 "2~3기 벽" 라인 — 각 섹터 진입 쪽에서 한 줄 안쪽.
+#   앞의 2기(양끝)만으로 5칸 통로(레인 ±1.85) 전체를 커버하고, 3번째(가운데)·나머지로 벽이 두꺼워진다.
+#   1섹터: x=34 열 · 2섹터: x=3 열 · 3섹터: y=12 행 · 4섹터: x=16 열
+SECTOR_WALL = {
+    1: [(34, 1), (34, 3), (34, 2), (34, 0), (34, 4)],
+    2: [(3, 19), (3, 21), (3, 20), (3, 18), (3, 22)],
+    3: [(1, 12), (3, 12), (2, 12), (0, 12), (4, 12)],
+    4: [(16, 10), (16, 12), (16, 11), (16, 9), (16, 13)],
+}
 _buy_n = [0]
 
 
@@ -60,6 +69,16 @@ def _role_counts(p):
     return tc, dc
 
 
+def _occ(p):
+    return {(int(round(u.x - 0.5)), int(round(u.y - 0.5))) for u in p.units.values()}
+
+
+def _wall_gap_sectors(p):
+    """5칸 통로 벽의 양끝 2기(SECTOR_WALL[:2])가 비어 있는 섹터 — 1기라도 비면 그 섹터는 뚫린다."""
+    used = _occ(p)
+    return [s for s in SECS if any(t not in used for t in SECTOR_WALL[s][:2])]
+
+
 def _sell_one(p, g, keys, sec=None):
     """약한 유닛 하나를 판다 (sec 이 주어지면 그 섹터에서만)."""
     cands = [u for u in sorted(p.units.values(), key=lambda q: (q.key not in WEAK, q.id))
@@ -67,6 +86,18 @@ def _sell_one(p, g, keys, sec=None):
     if not cands:
         return False
     return g.cmd(p, {"t": "sell", "id": -cands[0].id}) is None
+
+
+def _sell_cheapest(p, g, sec):
+    """그 섹터에서 벽 타일을 제외한 가장 싼 유닛 하나를 판다 (벽 자리를 만들 때)."""
+    wall = set(SECTOR_WALL[sec])
+    cands = [u for u in p.units.values()
+             if sim.sector_of(int(u.x), int(u.y)) == sec
+             and (int(round(u.x - 0.5)), int(round(u.y - 0.5))) not in wall]
+    if not cands:
+        return False
+    u = min(cands, key=lambda q: (sim.SHOP[sim.SIDX[q.key]]["cost"], q.id))
+    return g.cmd(p, {"t": "sell", "id": -u.id}) is None
 
 
 def _buy(p, key, wants=None, sec_only=None):
@@ -89,8 +120,9 @@ def _buy(p, key, wants=None, sec_only=None):
     if sec_only:
         order = [sec_only]
     elif is_tank:
-        # 탱커 부족한 섹터 우선 (동률이면 코어 쪽 섹터 4→1)
-        order = sorted(SECS, key=lambda s: ((tank_cap - tc[s]), -s))
+        # 벽이 빈 섹터를 최우선으로, 그 다음은 탱커 부족 섹터 (동률이면 코어 쪽 4→1)
+        gaps = set(_wall_gap_sectors(p))
+        order = sorted(SECS, key=lambda s: (0 if s in gaps else 1, (tank_cap - tc[s]), -s))
     else:
         # 딜러는 코어 쪽(4섹터)부터 채운다 — 가장 안쪽 방어선에 좋은 유닛이 모이도록
         order = sorted(SECS, key=lambda s: (-(cap - tc[s] - dc[s]) * 0 + s * -1))
@@ -100,10 +132,26 @@ def _buy(p, key, wants=None, sec_only=None):
         tiles = _free(SECTOR_TILE_S[sec], p)
         if not tiles:
             continue
+        if is_tank:
+            # 탱커는 먼저 통로를 가로지르는 벽 타일(2~3기)을 채운다 — 5칸 통로는 1기로는 다 막지 못한다
+            used = {(int(round(u.x - 0.5)), int(round(u.y - 0.5))) for u in p.units.values()}
+            for (wx, wy) in SECTOR_WALL[sec]:
+                if (wx, wy) in used:
+                    continue
+                if p.summon(key, wx, wy) is None:
+                    _buy_n[0] += 1
+                    return True
+                break
         lo, hi = SECTOR_S_RANGE[sec]
         span = max(1e-6, hi - lo)
-        # 탱커는 섹터 앞쪽(0.20), 딜러는 섹터 뒤쪽(0.72) 지점에 가장 가까운 빈 타일
+        # 탱커는 벽 라인(2~3기)부터 채우고, 딜러는 벽 라인을 비워 두고 뒤에서 딜한다
+        #  · 딜러는 탱커의 벽 타일(SECTOR_WALL)을 비워 둔다 — 뒤에서 딜하는 자리로 보낸다
         want = lo + span * (0.20 if is_tank else 0.72) + (0.004 * (_buy_n[0] % 9) * span)
+        if not is_tank:
+            wall = set(SECTOR_WALL[sec])
+            nonwall = [t for t in tiles if (t[1], t[2]) not in wall]
+            if nonwall:
+                tiles = nonwall
         best = min(tiles, key=lambda t: abs(t[0] - want))
         if p.summon(key, best[1], best[2]) is None:
             _buy_n[0] += 1

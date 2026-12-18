@@ -5,10 +5,10 @@
 
 검증 항목 (사각 소용돌이 4섹터 오픈 전장 · Round 1~Final 15 · 인구수 · 섹터별 배치 한도 · RTS 조작 · 관전)
   - 로비 → 입장(정비 대기) · 상단 HUD(Round 1 / Final 15 · 남은 적 · 킬 · 미네랄 · 인구수 0/17 · HP 1000 · 배속)
-  - 사각 소용돌이 통로는 그대로, 유닛은 4개 코너 정사각형 섹터(3×3 = 9칸)에만 배치: 1섹터 오른쪽 위 → 2섹터 왼쪽 아래 → 3섹터 왼쪽 안쪽 → 4섹터 코어 앞
-  - 회색 자갈 바닥 + 회색 절벽 벽 · 4개 코너 어두운 올리브그린 정사각형 패드(1~4 · SECTOR 1~4) · 컴팩트 미니맵(우측 하단) · 접속자+라운드+TOP10 상황판
+  - 사각 소용돌이 5칸 통로와 5×5 코너 정사각형 섹터(25칸)에만 배치: 1섹터 오른쪽 위 → 2섹터 왼쪽 아래 → 3섹터 왼쪽 안쪽 → 4섹터 코어 앞
+  - 회색 자갈 바닥 + 회색 절벽 벽 · 4개 코너 어두운 올리브그린 정사각형 패드(1~4 · SECTOR 1~4, 5×5) · 컴팩트 미니맵(우측 하단) · 접속자+라운드+TOP10 상황판
   - [1섹터][2섹터][3섹터][4섹터] 선택 바(커맨드 카드 위) · 섹터별 현재/최대(0/5) 표시 · 선택 섹터로 뽑기 자동 배치 · 가득 차면 자동 선택
-  - 섹터별 배치 한도: 섹터 5/5 가득 시 6기째 소환 거부 · 다른 섹터로 이동 거부 · 같은 섹터 내 이동 허용 · 인구 확장 시 한도 증가(최대 9기)
+  - 섹터별 배치 한도: 섹터 5/5 가득 시 6기째 소환 거부 · 다른 섹터로 이동 거부 · 같은 섹터 내 이동 허용 · 인구 확장 시 한도 증가(최대 10기)
   - PC RTS: 클릭 선택 · 좌드래그 박스 선택 · 우클릭 빈 전장 이동 · 우클릭 적 일점사
   - 업글 6종(공격/방어/공속/치명타/뽑기확률/인구수 확장) · 관리 5종 · 배속 1x/2x/3x
   - Round 1 시작 → 섹터 방어선 교전 → 돌파 → TOP10/공지 → 새로고침 후 이어하기(v7)
@@ -33,7 +33,7 @@ UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/159 Mobile Safar
 os.makedirs(SHOT, exist_ok=True)
 
 errors = []
-SECTOR_ANCHOR = {1: (22, 2), 2: (1, 12), 3: (1, 6), 4: (9, 6)}   # 각 코너 섹터의 방어 지점(앵커)
+SECTOR_ANCHOR = {1: (35, 2), 2: (2, 20), 3: (2, 11), 4: (16, 11)}   # 각 5×5 코너 섹터의 방어 지점(앵커)
 
 
 def hook(page, tag):
@@ -116,6 +116,28 @@ def cmd(page, obj):
     page.evaluate("o => Net.send(o)", obj)
 
 
+def fit_metrics(page):
+    """fitView 검증 — 전체 맵이 캔버스 안, 상단 HUD(배지·자원·접속자·속도) 아래에 겹치지 않고 들어오는지."""
+    return page.evaluate("""() => {
+        const cv = document.getElementById('game');
+        const o = View.layoutOffset(cv), ow = cv.offsetWidth, oh = cv.offsetHeight;
+        const a = Renderer.worldToScreen(0, 0), b = Renderer.worldToScreen(MAP.ZW, MAP.ZH);
+        let hudB = 0;
+        for (const id of ['stageBadge', 'resHud', 'onlineBar', 'speedBar', 'specBar']) {
+            const el = document.getElementById(id);
+            if (!el || el.classList.contains('hidden') || getComputedStyle(el).display === 'none') continue;
+            const e = View.layoutOffset(el);
+            const lx = e.x - o.x, ly = e.y - o.y, w = el.offsetWidth, h = el.offsetHeight;
+            if (w <= 0 || h <= 0) continue;
+            if (lx + w <= 1 || lx >= ow - 1) continue;       // 가로로 캔버스 밖
+            if (ly + h <= 1) continue;                         // 탑바 안(캔버스 위)
+            hudB = Math.max(hudB, ly + h);
+        }
+        return { ow, oh, z: Renderer.zoom(), fit: Math.min(ow / MAP.ZW, oh / MAP.ZH),
+                 a: [a.x, a.y], b: [b.x, b.y], hudB, tile: Math.round(32 * Renderer.zoom()) };
+    }""")
+
+
 def sector_bar_text(page):
     return page.evaluate("""() => [...document.querySelectorAll('#secBar .secBtn')].map(b => ({
         id: b.id, on: b.classList.contains('on'), full: b.classList.contains('full'),
@@ -141,7 +163,7 @@ def free_sector_tiles(page, sec):
 def place_in_sector(page, keys, sectors=(4, 3, 2, 1), wait_ms=0, anchors=None):
     """섹터 한도를 지키며 지정 섹터 순서로 유닛을 소환한다 (서버 스냅샷 반영을 기다려 안정적)."""
     done = []
-    anc = {1: (22, 2), 2: (1, 12), 3: (1, 6), 4: (9, 6)}
+    anc = {1: (35, 2), 2: (2, 20), 3: (2, 11), 4: (16, 11)}
     if anchors:
         anc.update(anchors)
     axs = [0] + [anc[i][0] for i in (1, 2, 3, 4)]
@@ -293,27 +315,44 @@ def main():
             bld: G.buildable.flat().filter(Boolean).length, wlk: G.walkable.flat().filter(Boolean).length,
         })""")
         print("   맵:", {k: mapsz[k] for k in ("gx", "gy", "spawn", "exit", "tiles", "bld", "wlk")})
-        assert (mapsz["gx"], mapsz["gy"]) == (24, 15), mapsz
-        assert mapsz["spawn"] == [0, 0] and mapsz["exit"] == [12, 6], ("입구=왼쪽 위 끝 · 코어=안쪽 중앙", mapsz["spawn"], mapsz["exit"])
+        assert (mapsz["gx"], mapsz["gy"]) == (38, 24), mapsz
+        assert mapsz["spawn"] == [0, 0] and mapsz["exit"] == [20, 11], ("입구=왼쪽 위 끝 · 코어=안쪽 중앙", mapsz["spawn"], mapsz["exit"])
         lay_rows = mapsz["lay"].split("/")
-        assert len(lay_rows) == 15 and all(len(r) == 24 for r in lay_rows)
-        assert lay_rows[0] == "S" + "." * 23, lay_rows[0]
-        assert lay_rows[3] == "#" * 21 + "..." and lay_rows[4] == "#" * 21 + "...", (lay_rows[3], lay_rows[4])
-        assert lay_rows[5] == "." * 14 + "#" * 7 + "...", lay_rows[5]
-        assert lay_rows[6] == "." * 12 + "E" + "." + "#" * 7 + "...", lay_rows[6]
-        assert lay_rows[8] == "..." + "#" * 18 + "...", lay_rows[8]
-        assert lay_rows[11] == "." * 24 and lay_rows[13] == "." * 24 and lay_rows[14] == "#" * 24
+        assert len(lay_rows) == 24 and all(len(r) == 38 for r in lay_rows)
+        assert lay_rows[0] == "S" + "." * 37, lay_rows[0]
+        assert lay_rows[3] == "." * 38 and lay_rows[4] == "." * 38, (lay_rows[3], lay_rows[4])
+        assert lay_rows[5] == "#" * 33 + "." * 5 and lay_rows[8] == "#" * 33 + "." * 5, (lay_rows[5], lay_rows[8])
+        assert lay_rows[9] == "." * 22 + "#" * 11 + "." * 5, lay_rows[9]
+        assert lay_rows[11] == "." * 20 + "E" + "." + "#" * 11 + "." * 5, lay_rows[11]
+        assert lay_rows[14] == "." * 5 + "#" * 28 + "." * 5, lay_rows[14]
+        assert lay_rows[18] == "." * 38 and lay_rows[22] == "." * 38 and lay_rows[23] == "#" * 38
         assert "p" not in mapsz["lay"]
-        # 섹터 그리드 서버 == 클라이언트 == art.js (코너 정사각형 3×3 4곳)
-        exp_sector = "/".join([
-            "0" * 21 + "1" * 3, "0" * 21 + "1" * 3, "0" * 21 + "1" * 3,
-            "0" * 24, "0" * 24,
-            "3" * 3 + "0" * 5 + "4" * 3 + "0" * 13, "3" * 3 + "0" * 5 + "4" * 3 + "0" * 13, "3" * 3 + "0" * 5 + "4" * 3 + "0" * 13,
-            "0" * 24, "0" * 24, "0" * 24,
-            "2" * 3 + "0" * 21, "2" * 3 + "0" * 21, "2" * 3 + "0" * 21, "0" * 24])
+        # 섹터 그리드 서버 == 클라이언트 == art.js (5×5 코너 정사각형 4곳)
+        exp_sector = "/".join(
+            ["0" * 33 + "1" * 5] * 5 + ["0" * 38] * 4 +
+            ["3" * 5 + "0" * 9 + "4" * 5 + "0" * 19] * 5 + ["0" * 38] * 4 +
+            ["2" * 5 + "0" * 33] * 5 + ["0" * 38])
         assert mapsz["smap"] == exp_sector and mapsz["artSec"] == exp_sector, "섹터 그리드 불일치 (sim ↔ main ↔ art)"
-        assert (mapsz["bld"], mapsz["wlk"]) == (36, 219), (mapsz["bld"], mapsz["wlk"])
-        assert len(mapsz["smap"].split("/")) == 15
+        assert (mapsz["bld"], mapsz["wlk"]) == (100, 575), (mapsz["bld"], mapsz["wlk"])
+        assert len(mapsz["smap"].split("/")) == 24
+        # ---- fitView: 전체 맵이 캔버스 안, 상단 HUD 아래에 들어온다 ----
+        fm = fit_metrics(page)
+        print("   fitView(데스크톱):", fm)
+        assert fm["a"][0] >= -2 and fm["a"][1] >= fm["hudB"] - 2, ("맵 왼쪽/위가 HUD에 가리지 않음", fm)
+        assert fm["b"][0] <= fm["ow"] + 2 and fm["b"][1] <= fm["oh"] + 2, ("맵 오른쪽/아래가 캔버스 안", fm)
+        assert fm["z"] >= fm["fit"] * 0.85, ("전장이 화면에 꽤 크게 채워짐", fm)
+        assert fm["tile"] >= 16, ("타일 크기", fm)
+        # 우측 패널·하단 콘솔 슬림화 (전장 캔버스를 넓게)
+        panels = page.evaluate("""() => {
+            const rp = document.getElementById('rankPanel').getBoundingClientRect();
+            const con = document.getElementById('console').getBoundingClientRect();
+            const st = document.getElementById('stage').getBoundingClientRect();
+            return { rankW: Math.round(rp.width), conH: Math.round(con.height), stageW: Math.round(st.width), stageH: Math.round(st.height) };
+        }""")
+        print("   패널 크기:", panels)
+        assert panels["rankW"] <= 220, ("PC 우측 패널 슬림(≤220px)", panels)
+        assert panels["conH"] <= 190, ("하단 콘솔 높이 슬림(≤190px)", panels)
+        assert panels["stageW"] >= 1000 and panels["stageH"] >= 540, ("전장 캔버스 확보", panels)
 
         mm = page.evaluate("""() => {
             const el = document.getElementById('minimap'), w = document.getElementById('miniWrap');
@@ -433,7 +472,7 @@ def main():
         page.click("#cmdCard .cmdBtn:nth-child(3)")      # 질럿
         page.wait_for_timeout(200)
         assert page.evaluate("() => G.buildMode && G.buildMode.kind === 'unit'")
-        click_tile(page, 22, 2)                            # 1섹터 오른쪽 위 코너(맨 아래 줄 — HUD 가리지 않는 타일)
+        click_tile(page, 35, 2)                            # 1섹터(5×5) 중앙 타일 — fitView 로 HUD 아래에 다 보인다
         page.wait_for_timeout(450)
         st_b2 = state(page)
         assert st_b2["me"]["un"] == st_b["me"]["un"] + 1, "상점 유닛 배치 실패"
@@ -443,7 +482,7 @@ def main():
         page.wait_for_timeout(250)
         shot(page, "03_built")
         # 절벽 벽 클릭 거부 (섹터와 떨어진 벽)
-        click_tile(page, 14, 4); page.wait_for_timeout(350)
+        click_tile(page, 10, 5); page.wait_for_timeout(350)
         assert state(page)["me"]["un"] == st_b2["me"]["un"], "절벽 벽에는 배치되면 안 됨"
         assert "절벽" in page.inner_text("#toasts") or "놓을 수" in page.inner_text("#toasts"), page.inner_text("#toasts")
         # 입구(왼쪽 위 끝) 바로 앞 거부
@@ -452,7 +491,7 @@ def main():
         assert state(page)["me"]["un"] == st_b2["me"]["un"], "입구 바로 앞에는 배치되면 안 됨"
         # 코어 주변(일반 통로) 거부
         page.evaluate("() => G.doCommand({k:'summon', key:'marine'})"); page.wait_for_timeout(200)
-        click_tile(page, 12, 5); page.wait_for_timeout(350)
+        click_tile(page, 19, 11); page.wait_for_timeout(350)
         assert state(page)["me"]["un"] == st_b2["me"]["un"], "코어 주변에는 배치되면 안 됨"
         page.keyboard.press("Escape"); page.wait_for_timeout(150)
 
@@ -573,7 +612,7 @@ def main():
         assert abs(moved_u[2] - dx_t) < 0.01 and abs(moved_u[3] - dy_t) < 0.01, ("우클릭 이동 실패", moved_u, empty_t)
         shot(page, "03e_moved")
         # 우클릭 벽 → 이동 거부
-        right_click_tile(page, 10.5, 4.5); page.wait_for_timeout(350)
+        right_click_tile(page, 10.5, 5.5); page.wait_for_timeout(350)
         moved_u2 = [u for u in state(page)["units"] if u[0] == u0[0]][0]
         assert abs(moved_u2[2] - dx_t) < 0.01 and abs(moved_u2[3] - dy_t) < 0.01, "벽으로의 이동이 거부되어야 함"
         assert "지형" in page.inner_text("#toasts") or "절벽" in page.inner_text("#toasts"), page.inner_text("#toasts")
@@ -611,13 +650,13 @@ def main():
         u_after = [u for u in st_mv2["units"] if u[0] == u_in3[0]][0]
         assert abs(u_after[2] - (free3[0] + 0.5)) < 0.01 and abs(u_after[3] - (free3[1] + 0.5)) < 0.01, ("같은 섹터 내 이동 허용", u_after, free3)
 
-        # 박스 선택: 왼쪽 안쪽 코너(3섹터, x 0..2 · y 5..7)에 있는 유닛을 좌드래그로 선택
+        # 박스 선택: 왼쪽 안쪽 코너(3섹터, x 0..4 · y 9..13)에 있는 유닛을 좌드래그로 선택
         page.wait_for_timeout(500)
         box_units = page.evaluate("""() => (G.me.units || []).filter(u => G.smap[Math.floor(u.y)][Math.floor(u.x)] === 3).map(u => [u.id, u.x, u.y])""")
         print("   박스 선택 대상(3섹터):", box_units)
         assert len(box_units) >= 2, box_units
-        a = client_xy_world(page, 0.2, 4.8)
-        b = client_xy_world(page, 3.2, 8.2)
+        a = client_xy_world(page, 0.2, 8.8)
+        b = client_xy_world(page, 5.2, 14.2)
         page.mouse.move(a["x"], a["y"]); page.mouse.down(); page.mouse.move((a["x"]+b["x"])/2, (a["y"]+b["y"])/2, steps=4)
         page.mouse.move(b["x"], b["y"], steps=4); page.wait_for_timeout(120)
         shot(page, "03c_box_select")
@@ -629,7 +668,7 @@ def main():
         # 다중 선택 유닛을 우클릭으로 3섹터 안 다른 위치로 이동 (같은 섹터 → 한도 무관)
         far_empty = page.evaluate("""() => {
             const out = [];
-            for (let y = 5; y <= 7; y++) for (let x = 0; x <= 2; x++)
+            for (let y = 9; y <= 13; y++) for (let x = 0; x <= 4; x++)
                 if (G.buildable[y][x] && G.smap[y][x] === 3 && !G.myUnitsAt.has(x + ',' + y)) out.push([x, y]);
             return out.length ? out[out.length - 1] : null;
         }""")
@@ -676,8 +715,8 @@ def main():
         on_track = page.evaluate("() => (G.me.monsters || []).every(m => G.walkable[Math.floor(m.y)][Math.floor(m.x)])")
         assert on_track, "모든 적은 전장 바닥 위"
         # 박스 선택(3섹터 방어선) + 우클릭 적 일점사 (움직이는 적은 타이밍에 따라 빗나갈 수 있어 최대 3회 시도)
-        a = client_xy_world(page, 0.2, 4.8)
-        b = client_xy_world(page, 3.2, 8.2)
+        a = client_xy_world(page, 0.2, 8.8)
+        b = client_xy_world(page, 5.2, 14.2)
         page.mouse.move(a["x"], a["y"]); page.mouse.down(); page.mouse.move(b["x"], b["y"], steps=5); page.mouse.up()
         page.wait_for_timeout(300)
         sel_now = state(page)["sel"]
@@ -720,10 +759,10 @@ def main():
         assert "영빈" in sp_top and re.search(r"[RF]\d+", sp_top), sp_top
         shot(page, "05_after_stage1")
 
-        # ---- 새로고침 후 이어하기 (v7) ----
+        # ---- 새로고침 후 이어하기 (v8) ----
         page.evaluate("() => Save.write(G, true)")
         page.wait_for_timeout(300)
-        assert page.evaluate("() => localStorage.getItem('sd_solo_v7') !== null")
+        assert page.evaluate("() => localStorage.getItem('sd_solo_v8') !== null")
         page.reload(wait_until="load")
         page.wait_for_timeout(1400)
         assert "이어하기" in page.inner_text("#continueBtn") and "Round 2" in page.inner_text("#continueBtn"), page.inner_text("#continueBtn")
@@ -884,15 +923,15 @@ def main():
         metrics = {"top_n": 0, "top_spread": 0.0, "top_maxOff": 0.0, "right_n": 0, "right_maxOff": 0.0,
                    "bottom_n": 0, "bottom_maxOff": 0.0, "left_n": 0, "left_maxOff": 0.0,
                    "inner_n": 0, "inner_maxOff": 0.0, "leftMove": 0, "rightMove": 0, "bad": 0}
-        t_end = time.time() + 42.0
+        t_end = time.time() + 80.0
         while time.time() < t_end:
             m = wp.evaluate("""() => {
                 const ms = (G.me.monsters || []);
-                const top = ms.filter(q => q.y < 3.0 && q.x > 1.5 && q.x < 20.5);         // 1섹터 상단 가로 (중심 y=1.5)
-                const right = ms.filter(q => q.x > 21 && q.y > 3.5 && q.y < 10.5);         // 2섹터 오른쪽 세로 (중심 x=22.5)
-                const bottom = ms.filter(q => q.y > 10.5 && q.x > 3.5 && q.x < 20.5);      // 3섹터 하단 가로 (중심 y=12.5)
-                const left = ms.filter(q => q.x < 3.0 && q.y > 7.5 && q.y < 11.5);         // 4섹터 왼쪽 세로 (중심 x=1.5)
-                const inner = ms.filter(q => q.y > 4.5 && q.y < 8.5 && q.x < 13.0 && q.x > 2.5);  // 4섹터 안쪽 통로 (중심 y=6.5)
+                const top = ms.filter(q => q.y < 5.0 && q.x > 2.5 && q.x < 31.5);          // 1섹터 상단 가로 (중심 y=2.5)
+                const right = ms.filter(q => q.x > 33.0 && q.y > 5.5 && q.y < 17.5);        // 2섹터 오른쪽 세로 (중심 x=35.5)
+                const bottom = ms.filter(q => q.y > 18.0 && q.x > 5.5 && q.x < 32.5);       // 3섹터 하단 가로 (중심 y=20.5)
+                const left = ms.filter(q => q.x < 5.0 && q.y > 14.5 && q.y < 17.5);         // 4섹터 왼쪽 세로 (중심 x=2.5)
+                const inner = ms.filter(q => q.y > 9.0 && q.y < 14.0 && q.x > 5.5 && q.x < 13.5);  // 4섹터 안쪽 통로 (중심 y=11.5)
                 const mov = ms.filter(q => Math.abs(q.vx || 0) > 0.6);
                 let bad = 0;
                 for (const q of mov) {
@@ -914,28 +953,28 @@ def main():
                 if len(arr) >= 4:
                     metrics[key_n] = max(metrics[key_n], len(arr))
                     metrics[key_off] = max(metrics[key_off], max(abs(v - center) for v in arr))
-            upd("top_n", "top_maxOff", m["top"], 1.5)
-            upd("right_n", "right_maxOff", m["right"], 22.5)
-            upd("bottom_n", "bottom_maxOff", m["bottom"], 12.5)
-            upd("left_n", "left_maxOff", m["left"], 1.5)
-            upd("inner_n", "inner_maxOff", m["inner"], 6.5)
+            upd("top_n", "top_maxOff", m["top"], 2.5)
+            upd("right_n", "right_maxOff", m["right"], 35.5)
+            upd("bottom_n", "bottom_maxOff", m["bottom"], 20.5)
+            upd("left_n", "left_maxOff", m["left"], 2.5)
+            upd("inner_n", "inner_maxOff", m["inner"], 11.5)
             if len(m["top"]) >= 3:
                 metrics["top_spread"] = max(metrics["top_spread"], max(m["top"]) - min(m["top"]))
             metrics["leftMove"] += m["leftMove"]
             metrics["rightMove"] += m["rightMove"]
             metrics["bad"] += m["bad"]
-            if (metrics["top_n"] >= 4 and metrics["top_spread"] >= 1.2 and metrics["leftMove"] >= 15
+            if (metrics["top_n"] >= 4 and metrics["top_spread"] >= 2.2 and metrics["leftMove"] >= 15
                     and metrics["rightMove"] >= 15 and metrics["bad"] == 0 and metrics["bottom_n"] >= 4
                     and metrics["left_n"] >= 4 and metrics["inner_n"] >= 4 and metrics["right_n"] >= 4):
                 break
             wp.wait_for_timeout(160)
         print("   사각 소용돌이 행군:", metrics)
-        assert metrics["top_n"] >= 4 and metrics["top_spread"] >= 1.2, metrics
-        assert metrics["top_maxOff"] <= 0.95, ("1섹터 중앙선 이탈", metrics)
-        assert metrics["right_n"] >= 4 and metrics["right_maxOff"] <= 0.95, ("2섹터 오른쪽 세로", metrics)
-        assert metrics["bottom_n"] >= 4 and metrics["bottom_maxOff"] <= 0.95, ("3섹터 하단 가로", metrics)
-        assert metrics["left_n"] >= 4 and metrics["left_maxOff"] <= 0.95, ("4섹터 왼쪽 세로", metrics)
-        assert metrics["inner_n"] >= 4 and metrics["inner_maxOff"] <= 0.95, ("4섹터 안쪽 통로", metrics)
+        assert metrics["top_n"] >= 4 and metrics["top_spread"] >= 2.2, metrics
+        assert metrics["top_maxOff"] <= 1.95, ("1섹터 중앙선 이탈", metrics)
+        assert metrics["right_n"] >= 4 and metrics["right_maxOff"] <= 1.95, ("2섹터 오른쪽 세로", metrics)
+        assert metrics["bottom_n"] >= 4 and metrics["bottom_maxOff"] <= 1.95, ("3섹터 하단 가로", metrics)
+        assert metrics["left_n"] >= 4 and metrics["left_maxOff"] <= 1.95, ("4섹터 왼쪽 세로", metrics)
+        assert metrics["inner_n"] >= 4 and metrics["inner_maxOff"] <= 1.95, ("4섹터 안쪽 통로", metrics)
         assert metrics["leftMove"] >= 15 and metrics["rightMove"] >= 15, ("좌우 이동 표본 부족", metrics)
         assert metrics["bad"] == 0, ("이동 방향과 스프라이트 반전 불일치", metrics)
         shot(wp, "25_centerline_march")
@@ -957,8 +996,11 @@ def main():
         print("   입장 후 view:", pv2)
         assert pv2["land"] is True and pv2["rotated"] is True, "폰 세로 → 가로(90도 회전) 플레이"
         assert await_land_layout(m), "가로 레이아웃(맵 왼쪽 · 레일 오른쪽)"
-        mfit = m.evaluate("""() => { const b = document.getElementById('game'); return { z: Renderer.zoom(), fit: Math.min(b.offsetWidth / MAP.ZW, b.offsetHeight / MAP.ZH), tile: Math.round(32 * Renderer.zoom()) }; }""")
-        assert mfit["z"] >= mfit["fit"] * 0.96
+        mfit = fit_metrics(m)
+        print("   fitView(모바일 회전/가로):", mfit)
+        assert mfit["a"][0] >= -2 and mfit["a"][1] >= mfit["hudB"] - 2, ("회전 화면: 맵이 HUD 에 가리지 않음", mfit)
+        assert mfit["b"][0] <= mfit["ow"] + 2 and mfit["b"][1] <= mfit["oh"] + 2, ("회전 화면: 맵 전체가 캔버스 안", mfit)
+        assert mfit["tile"] >= 11, ("회전 화면 타일 크기", mfit)
         shot(m, "11_mobile_play_rot", rotate=True)
         # 회전 상태 터치: 유닛 배치 → 탭 선택 → 빈 칸 탭 이동
         cmd(m, {"t": "grant", "m": 3000}); m.wait_for_timeout(350)
@@ -966,17 +1008,17 @@ def main():
         m.wait_for_timeout(250)
         m.evaluate("() => G.doCommand({k:'summon', key:'marine'})")
         m.wait_for_timeout(300)
-        click_tile(m, 9, 6, mobile=True)
+        click_tile(m, 16, 11, mobile=True)
         m.wait_for_timeout(700)
         m.evaluate("() => { G.buildMode = null; HUD.hint(''); }")
         placed = m.evaluate("() => (G.me.units || []).map(u => [u.id, Math.floor(u.x), Math.floor(u.y)])")
         print("   회전 배치:", placed)
-        assert any(p[1] == 9 and p[2] == 6 for p in placed), ("회전 상태 터치 배치 실패", placed)
-        click_tile(m, 9, 6, mobile=True); m.wait_for_timeout(350)
+        assert any(p[1] == 16 and p[2] == 11 for p in placed), ("회전 상태 터치 배치 실패", placed)
+        click_tile(m, 16, 11, mobile=True); m.wait_for_timeout(350)
         assert "마린" in m.inner_text("#selName"), m.inner_text("#selName")
-        click_tile(m, 8, 6, mobile=True); m.wait_for_timeout(600)
+        click_tile(m, 15, 11, mobile=True); m.wait_for_timeout(600)
         moved = m.evaluate("() => (G.me.units || []).map(u => [u.id, Math.floor(u.x), Math.floor(u.y)])")
-        assert any(p[1] == 8 and p[2] == 6 for p in moved), ("회전 상태 탭 이동 실패", moved)
+        assert any(p[1] == 15 and p[2] == 11 for p in moved), ("회전 상태 탭 이동 실패", moved)
         shot(m, "12_mobile_built_rot", rotate=True)
         mctx.close()
 
@@ -1025,7 +1067,14 @@ def main():
         assert lay["railInside"], ("맵 오른쪽에 레일", lay)
         assert lay["card"][0] > 60 and lay["card"][1] >= 60, ("커맨드 카드 터치 크기", lay)
         assert lay["nextVisible"], "가로에서도 다음 웨이브 예고"
-        assert lay["tile"] >= 18, ("가로 타일 크기", lay)
+        assert lay["tile"] >= 11, ("가로 타일 크기", lay)
+        # 우측 레일 폭 슬림화 (화면의 30% 안팎) + fitView: 맵 전체가 상단 HUD 아래 캔버스 안에 들어온다
+        assert 230 <= lay["con"][1] <= 272, ("모바일 가로 레일 폭 슬림(240~265)", lay["con"])
+        lmf = fit_metrics(l)
+        print("   fitView(모바일 가로):", lmf)
+        assert lmf["a"][0] >= -2 and lmf["a"][1] >= lmf["hudB"] - 2, ("모바일 가로: 맵이 HUD 아래", lmf)
+        assert lmf["b"][0] <= lmf["ow"] + 2 and lmf["b"][1] <= lmf["oh"] + 2, ("모바일 가로: 맵 전체가 캔버스 안", lmf)
+        assert lmf["z"] >= lmf["fit"] * 0.80, ("모바일 가로: 전장이 화면에 꽤 크게 채워짐", lmf)
         assert lay["miniHidden"], "모바일 가로에서는 미니맵을 숨긴다 (공간 효율)"
         assert lay["selectAll"] and "전체 선택" in lay["selectAllTxt"], ("전체 선택 버튼", lay)
         assert lay["online"][2] > 120 and lay["online"][3] >= 18, ("상단 접속자 바", lay["online"])
@@ -1056,25 +1105,25 @@ def main():
         l.wait_for_timeout(300)
         l.evaluate("() => G.doCommand({k:'summon', key:'torrasque'})")
         l.wait_for_timeout(250)
-        click_tile(l, 0, 6, mobile=True); l.wait_for_timeout(600)
+        click_tile(l, 1, 11, mobile=True); l.wait_for_timeout(600)
         l.evaluate("() => G.doCommand({k:'summon', key:'tank'})")
         l.wait_for_timeout(250)
-        click_tile(l, 1, 6, mobile=True); l.wait_for_timeout(600)
+        click_tile(l, 2, 11, mobile=True); l.wait_for_timeout(600)
         l.evaluate("() => G.doCommand({k:'summon', key:'marine'})")
         l.wait_for_timeout(250)
-        click_tile(l, 2, 6, mobile=True); l.wait_for_timeout(600)
+        click_tile(l, 3, 11, mobile=True); l.wait_for_timeout(600)
         l.evaluate("() => { G.buildMode = null; HUD.hint(''); G.sel = null; }")
         lunits = l.evaluate("() => (G.me.units || []).map(u => [u.id, u.key, Math.floor(u.x), Math.floor(u.y), G.smap[Math.floor(u.y)][Math.floor(u.x)]])")
         print("   가로 배치:", lunits)
         assert len(lunits) == 3 and all(u[4] == 3 for u in lunits), lunits
         assert "3/5" in l.inner_text("#sec3"), l.inner_text("#sec3")
         # 1) 유닛 탭 선택
-        click_tile(l, 0, 6, mobile=True); l.wait_for_timeout(350)
+        click_tile(l, 1, 11, mobile=True); l.wait_for_timeout(350)
         assert "토라스크" in l.inner_text("#selName"), l.inner_text("#selName")
         # 2) 빈 전장 칸 탭 → 즉시 이동
-        click_tile(l, 0, 5, mobile=True); l.wait_for_timeout(650)
+        click_tile(l, 1, 10, mobile=True); l.wait_for_timeout(650)
         after_move = l.evaluate("() => (G.me.units || []).map(u => [u.id, Math.floor(u.x), Math.floor(u.y)])")
-        assert any(p[1] == 0 and p[2] == 5 for p in after_move), ("모바일 탭 이동 실패", after_move)
+        assert any(p[1] == 1 and p[2] == 10 for p in after_move), ("모바일 탭 이동 실패", after_move)
         # 3) 전체 선택 버튼 → 3기 모두 선택
         tap_el(l, "#btnSelectAll"); l.wait_for_timeout(400)
         sel_all = l.evaluate("() => G.sel")
@@ -1083,9 +1132,9 @@ def main():
         assert "3기 선택" in l.inner_text("#selName"), l.inner_text("#selName")
         shot(l, "24_mobile_select_all")
         # 4) 다중 선택 상태에서 빈 칸 탭 → 일괄 이동 (같은 3섹터)
-        click_tile(l, 1, 5, mobile=True); l.wait_for_timeout(700)
+        click_tile(l, 2, 10, mobile=True); l.wait_for_timeout(700)
         after_move2 = l.evaluate("() => (G.me.units || []).map(u => [Math.floor(u.x), Math.floor(u.y)])")
-        assert any(p == [1, 5] for p in after_move2), ("모바일 다중 이동 실패", after_move2)
+        assert any(p == [2, 10] for p in after_move2), ("모바일 다중 이동 실패", after_move2)
         tap_el(l, "#btnSelectAll"); l.wait_for_timeout(300)
         assert l.evaluate("() => !G.sel"), "전체 선택 토글 해제 실패"
         # 5) 적 탭 → 일점사 (웨이브 시작 후) — 전체 선택으로 3기 선택
