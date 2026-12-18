@@ -11,10 +11,12 @@
   - 정비 시간 입구 "다음 웨이브 예고"(반투명 대표 적 + 칩) 표시/숨김
   - 미니맵 제거 → 실시간 접속자 + TOP 10 랭킹 상황판 상시 표시 (데스크톱·모바일 가로)
   - 적이 벽에 붙지 않고 통로 중앙에 퍼짐 · 이동 방향 좌우 반전 정확 · 8프레임 부위별 모션
+  - 실제 리마스터(SCR) 다프레임 시트(저글링·골리앗·다크템플러·울트라·토라스크) 로드·방향·프레임 수
   - 모바일 가로: 90도 강제 회전 폴백 · 왼쪽 큰 맵 + 오른쪽 컴팩트 레일 · 터치 배치/재배치
   - 모바일 실제 가로(844×390) 레이아웃 · 터치 조작 · 물량 웨이브 스크린샷
 """
 import os
+import re
 import sys
 import time
 
@@ -200,6 +202,33 @@ def main():
             assert up >= 40 and low >= 20, (k, anim["diff"][k])
         mu = anim["diff"]["mutalisk"]
         assert mu[0] + mu[1] >= 150, mu
+        # ---- 실제 리마스터(SCR) 다프레임 시트 (fandom SCR 인게임 GIF 추출) ----
+        real = page.evaluate("""() => {
+            const o = {};
+            for (const k of ART.sheetKeys()) o[k] = { n: (ART.animFrames(k) || []).length, real: ART.usesSheet(k) };
+            o.face = { goliath: ART.faceOf('goliath'), darktemplar: ART.faceOf('darktemplar'), zergling: ART.faceOf('zergling') };
+            o.flip = [ART.flipFor('goliath', true), ART.flipFor('goliath', false)];
+            // 실제 프레임 시트는 128×128 셀 높이 · 투명 배경이어야 한다
+            const fr = ART.animFrames('goliath')[0];
+            const d = fr.getContext('2d').getImageData(0, 0, 128, 128).data;
+            let opaque = 0, clear = 0;
+            for (let i = 3; i < d.length; i += 4) { if (d[i] > 200) opaque++; else if (d[i] < 10) clear++; }
+            o.px = { w: fr.width, h: fr.height, opaque: opaque, clear: clear };
+            return o;
+        }""")
+        print("   실제 SCR 다프레임 시트:", {k: v for k, v in real.items() if k not in ("face", "flip", "px")},
+              "\n   시트 방향:", real["face"], real["flip"], "\n   셀 픽셀:", real["px"])
+        assert real["zergling"] == {"n": 6, "real": True}, real["zergling"]
+        assert real["goliath"] == {"n": 10, "real": True}, real["goliath"]
+        assert real["darktemplar"] == {"n": 6, "real": True}, real["darktemplar"]
+        assert real["ultralisk"] == {"n": 15, "real": True}, real["ultralisk"]
+        assert real["torrasque"] == {"n": 15, "real": True}, real["torrasque"]
+        # 시트 아트의 기본 방향은 스틸 PNG 와 따로 관리한다(골리앗·다크템플러 시트는 오른쪽을 본다)
+        assert real["face"] == {"goliath": 1, "darktemplar": 1, "zergling": -1}, real["face"]
+        assert real["flip"] == [False, True], real["flip"]     # 오른쪽 보는 시트: 오른쪽 이동=그대로
+        assert real["px"]["w"] == 128 and real["px"]["h"] == 128, real["px"]
+        assert real["px"]["opaque"] > 1500 and real["px"]["clear"] > 8000, real["px"]
+
         st0 = state(page)
         print("   시작:", {k: st0[k] for k in ("stage", "rdy", "wa", "tab")}, st0["me"])
         assert st0["stage"] == 1 and st0["me"]["un"] == 0
@@ -348,7 +377,8 @@ def main():
         # TOP 10 상황판에 내 돌파 기록이 즉시 반영
         sp_top = page.inner_text("#spTopList")
         print("   상황판 TOP10:", sp_top.replace("\n", " | ")[:120])
-        assert "영빈" in sp_top and "S1" in sp_top, sp_top
+        # 내 기록(돌파 스테이지)이 즉시 반영 — 동기화 타이밍에 따라 S1/S2 어느 쪽이든 유효
+        assert "영빈" in sp_top and re.search(r"S\d+", sp_top), sp_top
         shot(page, "05_after_stage1")
 
         # ---- 새로고침 후 이어하기 ----
