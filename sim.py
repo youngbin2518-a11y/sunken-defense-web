@@ -1,5 +1,13 @@
 """
-개인 물량막기 (MASS DEFENSE) — 서버 권위 시뮬레이션.
+개인 물량막기 5.0 (MASS DEFENSE) — 서버 권위 시뮬레이션.
+
+5.0 「3구역 개편」 — 화면/미니맵을 3개 구역으로 분리한다:
+  · ⚔️ 방어 전투 구역(battle): 38×24 5칸 폭 사각 소용돌이 통로 + 4개 코너 5×5 섹터(1~4구역) + 생명 건물(코어)
+  · 💠 유닛 선택 구역(select): 1~4구역마다 파란 비콘 4개(= 유닛 세트 4종)가 있고, 1→2→3→4 순서로
+    각 구역의 세트 1개를 골라(총 4회 편성) 고른 즉시 해당 섹터에 병력이 자동 배치된다
+  · 🏛️ 업그레이드 건물 구역(upgrade): 테란 아머리 · 저그 에볼루션 챔버 · 프로토스 사이버네틱스 코어 ·
+    서플라이/파일런 — 전투 보상(킬·라운드 돌파)으로 얻은 자원만으로 공/방/특수 스탯을 올린다
+무한 미네랄 뽑기/상점 소환은 제거되었다(편성은 4회 비콘 선택뿐).
 
 회색 애쉬월드 오픈 전장 — 38×24 맵에 회색 절벽 벽으로 구획된 5칸 폭
 **사각 소용돌이(spiral) 통로**가 있고, 적은 그 통로 중앙선을 따라 입구에서 코어까지 행군한다.
@@ -517,33 +525,130 @@ SHOP = [
 SIDX = {s["key"]: i for i, s in enumerate(SHOP)}
 SHOP_TIERS = {t: [i for i, s in enumerate(SHOP) if s["tier"] == t] for t in (1, 2, 3, 4)}
 
+# ---------------------------------------------------------------------------
+# 5.0 — 1~4구역 유닛 세트(비콘) · 업그레이드 건물
+#   · 편성(4회): 1구역 → 2구역 → 3구역 → 4구역 순서로 각 구역의 세트 1개를 고른다
+#   · 각 세트 = 5기 (섹터 한도 5기와 같다) — 고른 즉시 해당 섹터에 자동 배치
+#   · 성장: 전투 보상(킬·라운드 돌파)으로 얻은 자원만으로 업그레이드 건물 4동에서 8종 업글
+# ---------------------------------------------------------------------------
+SET_UNITS_PER_SET = 5
+SELECT_SETS = [
+    # 1구역 — 입구에서 첫 코너(오른쪽 위). 초반부터 바로 부딪히는 자리
+    [
+        dict(id="fire", name="화염 방화 소대", tag="테란", units=[("marine", 2), ("firebat", 2), ("ghost", 1)],
+             desc="마린·파이어뱃·고스트 — 사거리 화력 + 근접 화염 스플래시"),
+        dict(id="zealot", name="질럿 선봉대", tag="프로토스", units=[("zealot", 3), ("dragoon", 2)],
+             desc="질럿 3 + 드라군 2 — 단단한 앞줄 근접과 긴 사거리"),
+        dict(id="hydra", name="히드라 사격대", tag="저그", units=[("hydralisk", 3), ("marine", 2)],
+             desc="히드라 3 + 마린 2 — 지상/공중 모두 사격"),
+        dict(id="vulture", name="벌쳐 기동대", tag="테란", units=[("vulture", 3), ("marine", 1), ("firebat", 1)],
+             desc="벌쳐 3 — 초고속 연사로 물량을 갈아낸다"),
+    ],
+    # 2구역 — 왼쪽 아래 코너
+    [
+        dict(id="dragoon", name="드라군 방진", tag="프로토스", units=[("dragoon", 3), ("zealot", 2)],
+             desc="드라군 3 + 질럿 2 — 사거리와 체력의 균형"),
+        dict(id="mech", name="기계화 소대", tag="테란", units=[("goliath", 2), ("vulture", 2), ("tank", 1)],
+             desc="골리앗·벌쳐·시즈 탱크 — 광역 포격 중심"),
+        dict(id="dark", name="다크 기습조", tag="프로토스", units=[("darktemplar", 2), ("zealot", 2), ("dragoon", 1)],
+             desc="다크 템플러 2 — 근접 스플래시 베기"),
+        dict(id="mutal", name="뮤탈 폭격대", tag="저그", units=[("mutalisk", 3), ("hydralisk", 2)],
+             desc="뮤탈 3 — 공중 연쇄 스플래시"),
+    ],
+    # 3구역 — 왼쪽 안쪽 코너
+    [
+        dict(id="lurker", name="러커 매복조", tag="저그", units=[("lurker", 2), ("hydralisk", 2), ("zergling", 1)],
+             desc="러커 2 — 통로를 따라 늘어선 적을 직선 관통"),
+        dict(id="siege", name="시즈 포격대", tag="테란", units=[("tank", 2), ("goliath", 2), ("vulture", 1)],
+             desc="시즈 탱크 2 — 초장거리 광역 포격"),
+        dict(id="reaver", name="리버 포격대", tag="프로토스", units=[("reaver", 2), ("dragoon", 2), ("zealot", 1)],
+             desc="리버 2 — 스캐럽 강력 스플래시"),
+        dict(id="archon", name="아콘 광역대", tag="프로토스", units=[("archon", 2), ("hightemplar", 1), ("dragoon", 2)],
+             desc="아콘 2 + 하이 템플러 — 플라즈마 광역과 스톰"),
+    ],
+    # 4구역 — 코어 앞 마지막 코너
+    [
+        dict(id="storm", name="스톰 성소", tag="프로토스", units=[("hightemplar", 2), ("archon", 2), ("zealot", 1)],
+             desc="하이 템플러 2 — 방어 무시 사이오닉 스톰(보스 카운터)"),
+        dict(id="ultra", name="울트라 수호대", tag="저그", units=[("torrasque", 2), ("hydralisk", 3)],
+             desc="토라스크 2 + 히드라 3 — 거대 근접 학살"),
+        dict(id="hero", name="지휘관 결전조", tag="영웅", units=[("rayner", 1), ("kerrigan", 1), ("archon", 1), ("marine", 2)],
+             desc="짐 레이너·케리건 — 영웅 2기와 함께하는 결전 편성"),
+        dict(id="fleet", name="함대 수호대", tag="테란", units=[("battlecruiser", 1), ("goliath", 2), ("marine", 2)],
+             desc="배틀크루저 — 대함 광역 폭격"),
+    ],
+]
+SELECT_SETS_NET = [
+    [dict(i=j, id=s["id"], n=s["name"], tag=s["tag"], d=s["desc"],
+          u=[[SIDX[k], c] for k, c in s["units"]]) for j, s in enumerate(opts)]
+    for opts in SELECT_SETS
+]
+
+UPG_KINDS = ("weapon", "crit", "armor", "vital", "adrenal", "special", "supply", "buff")
+UPG_NAME = {"weapon": "공격력", "crit": "화력", "armor": "방어력", "vital": "체력",
+            "adrenal": "공속", "special": "특수", "supply": "인구수 확장", "buff": "보급 버프"}
+
+# 업그레이드 건물 4동 — 건물을 클릭하면 그 건물의 업그레이드 버튼이 커맨드 카드에 뜨고,
+# 전투 보상으로 얻은 자원(미네랄)만으로 공/방/특수 스탯을 올린다.
+BUILDINGS = [
+    dict(id="armory", name="테란 아머리", short="테란 아머리", eng="Armory", race="terran", ups=["weapon", "crit"],
+         desc="공격력(+12%/Lv) · 화력(치명타 확률/피해)"),
+    dict(id="evo", name="저그 에볼루션 챔버", short="에볼루션 챔버", eng="Evolution Chamber", race="zerg", ups=["armor", "vital"],
+         desc="방어력(받는 피해·생명 건물 피해 감소) · 체력(+8%/Lv)"),
+    dict(id="cyber", name="프로토스 사이버네틱스 코어", short="사이버네틱스 코어", eng="Cybernetics Core", race="protoss", ups=["adrenal", "special"],
+         desc="공속(공격 속도 +6%/Lv) · 특수(스톰·광역·관통 피해/반경)"),
+    dict(id="pylon", name="서플라이 · 파일런", short="서플라이·파일런", eng="Supply / Pylon", race="protoss", ups=["supply", "buff"],
+         desc="인구수 확장(+5 · 전군 체력 +4%) · 보급 버프(재생·받는 피해 감소)"),
+]
+BUILDINGS_NET = [dict(i=i, id=b["id"], n=b["name"], s=b["short"], e=b["eng"], r=b["race"], ups=b["ups"], d=b["desc"])
+                 for i, b in enumerate(BUILDINGS)]
+
+
+def building_of_up(kind):
+    """업그레이드 종류 → 건물 인덱스(0~3). 없으면 0."""
+    for i, b in enumerate(BUILDINGS):
+        if kind in b["ups"]:
+            return i
+    return 0
+
 BASE_HP = 1000.0         # 중앙 생명 건물(본진) 체력 — 0이 되면 패배
-START_MIN = 700
-START_CIV = 2            # 일꾼(라운드·킬 보상 + 패시브 수입 보조)
+START_MIN = 0            # 5.0: 시작 자원 0 — 전투 보상(킬·라운드 돌파)으로만 자원을 얻는다
+START_CIV = 0            # 5.0: 일꾼 없음 (구 세이브 호환 필드만 유지)
 GAS_TO_MIN = 3          # 구(가스) 재화 → 미네랄 단일 재화 환산율 (옛 세이브 호환)
-PASSIVE_INCOME = 5.5    # 미네랄 단일 패시브 수입/초
-CIV_INCOME = 0.25        # 일꾼 1명당 추가 미네랄/초 (웨이브 중, 최대 30명분)
+PASSIVE_INCOME = 0.0     # 5.0: 패시브 수입 없음 — 전투 보상만
+CIV_INCOME = 0.0         # 5.0: 일꾼 수입 없음
 PREP_FIRST = 25.0
 PREP_NEXT = 16.0
 WAVE_MAX = 15            # Round 1 ~ Final 15 (15라운드 압축)
 TICK = 0.05
-SAVE_VERSION = 8         # v8: 5칸 통로·5×5 코너 4섹터 대형맵(38×24) — 옛 세이브는 새 판(최고 기록 유지)
+SAVE_VERSION = 9         # v9: 5.0 3구역(방어·유닛 선택 비콘·업그레이드 건물) 개편 — 옛 세이브는 새 판(최고 기록 유지)
 SPEED_SCALE = 1.25       # 통로 길이에 맞춘 적 이동속도 배율
 SPAWN_INT_EARLY = 0.32   # 스테이지 1 스폰 간격(초)
 SPAWN_INT_LATE = 0.055   # 후반 대물량 스폰 간격(초) — 250기가 화면에 가득 차도록
 CIV_PER_KILLS = 14
-ARMOR_STEP = 0.06        # 방어력 업글 1레벨당 생명 건물 피해 -6%
-MAX_ARMOR_LV = 8
-MAX_WEAPON_LV = 10
-MAX_ADRENAL_LV = 8
-MAX_CRIT_LV = 8          # 치명타 확률 업글 최대
-MAX_LUCK_LV = 6          # 뽑기 확률 강화 업글 최대
-MAX_SUPPLY_LV = 5        # 인구수 확장 업글 최대 (17 → 40)
-SUPPLY_START = 17        # 시작 인구수 상한
+ARMOR_STEP = 0.055       # 방어력 업글 1레벨당 생명 건물 피해 -5.5%
+MAX_ARMOR_LV = 10
+MAX_WEAPON_LV = 15
+MAX_ADRENAL_LV = 10
+MAX_CRIT_LV = 10         # 화력(치명타) 업글 최대
+MAX_LUCK_LV = 0          # (삭제된 뽑기 확률 업글 — 호환용 0)
+MAX_VITAL_LV = 10        # 체력 업글 최대 (에볼루션 챔버)
+MAX_SPECIAL_LV = 10      # 특수 업글 최대 (사이버네틱스 코어 — 스톰·광역·관통)
+MAX_BUFF_LV = 8          # 보급 버프 업글 최대 (서플라이/파일런 — 재생·피해 감소)
+MAX_SUPPLY_LV = 4        # 인구수 확장 업글 최대 (20 → 40)
+SUPPLY_START = 20        # 시작 인구수 상한 (4세트 × 5기 = 20기)
 SUPPLY_STEP = 5          # 인구수 확장 1레벨당 +5
 SUPPLY_MAX = 40          # 인구수 최대 상한
-GACHA_COST = {"unit": 90, "adv": 160, "hero": 250}
 SURGE_DMG = 0.012        # 웨이브 n마다 적의 생명 건물 공격력 +1.2%
+# 5.0 밸런스 — 4회 편성(총 20기) + 업그레이드만으로 15라운드를 막을 수 있게 보정
+ALLY_HP_MUL = 1.10       # 아군 유닛 최대 체력 배율
+ALLY_DMG_MUL = 1.05      # 아군 유닛 공격력 배율
+VITAL_STEP = 0.08        # 체력 업글 1레벨당 최대 체력 +8%
+SPECIAL_STEP = 0.07      # 특수 업글 1레벨당 스톰·광역·관통 피해/반경 +7%
+SPECIAL_PIERCE = 1.5     # 특수 업글 1레벨당 모든 공격의 적 방어력 관통 -1.5
+BUFF_DR = 1.5            # 보급 버프 1레벨당 아군이 받는 피해 -1.5
+BUFF_REGEN = 0.002       # 보급 버프 1레벨당 자동 재생 +0.2%/s
+SUPPLY_HP_STEP = 0.04    # 인구수 확장 1레벨당 전군 최대 체력 +4%
 ALLY_DMG_GROWTH = 0.075   # 웨이브 n마다 적이 아군 유닛에게 주는 피해 +7%
 BLOCK_R = 1.30           # 적을 멈춰 세우는 아군 유닛 저지 반경(타일) — 5칸 통로(레인 ±1.85)에서 1기는 중앙만 막고, 5×5 섹터에 2~3기를 가로로 세우면 길목이 꽉 막힌다
 BLOCK_BACK = 0.65        # 진행 방향으로 이미 이만큼 지나친 적도 뒤에서 끌어당겨 교전(헛되이 새지 않게)
@@ -670,8 +775,9 @@ def normalize_save(save):
             "v": SAVE_VERSION, "stage": 1,
             "best": _num(save.get("best"), 0, 999, max(0, stage - 1)),
             "lives": int(BASE_HP), "minerals": START_MIN,
-            "weapon": 0, "armor": 0, "adrenal": 0, "crit": 0, "luck": 0, "supply": 0, "speed": 1,
-            "civ": START_CIV, "kills": 0, "units": [],
+            "weapon": 0, "armor": 0, "adrenal": 0, "crit": 0, "vital": 0, "special": 0,
+            "luck": 0, "supply": 0, "buff": 0, "speed": 1,
+            "civ": START_CIV, "kills": 0, "picks": [-1, -1, -1, -1], "units": [],
         }
     units, useen = [], set()
     for row in (save.get("units") or [])[:MAX_UNITS]:
@@ -689,21 +795,42 @@ def normalize_save(save):
         except Exception:
             hp = 1.0
         units.append([key, gx, gy, round(hp, 2)])
+    raw_picks = save.get("picks") if isinstance(save.get("picks"), (list, tuple)) else []
+    picks = []
+    for i in range(4):
+        try:
+            v = int(raw_picks[i]) if i < len(raw_picks) else -1
+        except Exception:
+            v = -1
+        if v < 0 or v >= len(SELECT_SETS[i]):
+            v = -1
+        picks.append(v)
+    # 편성은 1→2→3→4 순서 — 중간에 비면 뒤쪽 선택은 버린다
+    hole = False
+    for i in range(4):
+        if picks[i] < 0:
+            hole = True
+        elif hole:
+            picks[i] = -1
     return {
         "v": SAVE_VERSION,
         "stage": stage,
         "best": _num(save.get("best"), 0, 999, max(0, stage - 1)),
         "lives": _num(save.get("lives"), 1, int(BASE_HP), int(BASE_HP)),
-        "minerals": _num(save.get("minerals"), 0, 99999, START_MIN) + int(_num(save.get("gas"), 0, 99999, 0) * GAS_TO_MIN),
+        "minerals": _num(save.get("minerals"), 0, 99999, START_MIN),
         "weapon": _num(save.get("weapon"), 0, MAX_WEAPON_LV, 0),
         "armor": _num(save.get("armor"), 0, MAX_ARMOR_LV, 0),
         "adrenal": _num(save.get("adrenal"), 0, MAX_ADRENAL_LV, 0),
         "crit": _num(save.get("crit"), 0, MAX_CRIT_LV, 0),
-        "luck": _num(save.get("luck"), 0, MAX_LUCK_LV, 0),
+        "vital": _num(save.get("vital"), 0, MAX_VITAL_LV, 0),
+        "special": _num(save.get("special"), 0, MAX_SPECIAL_LV, 0),
+        "luck": 0,
         "supply": _num(save.get("supply"), 0, MAX_SUPPLY_LV, 0),
+        "buff": _num(save.get("buff"), 0, MAX_BUFF_LV, 0),
         "speed": _num(save.get("speed"), 1, 3, 1),
-        "civ": _num(save.get("civ"), 0, 999, START_CIV),
+        "civ": 0,
         "kills": _num(save.get("kills"), 0, 10 ** 7, 0),
+        "picks": picks,
         "units": units,
     }
 
@@ -790,7 +917,7 @@ class Ally:
     """
     __slots__ = ("id", "key", "x", "y", "cd", "aim", "kills", "hp", "maxhp", "armor", "hit", "focus")
 
-    def __init__(self, uid, key, x, y, hp_ratio=1.0):
+    def __init__(self, uid, key, x, y, hp_ratio=1.0, hp_mult=1.0):
         spec = SHOP[SIDX[key]]
         self.id = uid
         self.key = key
@@ -799,7 +926,7 @@ class Ally:
         self.cd = 0.0
         self.aim = 0.0
         self.kills = 0
-        self.maxhp = float(spec.get("hp", 80))
+        self.maxhp = float(spec.get("hp", 80)) * ALLY_HP_MUL * max(0.2, float(hp_mult))
         self.hp = self.maxhp * max(0.05, min(1.0, hp_ratio))
         self.armor = float(spec.get("armor", 0))
         self.hit = 0.0            # 최근 피격 표시(클라이언트 붉은 깜빡임)
@@ -878,19 +1005,24 @@ class Session:
         self.lives = BASE_HP              # 중앙 생명 건물 HP (0이 되면 패배)
         self.max_lives = BASE_HP
         self.minerals = float(START_MIN)
-        self.civ = START_CIV              # 일꾼
+        self.civ = START_CIV              # 일꾼(5.0에서는 없음 — 호환 필드)
         self.kills = 0
         self.kills_to_civ = 0
         self.stage = 0
         self.alive = False
         self.started = False
         self.units = {}
+        self.fallen = []                  # 전사한 병력 (key, gx, gy) — 라운드 돌파 시 복귀
+        self.picks = [-1, -1, -1, -1]     # 1~4구역 비콘 선택: 세트 인덱스 (-1 = 미선택)
         self.weapon = 0
         self.armor_lv = 0
         self.adrenal = 0
-        self.crit = 0                     # 치명타 확률 업글
-        self.luck = 0                     # 뽑기 확률 강화 업글
-        self.supply = 0                   # 인구수 확장 업글 레벨 (17 → 40)
+        self.crit = 0                     # 화력(치명타) 업글
+        self.vital = 0                    # 체력 업글
+        self.special = 0                  # 특수 업글 (스톰·광역·관통)
+        self.buff = 0                     # 보급 버프 업글 (재생·피해 감소)
+        self.luck = 0                     # (삭제된 뽑기 확률 호환 필드)
+        self.supply = 0                   # 인구수 확장 업글 레벨 (20 → 40)
         self.speed = 1                    # 1x / 2x / 3x 배속
         self.push_cd = 0.0                # [강제 이동/정리] 쿨다운
         self.queue = []
@@ -930,15 +1062,134 @@ class Session:
         self.emit({"k": "start", "stage": stage, "max": WAVE_MAX})
 
     def begin_stage(self):
-        """플레이어가 [스테이지 시작]을 눌렀을 때 다음 웨이브를 시작한다."""
+        """플레이어가 [라운드 시작]을 눌렀을 때 다음 웨이브를 시작한다."""
         if not self.started or self.over or not self.alive:
             return "게임이 진행 중이 아닙니다"
         if self.wave_active:
             return "이미 웨이브가 진행 중입니다"
+        if not self.picks_done():
+            n = sum(1 for p in self.picks if p >= 0)
+            return "1~4구역 유닛 세트를 모두 선택하세요 (현재 %d/4 — 💠 유닛 선택 구역에서 비콘을 클릭)" % n
         self.ready = False
         self.prep = PREP_NEXT
         self.next_stage()
         return None
+
+    # -- 5.0 편성: 1→2→3→4구역 비콘(유닛 세트) 선택 ----------------------
+    def picks_done(self):
+        return all(p >= 0 for p in self.picks)
+
+    def next_pick_sector(self):
+        """지금 선택할 차례인 구역(1~4). 4회 모두 마쳤으면 0."""
+        for i, p in enumerate(self.picks):
+            if p < 0:
+                return i + 1
+        return 0
+
+    def picked_count(self):
+        return sum(1 for p in self.picks if p >= 0)
+
+    def _spawn_set_unit(self, key, sector):
+        """고른 세트의 유닛 1기를 해당 섹터 빈 타일에 자동 배치 (뒤쪽에 고르게 퍼지게)."""
+        if sector not in SECTOR_TILES:
+            return None
+        cands = [(gx, gy) for (gx, gy) in SECTOR_TILES[sector] if not self.unit_at(gx, gy)]
+        if not cands:
+            return None
+        ss = [TILE_S.get((gx, gy), 0.0) for gx, gy in SECTOR_TILES[sector]]
+        lo, hi = min(ss), max(ss)
+        span = max(1e-6, hi - lo)
+        taken = [(u.x, u.y) for u in self.units.values()]
+        best = None
+        for gx, gy in cands:
+            sv = TILE_S.get((gx, gy), 0.0)
+            late = 0.50 + 0.50 * min(1.0, max(0.0, (sv - lo) / span))   # 섹터 뒤쪽(다음 섹터·코어 쪽) 선호
+            cx, cy = gx + 0.5, gy + 0.5
+            dmin = min([(cx - ux) ** 2 + (cy - uy) ** 2 for ux, uy in taken] or [9.0])
+            score = late * (1.2 + min(dmin, 5.0))
+            if best is None or score > best[0]:
+                best = (score, gx, gy)
+        gx, gy = best[1], best[2]
+        u = Ally(self.next_unit_id(), key, gx + 0.5, gy + 0.5, 1.0, self.unit_hp_mult())
+        self.units[u.id] = u
+        return u
+
+    def pick(self, sector=None, set_idx=None):
+        """비콘(유닛 세트) 선택 — 1구역→2구역→3구역→4구역 순서로 각 1회, 총 4회."""
+        if not self.started or self.over or not self.alive:
+            return "게임이 진행 중이 아닙니다"
+        if self.wave_active:
+            return "전투 중에는 편성(비콘 선택)을 바꿀 수 없습니다"
+        nxt = self.next_pick_sector()
+        if nxt == 0:
+            return "이미 1~4구역 편성이 완료되었습니다 (총 4회 선택 완료)"
+        try:
+            sec = int(sector) if sector is not None else nxt
+        except Exception:
+            sec = nxt
+        if not (1 <= sec <= 4):
+            sec = nxt
+        if sec != nxt:
+            if self.picks[sec - 1] >= 0:
+                return "%d구역은 이미 선택했습니다 — 지금은 %d구역 차례입니다" % (sec, nxt)
+            return "편성은 1구역 → 2구역 → 3구역 → 4구역 순서입니다 (지금은 %d구역)" % nxt
+        try:
+            si = int(set_idx)
+        except Exception:
+            si = -1
+        opts = SELECT_SETS[sec - 1]
+        if si < 0 or si >= len(opts):
+            return "%d구역에 없는 유닛 세트입니다" % sec
+        s = opts[si]
+        total = sum(c for _k, c in s["units"])
+        if self.sector_count(sec) + total > self.sector_cap():
+            return "섹터 %d에 자리가 부족합니다 (%d/%d)" % (sec, self.sector_count(sec), self.sector_cap())
+        self.picks[sec - 1] = si
+        placed = []
+        for key, cnt in s["units"]:
+            for _ in range(cnt):
+                u = self._spawn_set_unit(key, sec)
+                if u is not None:
+                    placed.append(u)
+                    self.emit({"k": "summon", "x": round(u.x, 2), "y": round(u.y, 2), "uk": SIDX[u.key]})
+        self.tower_ver += 1
+        self.emit({"k": "pick", "sec": sec, "set": si, "name": s["name"],
+                   "units": [SHOP[SIDX[k]]["name"] for k, c in s["units"] for _ in range(c)],
+                   "n": len(placed), "done": 1 if self.picks_done() else 0,
+                   "next": self.next_pick_sector()})
+        return None
+
+    def revive_fallen(self):
+        """라운드 돌파 시 전사한 병력 복귀 — 4회 편성한 세트가 유지된다."""
+        if not self.fallen:
+            return 0
+        need = list(self.fallen)
+        self.fallen = []
+        n = 0
+        for key, gx, gy in need:
+            sec = sector_of(gx, gy)
+            pos = None
+            if in_bounds(gx, gy) and is_unitable(gx, gy) and not self.unit_at(gx, gy):
+                pos = (gx, gy)
+            else:
+                cands = [(TILE_S.get((x, y), 0.0), x, y) for (x, y) in SECTOR_TILES.get(sec, [])
+                         if not self.unit_at(x, y)]
+                if not cands:
+                    cands = [(TILE_S.get((x, y), 0.0), x, y) for s2 in (1, 2, 3, 4)
+                             for (x, y) in SECTOR_TILES[s2] if not self.unit_at(x, y)]
+                if not cands:
+                    self.fallen.append((key, gx, gy))
+                    continue
+                cands.sort(key=lambda q: (abs(q[1] - gx) + abs(q[2] - gy), -q[0]))
+                pos = (cands[0][1], cands[0][2])
+            u = Ally(self.next_unit_id(), key, pos[0] + 0.5, pos[1] + 0.5, 1.0, self.unit_hp_mult())
+            self.units[u.id] = u
+            self.emit({"k": "summon", "x": round(u.x, 2), "y": round(u.y, 2), "uk": SIDX[u.key]})
+            n += 1
+        if n:
+            self.tower_ver += 1
+            self.emit({"k": "revive", "n": n})
+        return n
 
     def next_wave_info(self):
         """정비 시간에 입구에 미리 보여줄 다음 라운드 정보(대표 적·수량·배지)."""
@@ -1006,12 +1257,22 @@ class Session:
         return None
 
     def supply_cap(self):
-        """현재 최대 인구수 — 시작 17, 인구수 확장 업글 1레벨당 +5 (최대 40)."""
+        """현재 최대 인구수 — 시작 20, 인구수 확장 업글 1레벨당 +5 (최대 40)."""
         return min(SUPPLY_MAX, SUPPLY_START + SUPPLY_STEP * self.supply)
 
     def supply_used(self):
         """현재 사용 인구수 (유닛 1기당 1)."""
         return len(self.units)
+
+    def unit_hp_mult(self):
+        """체력 업글(×1.08/Lv) · 인구수 확장(+4%/Lv)을 반영한 아군 최대 체력 배율."""
+        return (1.0 + VITAL_STEP) ** self.vital * (1.0 + SUPPLY_HP_STEP * self.supply)
+
+    def scale_ally_hp(self, factor):
+        """업그레이드로 전 아군 최대 체력을 같은 비율로 올린다 (현재 HP 비율 유지)."""
+        for u in self.units.values():
+            u.maxhp *= factor
+            u.hp = min(u.maxhp, u.hp * factor)
 
     def _supply_err(self):
         if len(self.units) >= self.supply_cap():
@@ -1056,27 +1317,8 @@ class Session:
         return None
 
     def summon(self, key, gx, gy):
-        """미네랄로 상점 유닛 구매·배치 (전장 어디에든 = 길막)."""
-        if key not in SIDX:
-            return "그 유닛은 살 수 없습니다"
-        spec = SHOP[SIDX[key]]
-        err = self._place_err(gx, gy)
-        if err:
-            return err
-        err = self._supply_err()
-        if err:
-            return err
-        err = self._sector_full_err(sector_of(gx, gy))
-        if err:
-            return err
-        cost = spec["cost"]
-        if not self.can_pay(cost):
-            return "미네랄이 부족합니다"
-        self.pay(cost)
-        u = Ally(self.next_unit_id(), key, gx + 0.5, gy + 0.5)
-        self.units[u.id] = u
-        self.tower_ver += 1
-        return None
+        """5.0: 상점 소환(무한 미네랄 뽑기)은 제거 — 유닛은 1~4구역 비콘(세트)으로만 편성한다."""
+        return "5.0 개편 — 유닛은 💠 유닛 선택 구역의 비콘(세트)에서만 편성합니다 (상점 소환 없음)"
 
     def move_unit(self, uid, gx, gy):
         """선택한 아군 유닛을 빈 전장 타일로 재배치 — 앞줄로 올려 길을 막을 수 있다."""
@@ -1211,76 +1453,22 @@ class Session:
         self.tower_ver += 1
         return u
 
-    # 뽑기 등급 임계값 — luck(뽑기 확률 강화) 업글이 r 을 끌어올려 상위 등급 확률을 높인다
-    GACHA_TH = {
-        "unit": ((1, 0.58), (2, 0.88), (3, 0.985), (4, 1.01)),
-        "adv": ((1, 0.12), (2, 0.62), (3, 0.97), (4, 1.01)),
-        "hero": ((2, 0.30), (3, 0.58), (4, 1.01)),
-    }
-
     def ally_regen(self):
-        """아군 자동 수리(메딕) 초당 최대 체력 회복 비율 — 방어력 업글과 시너지."""
-        return 0.004 + 0.0018 * self.armor_lv
+        """아군 자동 수리(메딕) 초당 최대 체력 회복 비율 — 방어력 업글·보급 버프와 시너지."""
+        return 0.004 + 0.0015 * self.armor_lv + BUFF_REGEN * self.buff
 
     def crit_chance(self):
-        return min(0.45, 0.05 + 0.035 * self.crit)
+        return min(0.60, 0.05 + 0.04 * self.crit)
 
-    def gacha_tier(self, kind, r):
-        """r(0~1) → 등급. luck 업글 1레벨당 r 을 +3% 밀어 상위 등급이 잘 나온다."""
-        r = min(1.0, r + 0.03 * self.luck)
-        for tier, th in self.GACHA_TH.get(kind, self.GACHA_TH["unit"]):
-            if r < th:
-                return tier
-        return 4
+    def crit_mult(self):
+        return 2.2 + 0.08 * self.crit
+
+    def special_mult(self):
+        return 1.0 + SPECIAL_STEP * self.special
 
     def gacha(self, kind="unit", sector=None):
-        """유닛 랜덤 뽑기(메인) — 일반(90) / 고급(160) / 영웅(250). 1회 = 무조건 1마리.
-
-        sector(1~4) 를 주면 그 섹터에 배치한다. 그 섹터가 가득 찼으면 빈 섹터를 자동 선택하고,
-        섹터를 생략하면 자리가 남은 섹터 중 유닛이 가장 적은 곳을 고른다.
-        """
-        if kind not in GACHA_COST:
-            kind = "unit"
-        cm = GACHA_COST[kind]
-        label = {"unit": "일반", "adv": "고급", "hero": "영웅"}.get(kind, "일반")
-        if not self.can_pay(cm):
-            return "미네랄이 부족합니다 (%s 뽑기 %d)" % (label, cm)
-        err = self._supply_err()
-        if err:
-            return err
-        sec = 0
-        try:
-            sec = int(sector) if sector is not None else 0
-        except Exception:
-            sec = 0
-        if sec not in (1, 2, 3, 4):
-            sec = 0
-        auto_sec = False
-        if sec and not self.sector_free(sec):
-            alt = self._pick_free_sector()
-            if alt is None:
-                return "모든 섹터가 가득 찼습니다 — 판매·인구수 확장으로 자리를 확보하세요"
-            sec, auto_sec = alt, True
-        elif not sec:
-            sec = self._pick_free_sector()
-            auto_sec = True
-            if sec is None:
-                return "모든 섹터가 가득 찼습니다 — 판매·인구수 확장으로 자리를 확보하세요"
-        self.pay(cm)
-        # 1번 뽑기 = 항상 유닛 1마리. 등급(티어) 확률만 뽑기 종류별로 다르다.
-        tier = self.gacha_tier(kind, random.random())
-        si = random.choice(SHOP_TIERS[tier])
-        u = self.spawn_unit_random(SHOP[si]["key"], sec)
-        if u is None:
-            self.minerals += cm
-            return "섹터 %d에 배치할 빈 타일이 없습니다" % sec
-        name = SHOP[si]["name"]
-        res = dict(kind="hero" if tier == 4 else ("rare" if tier == 3 else "unit"),
-                   text=f"미네랄 {cm} → {name}!", units=[name], n=1, tier=tier,
-                   sec=sec, auto=1 if auto_sec else 0)
-        self.emit({"k": "gacha", "res": res})
-        self.emit({"k": "summon", "x": round(u.x, 2), "y": round(u.y, 2), "uk": si})
-        return None
+        """5.0: 뽑기(무한 소환)는 제거 — 편성은 1~4구역 비콘 선택 4회뿐."""
+        return "5.0 개편 — 뽑기는 없습니다. 1~4구역 비콘에서 유닛 세트를 선택하세요 (사이드 💠 유닛 선택)"
 
     def remove_unit(self, uid):
         if uid in self.units:
@@ -1290,26 +1478,8 @@ class Session:
         return "유닛을 선택하세요"
 
     def dedupe(self, key=None, keep=2):
-        """같은 유닛 중복 정리 — key(없으면 전체)별로 keep 기만 남기고 나머지를 60% 환급 판매."""
-        keep = max(0, min(20, int(keep)))
-        groups = {}
-        for u in sorted(self.units.values(), key=lambda q: q.id):
-            groups.setdefault(u.key, []).append(u)
-        sold, refund = 0, 0
-        for k, lst in groups.items():
-            if key and k != key:
-                continue
-            for u in lst[keep:]:
-                refund += int(SHOP[SIDX[k]]["cost"] * 0.6)
-                self.emit({"k": "sell", "x": round(u.x, 2), "y": round(u.y, 2), "ty": -1,
-                           "m": int(SHOP[SIDX[k]]["cost"] * 0.6)})
-                self.units.pop(u.id, None)
-                sold += 1
-        if sold:
-            self.add_res(refund)
-            self.tower_ver += 1
-            self.emit({"k": "dedupe", "n": sold, "m": refund})
-        return dict(sold=sold, refund=refund)
+        """5.0: 편성한 유닛은 판매·중복정리하지 않는다."""
+        return dict(sold=0, refund=0)
 
     # -- [강제 이동/정리] — 뭉친 적을 통로 위로 강제로 펼친다 -----------------
     def force_push(self):
@@ -1335,18 +1505,21 @@ class Session:
         self.emit({"k": "push", "n": len(ms)})
         return None
 
-    # -- 업그레이드 (공격력 / 방어력 / 공속 / 치명타 / 뽑기 확률) --------------
-    UPG_MAX = {"weapon": MAX_WEAPON_LV, "armor": MAX_ARMOR_LV, "adrenal": MAX_ADRENAL_LV,
-               "crit": MAX_CRIT_LV, "luck": MAX_LUCK_LV, "supply": MAX_SUPPLY_LV}
+    # -- 업그레이드 (업그레이드 건물 구역 4동 — 건물별 2종, 총 8종) ----------
+    UPG_MAX = {"weapon": MAX_WEAPON_LV, "crit": MAX_CRIT_LV, "armor": MAX_ARMOR_LV,
+               "vital": MAX_VITAL_LV, "adrenal": MAX_ADRENAL_LV, "special": MAX_SPECIAL_LV,
+               "supply": MAX_SUPPLY_LV, "buff": MAX_BUFF_LV}
+    UPG_FIELD = {"weapon": "weapon", "crit": "crit", "armor": "armor_lv", "vital": "vital",
+                 "adrenal": "adrenal", "special": "special", "supply": "supply", "buff": "buff"}
+    UPG_COST = {"weapon": (120, 80), "crit": (140, 95), "armor": (110, 75), "vital": (120, 80),
+                "adrenal": (120, 80), "special": (150, 100), "supply": (150, 130), "buff": (130, 90)}
 
     def up_lv(self, kind):
-        return {"weapon": self.weapon, "armor": self.armor_lv, "adrenal": self.adrenal,
-                "crit": self.crit, "luck": self.luck, "supply": self.supply}.get(kind, 0)
+        return getattr(self, self.UPG_FIELD.get(kind, "weapon"), 0)
 
     def up_cost(self, kind):
         lv = self.up_lv(kind)
-        base = {"weapon": (100, 65), "armor": (110, 70), "adrenal": (120, 80),
-                "crit": (140, 95), "luck": (180, 120), "supply": (150, 130)}.get(kind)
+        base = self.UPG_COST.get(kind)
         if not base:
             return 0
         return base[0] + base[1] * lv
@@ -1355,40 +1528,33 @@ class Session:
         mx = self.UPG_MAX.get(kind)
         if mx is None:
             return "알 수 없는 업그레이드"
-        label = {"weapon": "공격력", "armor": "방어력", "adrenal": "공격 속도",
-                 "crit": "치명타 확률", "luck": "뽑기 확률", "supply": "인구수 확장"}[kind]
+        label = UPG_NAME.get(kind, kind)
         lv = self.up_lv(kind)
         if lv >= mx:
             return "%s 업그레이드가 최대입니다" % label
         m = self.up_cost(kind)
         if self.minerals < m:
-            return "미네랄이 부족합니다"
+            return "전투 보상 자원이 부족합니다 (%s Lv.%d → %d 필요)" % (label, lv, m)
         self.minerals -= m
-        if kind == "weapon":
-            self.weapon += 1
-        elif kind == "armor":
-            self.armor_lv += 1
-        elif kind == "adrenal":
-            self.adrenal += 1
-        elif kind == "crit":
-            self.crit += 1
+        setattr(self, self.UPG_FIELD[kind], lv + 1)
+        if kind == "vital":
+            self.scale_ally_hp(1.0 + VITAL_STEP)
         elif kind == "supply":
-            self.supply += 1
-        else:
-            self.luck += 1
+            self.scale_ally_hp(1.0 + SUPPLY_HP_STEP)
         self.tower_ver += 1
-        self.emit({"k": "upg", "x": EXIT[0] + 0.5, "y": EXIT[1] + 0.5, "kind": kind})
+        b = building_of_up(kind)
+        self.emit({"k": "upg", "kind": kind, "b": b, "lv": lv + 1})
         return None
 
     def weapon_mult(self):
         return 1.0 + 0.12 * self.weapon
 
     def cd_mult(self):
-        return max(0.45, 1.0 - 0.07 * self.adrenal)
+        return max(0.40, 1.0 - 0.06 * self.adrenal)
 
     def base_damage_mult(self):
         """방어력 업글: 생명 건물이 받는 피해 감소."""
-        return max(0.4, 1.0 - ARMOR_STEP * self.armor_lv)
+        return max(0.35, 1.0 - ARMOR_STEP * self.armor_lv)
 
     # -- 세이브 ---------------------------------------------------------
     def save_state(self):
@@ -1403,13 +1569,17 @@ class Session:
             "armor": int(self.armor_lv),
             "adrenal": int(self.adrenal),
             "crit": int(self.crit),
-            "luck": int(self.luck),
+            "vital": int(self.vital),
+            "special": int(self.special),
+            "buff": int(self.buff),
+            "luck": 0,
             "supply": int(self.supply),
             "speed": int(self.speed),
-            "civ": int(self.civ),
+            "civ": 0,
             "kills": int(self.kills),
             "nick": self.nick,
             "color": self.color,
+            "picks": [int(p) for p in self.picks],
             "units": [[u.key, int(u.x - 0.5), int(u.y - 0.5), round(u.hp / max(1.0, u.maxhp), 2)]
                       for u in sorted(self.units.values(), key=lambda q: q.id)],
         }
@@ -1424,21 +1594,28 @@ class Session:
         self.armor_lv = norm.get("armor", 0)
         self.adrenal = norm["adrenal"]
         self.crit = norm.get("crit", 0)
-        self.luck = norm.get("luck", 0)
+        self.vital = norm.get("vital", 0)
+        self.special = norm.get("special", 0)
+        self.buff = norm.get("buff", 0)
+        self.luck = 0
         self.supply = norm.get("supply", 0)
         self.speed = max(1, min(3, int(norm.get("speed", 1))))
-        self.civ = norm.get("civ", START_CIV)
+        self.civ = 0
         self.kills = norm["kills"]
+        self.picks = list(norm.get("picks") or [-1, -1, -1, -1])[:4]
+        while len(self.picks) < 4:
+            self.picks.append(-1)
         self.best_stage = max(self.best_stage, norm["best"])
         self.cleared = max(self.cleared, norm["best"])
         self.units = {}
+        self.fallen = []
         self.last_unit_id = 0
         for row in norm.get("units", []):
             key, gx, gy = row[0], row[1], row[2]
             hp_ratio = row[3] if len(row) > 3 else 1.0
             if self.unit_at(gx, gy):
                 continue
-            u = Ally(self.next_unit_id(), key, gx + 0.5, gy + 0.5, hp_ratio)
+            u = Ally(self.next_unit_id(), key, gx + 0.5, gy + 0.5, hp_ratio, self.unit_hp_mult())
             self.units[u.id] = u
         self.tower_ver += 1
         self.path = list(PATH_POINTS)
@@ -1450,11 +1627,13 @@ class Session:
             "i": self.id, "n": self.nick, "r": self.race, "c": self.color,
             "l": round(self.lives, 1), "lm": self.max_lives, "k": self.kills,
             "m": int(self.minerals),
-            "civ": int(self.civ), "wv": self.stage, "bw": max(self.best_stage, self.cleared),
+            "civ": 0, "wv": self.stage, "bw": max(self.best_stage, self.cleared),
             "al": 1 if self.alive else 0, "st": 1 if self.started else 0,
             "wp": self.weapon, "ar": self.armor_lv, "ad": self.adrenal,
-            "cr": self.crit, "lk": self.luck, "sp": self.speed,
+            "cr": self.crit, "vit": self.vital, "spx": self.special, "bf": self.buff,
+            "lk": 0, "sp": self.speed,
             "sup": self.supply_used(), "supm": self.supply_cap(), "supl": self.supply,
+            "pk": [int(p) for p in self.picks], "pkx": self.next_pick_sector(),
             "sec": [self.sector_count(1), self.sector_count(2), self.sector_count(3), self.sector_count(4)],
             "seccap": self.sector_cap(),
             "tv": self.tower_ver,
@@ -1463,6 +1642,7 @@ class Session:
             "ov": 1 if self.over else 0, "vic": 1 if self.victory else 0,
             "au": 1 if self.auto_start else 0, "rdy": 1 if self.ready and not self.wave_active else 0,
             "pc": round(self.push_cd, 1),
+            "fl": len(self.fallen),
             "un": [[u.id, SIDX[u.key], round(u.x, 2), round(u.y, 2), u.kills,
                     round(max(0.0, u.hp) / max(1.0, u.maxhp), 2), u.focus] for u in self.units.values()],
             "mo": [[m.id, m.ti, round(m.x, 1), round(m.y, 1),
@@ -1570,11 +1750,7 @@ class Session:
             return
         if self.push_cd > 0:
             self.push_cd = max(0.0, self.push_cd - dt)
-        # 정비 대기 중에는 패시브 수입을 줄인다 (무한 대기로 자원 파밍 방지)
-        if self.wave_active:
-            self.add_res((PASSIVE_INCOME + CIV_INCOME * min(self.civ, 30)) * dt)
-        else:
-            self.add_res((PASSIVE_INCOME + CIV_INCOME * min(self.civ, 30)) * 0.15 * dt)
+        # 5.0: 패시브 수입·일꾼 수입 없음 — 자원은 전투 보상(킬·라운드 돌파)으로만 얻는다
         if not self.wave_active and self.auto_start:
             self.prep -= dt
             if self.prep <= 0:
@@ -1643,7 +1819,7 @@ class Session:
                 if cnt < MAX_ATTACKERS:
                     atk_n[blocker.id] = cnt + 1
                     # 방어력 업그레이드(아군 전체) + 유닛 자체 방어력이 적 피해를 확실히 깎는다
-                    eff = max(m.adps * 0.20, m.adps - (blocker.armor * 2.0 + self.armor_lv * 2.4))
+                    eff = max(m.adps * 0.20, m.adps - (blocker.armor * 2.0 + self.armor_lv * 2.4 + self.buff * BUFF_DR))
                     blocker.hp -= eff * dt
                     blocker.hit = 0.16
                     if blocker.hp <= 0:
@@ -1690,6 +1866,7 @@ class Session:
         # 길막 유닛이 부서지면 사망 모션과 함께 제거 (그 자리를 적이 다시 지나간다)
         for u, m in dead_allies:
             if self.units.pop(u.id, None) is not None:
+                self.fallen.append((u.key, int(u.x), int(u.y)))
                 self.tower_ver += 1
                 self.emit({"k": "afall", "x": round(u.x, 2), "y": round(u.y, 2),
                            "uk": SIDX[u.key], "by": m.ti})
@@ -1708,6 +1885,8 @@ class Session:
         # ---- 아군 유닛 공격 (그리드로 사거리 안의 적만 조회) ----
         mgrid, mcell = self._monster_grid(2.0)
         crit = self.crit_chance()
+        crit_mult = self.crit_mult()
+        sp_mult = self.special_mult()
         heal = self.ally_regen() * dt
         for u in self.units.values():
             if u.hit > 0:
@@ -1726,15 +1905,18 @@ class Session:
             u.cd = spec["cd"] * self.cd_mult()
             u.aim = math.atan2(tgt.y - u.y, tgt.x - u.x)
             is_crit = random.random() < crit
-            dmg = spec["dmg"] * self.weapon_mult() * (2.2 if is_crit else 1.0)
+            dmg = spec["dmg"] * ALLY_DMG_MUL * self.weapon_mult() * (crit_mult if is_crit else 1.0)
+            if spec.get("style") != "single":
+                dmg *= sp_mult            # 특수 업글: 스톰·광역·관통 피해/반경 보너스
             self.emit({"k": "sh", "t": -u.id, "ty": -1, "x": round(u.x, 2), "y": round(u.y, 2),
                        "tx": round(tgt.x, 2), "ty2": round(tgt.y, 2), "a": round(u.aim, 3), "w": "unit",
                        "uk": SIDX[u.key], "st": spec.get("style", "single")})
             if spec.get("style") == "line":
-                self.line_attack(u, tgt, dmg, spec["range"], spec["air"], mgrid, mcell, is_crit)
+                self.line_attack(u, tgt, dmg, spec["range"], spec["air"], mgrid, mcell, is_crit,
+                                 width=0.9 * sp_mult)
             elif spec["splash"] > 0:
                 # 하이 템플러의 사이오닉 스톰은 방어력을 무시하는 고정 피해 — 고방어 보스 카운터
-                self.splash_attack(u, tgt, dmg, spec["splash"], spec["air"], u, spec.get("style"),
+                self.splash_attack(u, tgt, dmg, spec["splash"] * sp_mult, spec["air"], u, spec.get("style"),
                                    mgrid, mcell, is_crit, spec.get("style") == "storm")
             else:
                 self.damage(u, tgt, dmg, is_crit)
@@ -1745,17 +1927,17 @@ class Session:
             self.prep = PREP_NEXT
             self.ready = True
             bonus_m = 140 + 90 * self.stage
-            self.civ += 2
             healed = 0
             for u in self.units.values():
                 if u.hp < u.maxhp:
                     u.hp = min(u.maxhp, u.hp + u.maxhp * ALLY_HEAL_ON_CLEAR)
                     healed += 1
+            revived = self.revive_fallen()      # 전사한 병력 복귀 — 편성(4세트)이 유지된다
             self.cleared = max(self.cleared, self.stage)
             self.best_stage = max(self.best_stage, self.stage)
             self.tower_ver += 1
-            self.emit({"k": "clear", "n": self.stage, "max": WAVE_MAX, "m": bonus_m, "civ": 2,
-                       "heal": healed, "label": stage_info(self.stage)["label"]})
+            self.emit({"k": "clear", "n": self.stage, "max": WAVE_MAX, "m": bonus_m,
+                       "heal": healed, "rev": revived, "label": stage_info(self.stage)["label"]})
             self.add_res(bonus_m)
             if game:
                 game.on_clear(self, self.stage)
@@ -1804,6 +1986,9 @@ class Session:
 
     def damage(self, src, m, dmg, crit=False, ignore_armor=False):
         armor = MONSTERS[MTYPES[m.ti]]["armor"] + getattr(m, "arm_bonus", 0)
+        # 특수 업글 = 방어력 관통: 모든 공격의 적 방어력을 특수 Lv×1.5 만큼 깎는다
+        if not ignore_armor:
+            armor = max(0.0, armor - self.special * SPECIAL_PIERCE)
         # 방어 무시(사이오닉 스톰 등)는 고정 피해 — 고방어 보스의 카운터
         real = dmg if ignore_armor else max(1.0, dmg - armor)
         absorb = 0.0
@@ -1844,7 +2029,7 @@ class Session:
         self.emit({"k": "boom", "x": round(tgt.x, 2), "y": round(tgt.y, 2), "r": radius,
                    "st": style or "splash"})
 
-    def line_attack(self, src, tgt, dmg, rng, air, mgrid=None, mcell=2.0, crit=False, ignore_armor=False):
+    def line_attack(self, src, tgt, dmg, rng, air, mgrid=None, mcell=2.0, crit=False, ignore_armor=False, width=0.9):
         """러커류 직선 관통 공격 — 통로를 따라 늘어선 적을 한 줄로 꿰뚫는다."""
         dx, dy = tgt.x - src.x, tgt.y - src.y
         L = math.hypot(dx, dy) or 1.0
@@ -1861,7 +2046,7 @@ class Session:
             proj = rx * ux + ry * uy
             if proj < -0.4 or proj > rng + 1.4:
                 continue
-            if abs(rx * uy - ry * ux) <= 0.9:
+            if abs(rx * uy - ry * ux) <= width:
                 self.damage(src, m, dmg, crit, ignore_armor)
 
     def kill(self, src, m):
@@ -1869,17 +2054,11 @@ class Session:
         if m in self.monsters:
             self.monsters.remove(m)
         self.kills += 1
-        self.kills_to_civ += 1
         if src is not None:
             src.kills += 1
         self.add_res(spec["min"] * (3 if m.elite else 1))
-        if self.kills_to_civ >= CIV_PER_KILLS:
-            self.kills_to_civ -= CIV_PER_KILLS
-            self.civ += 1
-            self.emit({"k": "civ", "civ": self.civ, "why": "kill"})
         self.emit({"k": "die", "x": round(m.x, 2), "y": round(m.y, 2),
                    "ti": m.ti, "m": spec["min"] * (3 if m.elite else 1)})
-
 
 # ----------------------------------------------------------------------------
 # 게임
@@ -2046,15 +2225,12 @@ class Game:
                 return "게임이 끝났습니다 — 다시 시작하세요"
             if not s.alive:
                 return "탈락했습니다 — 다시 시작하세요"
+            if t == "pick":
+                sec = msg.get("sec", msg.get("sector"))
+                si = msg.get("set", msg.get("i"))
+                return s.pick(sec, si)
             if t == "summon":
-                key = str(msg.get("k"))
-                err = s.summon(key, int(msg.get("x", -1)), int(msg.get("y", -1)))
-                if err:
-                    return err
-                u = s.unit_at(int(msg.get("x", -1)), int(msg.get("y", -1)))
-                if u is not None:
-                    s.emit({"k": "summon", "x": round(u.x, 2), "y": round(u.y, 2), "uk": SIDX[u.key]})
-                return None
+                return s.summon(str(msg.get("k")), int(msg.get("x", -1)), int(msg.get("y", -1)))
             if t == "move":
                 ids = msg.get("ids")
                 if not isinstance(ids, list) or not ids:
@@ -2070,16 +2246,7 @@ class Game:
                 ids = [int(i) for i in ids if str(i).lstrip("-").isdigit() and int(i) != 0]
                 return s.focus_units(ids, msg.get("mid", 0))
             if t == "sell":
-                raw = int(msg.get("id", -1))
-                uid = -raw if raw < 0 else raw
-                u = s.units.get(uid)
-                if u is None:
-                    return "판매할 유닛을 선택하세요"
-                spec = SHOP[SIDX[u.key]]
-                rm = int(spec["cost"] * 0.6)
-                s.add_res(rm)
-                s.emit({"k": "sell", "x": round(u.x, 2), "y": round(u.y, 2), "ty": -1, "m": rm})
-                return s.remove_unit(uid)
+                return "5.0 개편 — 편성한 유닛은 판매하지 않습니다"
             if t == "start":
                 return s.begin_stage()
             if t == "auto":
@@ -2101,13 +2268,7 @@ class Game:
             if t == "push":
                 return s.force_push()
             if t == "dedupe":
-                key = msg.get("key") or None
-                if key is not None and key not in SIDX:
-                    key = None
-                r = s.dedupe(key, _num(msg.get("keep"), 0, 20, 2))
-                if not r["sold"]:
-                    return "정리할 중복 유닛이 없습니다"
-                return None
+                return "5.0 개편 — 편성한 유닛은 판매·중복정리하지 않습니다"
         return "알 수 없는 명령"
 
     def leaderboard(self, n=10, me=None):
@@ -2206,6 +2367,8 @@ class Game:
                 "walk": WALK_STR,
                 "lay": LAYOUT_STR,
                 "smap": SECTOR_STR,
+                "sets": SELECT_SETS_NET,
+                "blds": BUILDINGS_NET,
                 "tm": round(self.time, 1),
             }
 
@@ -2220,7 +2383,7 @@ class Game:
                     sp["t"] = "spec"
                     sp["watch"] = {"id": tgt.id, "n": tgt.nick}
                     # 관전 화면에는 정적 정보·랭킹을 빼고 가볍게
-                    for k in ("ann", "lb", "online", "ch", "chs", "map", "walk", "lay", "trk", "smap"):
+                    for k in ("ann", "lb", "online", "ch", "chs", "map", "walk", "lay", "trk", "smap", "sets", "blds"):
                         sp.pop(k, None)
                     snap["spec"] = sp
                 else:
