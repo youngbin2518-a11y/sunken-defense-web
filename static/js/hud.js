@@ -35,9 +35,9 @@ const HUD = (() => {
   ];
   // 서버 sim.GACHA_COST 와 같은 비용
   const GACHA_COST = { unit: 90, adv: 160, hero: 250 };
-  const UPG_MAX = { weapon: 10, armor: 8, adrenal: 8, crit: 8, luck: 6 };
-  const UPG_BASE = { weapon: 100, armor: 110, adrenal: 120, crit: 140, luck: 180 };
-  const UPG_STEP = { weapon: 65, armor: 70, adrenal: 80, crit: 95, luck: 120 };
+  const UPG_MAX = { weapon: 10, armor: 8, adrenal: 8, crit: 8, luck: 6, supply: 5 };
+  const UPG_BASE = { weapon: 100, armor: 110, adrenal: 120, crit: 140, luck: 180, supply: 150 };
+  const UPG_STEP = { weapon: 65, armor: 70, adrenal: 80, crit: 95, luck: 120, supply: 130 };
   const GACHA_SHOW = {
     unit: ['marine', 'zergling', 'zealot', 'hydralisk', 'firebat', 'vulture'],
     adv: ['dragoon', 'mutalisk', 'goliath', 'ghost', 'darktemplar', 'hightemplar', 'marauder'],
@@ -56,6 +56,7 @@ const HUD = (() => {
     { k: 'up', kind: 'adrenal', label: '공속', hot: 'C', type: -5, icon: 9 },
     { k: 'up', kind: 'crit', label: '치명타', hot: 'V', type: -15, icon: 10 },
     { k: 'up', kind: 'luck', label: '뽑기확률', hot: 'B', type: -16, icon: 8 },
+    { k: 'up', kind: 'supply', label: '인구수 확장', hot: 'G', type: -19, icon: 11 },
   ];
   const MANAGE_TAB = [
     { k: 'sell', label: '판매', hot: 'S', type: -2, icon: 10 },
@@ -75,8 +76,9 @@ const HUD = (() => {
   function init(callbacks) {
     cb = callbacks || {};
     [
-      'hudMin', 'hudLife', 'hudKills', 'hudCiv', 'hudTimer', 'hudWp', 'hudAr', 'hudAd',
-      'stageNum', 'stageName', 'banner', 'toasts', 'buildHint',
+      'hudMin', 'hudLife', 'hudKills', 'hudCiv', 'hudTimer', 'hudWp', 'hudAr', 'hudAd', 'hudSupLv',
+      'hudRem', 'hudSup', 'topMin', 'topSup', 'topLife', 'resSup',
+      'stageNum', 'stageName', 'stageMax', 'banner', 'toasts', 'buildHint',
       'cmdCard', 'cmdTabs', 'wire',
       'selName', 'selDmg', 'selRng', 'selKills', 'selUp', 'selHint', 'selHp', 'lbl1', 'lbl2', 'lbl3', 'lbl4',
       'lobbyOverlay', 'nickInput', 'lobbyInfo', 'joinBtn', 'lobbyRankBtn',
@@ -87,7 +89,8 @@ const HUD = (() => {
       'rankPanel', 'rankList', 'rankMe', 'rankClose', 'annList', 'annTicker', 'annBanner',
       'onlineCount', 'onlineList', 'btnStart', 'startNum', 'btnAuto',
       'nextWave', 'btnLand', 'speedBar', 'spd1', 'spd2', 'spd3', 'hudSpeed', 'hudBlk',
-      'statusPanel', 'spOnlineCount', 'spOnlineList', 'spTopList',
+      'statusPanel', 'spOnlineCount', 'spOnlineList', 'spTopList', 'spRound', 'spRoundMax',
+      'minimap', 'miniWrap', 'miniZone', 'specBar', 'specText', 'specBack', 'btnSelectAll',
     ].forEach(id => el[id] = $(id));
 
     const saved = JSON.parse(localStorage.getItem('sd_profile') || 'null');
@@ -120,6 +123,19 @@ const HUD = (() => {
     el.cmdTabs.querySelectorAll('.ctab').forEach(b => {
       b.onclick = () => setTab(b.dataset.tab);
     });
+    // 접속자 닉네임 클릭/탭 → 실시간 관전
+    const watchClick = (e) => {
+      const node = e.target && e.target.closest ? e.target.closest('[data-wid]') : null;
+      if (!node) return;
+      const id = node.getAttribute('data-wid');
+      const nick = node.getAttribute('data-wn') || '';
+      e.preventDefault();
+      if (id && cb.onWatch) cb.onWatch(id, nick);
+    };
+    if (el.onlineList) el.onlineList.addEventListener('click', watchClick);
+    if (el.spOnlineList) el.spOnlineList.addEventListener('click', watchClick);
+    if (el.specBack) el.specBack.onclick = () => { if (cb.onWatchBack) cb.onWatchBack(); };
+    if (el.btnSelectAll) el.btnSelectAll.onclick = () => { if (cb.onSelectAll) cb.onSelectAll(); };
     buildCommandCard();
     if (!el.console) el.console = $('console');
     wireCanvas = el.wire; wireCtx = wireCanvas.getContext('2d');
@@ -142,7 +158,7 @@ const HUD = (() => {
 
   function renderContinue() {
     const s = Save.read();
-    const st = s ? Math.max(1, Math.min(30, s.stage)) : 0;
+    const st = s ? Math.max(1, Math.min(15, s.stage)) : 0;
     if (!s || st < 1) {
       el.continueBox.classList.add('hidden');
       el.joinBtn.classList.remove('hidden');
@@ -150,7 +166,7 @@ const HUD = (() => {
     }
     el.continueBox.classList.remove('hidden');
     el.joinBtn.classList.add('hidden');
-    el.continueBtn.textContent = `이어하기 (STAGE ${st})`;
+    el.continueBtn.textContent = `이어하기 (${st >= 15 ? 'Final 15' : 'Round ' + st})`;
     el.newRunBtn.textContent = '처음부터 새로 시작';
     if (s.nick) { profile.nick = s.nick; el.nickInput.value = s.nick; }
   }
@@ -265,7 +281,7 @@ const HUD = (() => {
     else if (nx.mini) badges.push('<i class="bd mini">특수</i>');
     if (nx.air) badges.push('<i class="bd air">공중</i>');
     box.querySelector('.nwBadges').innerHTML = badges.join('');
-    box.title = `STAGE ${nx.n} ${nx.sname || ''} — 총 ${nx.total}기 · ${(nx.comp || []).join(' · ')}`;
+    box.title = `${nx.label || ('ROUND ' + nx.n)} ${nx.sname || ''} — 총 ${nx.total}기 · ${(nx.comp || []).join(' · ')}`;
     try {
       const p = Renderer.worldToScreen((MAP.SPAWN[0] + 0.5) * 32, (MAP.SPAWN[1] + 0.5) * 32);
       const stage = document.getElementById('stage');
@@ -288,25 +304,61 @@ const HUD = (() => {
     el.hudWp.textContent = me ? `Lv.${me.wp || 0}` : 'Lv.0';
     if (el.hudAr) el.hudAr.textContent = me ? `Lv.${me.ar || 0}` : 'Lv.0';
     el.hudAd.textContent = me ? `Lv.${me.ad || 0}` : 'Lv.0';
-    el.stageNum.textContent = Math.max(1, G.stage || 1);
+    if (el.hudSupLv) el.hudSupLv.textContent = me ? `Lv.${me.supl || 0}` : 'Lv.0';
+    // 상단 HUD: 라운드 · 남은 적 · 킬 · 미네랄 · 인구수 · 생명 · 배속
+    const isFinal = (G.stage || 1) >= (G.roundMax || 15);
+    if (el.stageNum) el.stageNum.textContent = isFinal ? `FINAL ${G.roundMax || 15}` : `Round ${Math.max(1, G.stage || 1)}`;
+    if (el.stageMax) { el.stageMax.textContent = isFinal ? '' : `/ Final ${G.roundMax || 15}`; el.stageMax.style.display = isFinal ? 'none' : ''; }
     el.stageName.textContent = G.stageName || '';
+    if (el.topMin) el.topMin.textContent = me ? me.m : 0;
+    if (el.topLife) el.topLife.textContent = me ? `HP ${Math.ceil(me.l)}` : 'HP 0';
+    if (el.topSup) el.topSup.textContent = me ? `${me.sup || 0}/${me.supm || 17}` : '0/17';
+    if (el.resSup) el.resSup.textContent = me ? `${me.sup || 0}/${me.supm || 17}` : '0/17';
+    if (el.hudRem) el.hudRem.textContent = me ? (me.rem || 0) : 0;
+    if (el.spRound) el.spRound.textContent = isFinal ? `FINAL ${G.roundMax || 15}` : `Round ${Math.max(1, G.stage || 1)}`;
+    if (el.spRoundMax) el.spRoundMax.textContent = isFinal ? '' : `/ Final ${G.roundMax || 15}`;
+    if (el.miniZone) el.miniZone.textContent = G.watch ? `👁 ${G.watch.n}` : '내 구역';
     if (G.phase === 'play') {
       const rem = me ? (me.rem || 0) : 0;
-      if (G.waveActive) el.hudTimer.textContent = `STAGE ${G.stage} 진행 · 남은 적 ${rem}`;
-      else if (G.auto) el.hudTimer.textContent = `다음 라운드까지 ${(G.prep || 0).toFixed(1)}s · 자동진행`;
-      else el.hudTimer.textContent = '정비 시간 — 준비되면 [▶ 스테이지 시작]';
+      if (G.watch) {
+        const sm = G.specMe;
+        if (el.hudTimer) el.hudTimer.textContent = `👁 ${G.watch.n} 관전 중 — ${G.specLabel || ''} · 남은 적 ${sm ? (sm.rem || 0) : 0}`;
+      } else if (G.waveActive) {
+        el.hudTimer.textContent = `${isFinal ? 'FINAL ' + (G.roundMax || 15) : 'ROUND ' + G.stage} 진행 · 남은 적 ${rem}`;
+      } else if (G.auto) el.hudTimer.textContent = `다음 라운드까지 ${(G.prep || 0).toFixed(1)}s · 남은 적 ${rem} · 자동진행`;
+      else el.hudTimer.textContent = `정비 시간 · 남은 적 ${rem}${G.next ? ' · 다음 ' + G.next.name + ' ×' + G.next.cnt : ''} — [▶ ${isFinal ? 'FINAL ' + (G.roundMax || 15) : 'ROUND ' + Math.max(1, G.stage || 1)} 시작]`;
     } else if (G.phase === 'over') el.hudTimer.textContent = '게임 종료';
     else el.hudTimer.textContent = '대기 중';
-    const canStart = G.phase === 'play' && !!(me && me.al) && !G.waveActive;
+    const canStart = G.phase === 'play' && !!(me && me.al) && !G.waveActive && !G.watch;
     if (el.btnStart) {
       el.btnStart.classList.toggle('hidden', !canStart);
-      if (canStart && el.startNum) el.startNum.textContent = `STAGE ${Math.max(1, G.stage)}`;
+      if (canStart && el.startNum) el.startNum.textContent = isFinal ? `FINAL ${G.roundMax || 15}` : `ROUND ${Math.max(1, G.stage)}`;
     }
     if (el.btnAuto) {
-      el.btnAuto.classList.toggle('hidden', G.phase !== 'play');
+      el.btnAuto.classList.toggle('hidden', G.phase !== 'play' || !!G.watch);
       const atxt = `자동진행 ${G.auto ? 'ON' : 'OFF'}`;
       if (el.btnAuto.textContent !== atxt) el.btnAuto.textContent = atxt;
       el.btnAuto.classList.toggle('on', !!G.auto);
+    }
+    // 관전 배너
+    if (el.specBar) {
+      if (G.watch) {
+        el.specBar.classList.remove('hidden');
+        const sm = G.specMe;
+        if (el.specText) {
+          el.specText.textContent = `👁 ${G.watch.n} 관전 중 · ${G.specLabel || 'Round ' + G.specStage} ${G.specSn || ''}`
+            + (sm ? ` · HP ${Math.ceil(sm.l)} · 남은 적 ${sm.rem || 0}` : '');
+        }
+      } else el.specBar.classList.add('hidden');
+    }
+    // 모바일 전체 선택 버튼
+    if (el.btnSelectAll) {
+      const units = (me && me.units) || [];
+      const sel = (G.sel && G.sel.kind === 'unit') ? (G.sel.ids || []) : [];
+      const allSel = units.length > 0 && sel.length === units.length;
+      el.btnSelectAll.textContent = allSel ? `선택 해제 (${sel.length})` : `전체 선택 (${units.length})`;
+      el.btnSelectAll.classList.toggle('on', sel.length > 0);
+      el.btnSelectAll.disabled = !units.length || !!G.watch || G.phase !== 'play';
     }
     renderSpeed(me);
     if (el.hudBlk) el.hudBlk.textContent = (me && me.blk) || 0;
@@ -371,34 +423,43 @@ const HUD = (() => {
     });
   }
 
+  function selectedUnits(G) {
+    if (!G.sel || !G.me || G.sel.kind !== 'unit') return [];
+    const ids = G.sel.ids || [];
+    return (G.me.units || []).filter(u => ids.includes(u.id));
+  }
   function selectedUnit(G) {
-    if (!G.sel || !G.me || G.sel.kind !== 'unit') return null;
-    return (G.me.units || []).find(u => u.id === G.sel.id) || null;
+    const us = selectedUnits(G);
+    return us.length === 1 ? us[0] : null;
   }
 
   function updateCmds(G) {
     const me = G.me;
-    const alive = me && me.al && G.phase === 'play';
+    const alive = me && me.al && G.phase === 'play' && !G.watch;
     const nUnits = me ? (G.me.units || []).length : 0;
+    const supMax = me ? (me.supm || 17) : 17;
+    const selN = (G.sel && G.sel.kind === 'unit') ? (G.sel.ids || []).length : 0;
     btnEls.forEach(({ b, c, cost }) => {
       let enabled = false, costTxt = '';
       if (c.k === 'gacha') {
         const m = GACHA_COST[c.kind] || 90;
         costTxt = `${m}`;
-        enabled = alive && me.m >= m && nUnits < 80;
-        b.title = c.kind === 'hero'
-          ? '영웅 뽑기 — 250 미네랄 · 1회 1기! 고급(티어3)·영웅(티어4) 확률 대박'
-          : c.kind === 'adv'
-            ? '고급 뽑기 — 160 미네랄 · 1회 1기! 중급(티어2~3) 위주 + 영웅 확률'
-            : '일반 뽑기 — 90 미네랄 · 1회 1기! 값싼 유닛 위주 (가끔 고급 · 영웅) (메인!)';
+        enabled = alive && me.m >= m && nUnits < supMax;
+        b.title = (nUnits >= supMax ? `인구수 가득 참 (${nUnits}/${supMax}) — 업글 탭 인구수 확장 · ` : '')
+          + (c.kind === 'hero'
+            ? '영웅 뽑기 — 250 미네랄 · 1회 1기! 고급(티어3)·영웅(티어4) 확률 대박'
+            : c.kind === 'adv'
+              ? '고급 뽑기 — 160 미네랄 · 1회 1기! 중급(티어2~3) 위주 + 영웅 확률'
+              : '일반 뽑기 — 90 미네랄 · 1회 1기! 값싼 유닛 위주 (가끔 고급 · 영웅) (메인!)');
       } else if (c.k === 'summon') {
         const s = SHOP_INFO[c.shop];
         costTxt = s ? `${s.cost}` : '';
-        enabled = alive && me.m >= s.cost && nUnits < 80;
-        b.title = `${s.name} — 미네랄 ${s.cost} · 공격력 ${s.dmg} · 사거리 ${s.range} · ${STYLE_NAME[s.style] || ''} · ${s.desc}`;
+        enabled = alive && me.m >= s.cost && nUnits < supMax;
+        b.title = (nUnits >= supMax ? `인구수 가득 참 (${nUnits}/${supMax}) — 업글 탭 인구수 확장 · ` : '')
+          + `${s.name} — 미네랄 ${s.cost} · 공격력 ${s.dmg} · 사거리 ${s.range} · ${STYLE_NAME[s.style] || ''} · ${s.desc}`;
       } else if (c.k === 'up') {
         const lv = me ? (c.kind === 'weapon' ? me.wp : c.kind === 'armor' ? me.ar : c.kind === 'adrenal' ? me.ad
-          : c.kind === 'crit' ? (me.cr || 0) : (me.lk || 0)) : 0;
+          : c.kind === 'crit' ? (me.cr || 0) : c.kind === 'supply' ? (me.supl || 0) : (me.lk || 0)) : 0;
         const mx = UPG_MAX[c.kind];
         const m = upCost(c.kind, lv);
         costTxt = lv >= mx ? 'MAX' : `${m}`;
@@ -411,7 +472,9 @@ const HUD = (() => {
               ? `공격 속도 업그레이드 Lv.${lv} — 모든 아군 유닛 공격 속도 +7% (최대 ${mx})`
               : c.kind === 'crit'
                 ? `치명타 확률 업그레이드 Lv.${lv} — 치명타 ${Math.round((0.05 + 0.035 * lv) * 100)}% · 치명타 피해 ×2.2 (최대 ${mx})`
-                : `뽑기 확률 강화 Lv.${lv} — 뽑기에서 상위 등급이 나올 확률 +${(lv * 3)}% (최대 ${mx})`;
+                : c.kind === 'supply'
+                  ? `인구수 확장 Lv.${lv} — 최대 인구수 +5 (현재 ${me ? me.supm : 17} → ${Math.min(40, (me ? me.supm : 17) + 5)} · 최대 40)`
+                  : `뽑기 확률 강화 Lv.${lv} — 뽑기에서 상위 등급이 나올 확률 +${(lv * 3)}% (최대 ${mx})`;
       } else if (c.k === 'dedupe') {
         costTxt = '60%';
         enabled = alive && nUnits > 2;
@@ -419,17 +482,17 @@ const HUD = (() => {
       } else if (c.k === 'push') {
         costTxt = me && me.pc > 0 ? `${Math.ceil(me.pc)}s` : 'OK';
         enabled = alive && (!me || !me.pc);
-        b.title = '강제 이동/정리 — 한 지점에 뭉쳐 낀 적을 통로 위로 다시 펼친다';
+        b.title = '강제 이동/정리 — 한 지점에 뭉쳐 낀 적을 전장 위로 다시 펼친다';
       } else if (c.k === 'sell') {
-        enabled = alive && !!selectedUnit(G);
+        enabled = alive && selN > 0;
         b.title = '선택한 유닛 판매 (구매가의 60% 환급)';
       } else if (c.k === 'move') {
-        enabled = alive && !!selectedUnit(G);
-        b.title = '선택한 유닛을 다른 빈 타일(통로 포함)로 재배치 (M)';
+        enabled = alive && selN > 0;
+        b.title = '선택한 유닛을 빈 전장 타일로 재배치 (M) — PC 우클릭·모바일 탭으로도 바로 이동';
       } else if (c.k === 'auto') {
         costTxt = G.auto ? 'ON' : 'OFF';
         enabled = true;
-        b.title = '자동 진행 토글 — 켜면 정비 시간 후 자동으로 다음 웨이브 시작';
+        b.title = '자동 진행 토글 — 켜면 정비 시간 후 자동으로 다음 라운드 시작';
       }
       b.classList.toggle('off', !enabled);
       const isReady = (c.k === 'summon' || c.k === 'gacha') && G.buildMode && G.buildMode.kind === 'unit' && G.buildMode.key === c.key && G.buildMode.kind2 === c.kind;
@@ -448,7 +511,26 @@ const HUD = (() => {
 
   function updateSelection(G, t) {
     const me = G.me;
-    const un = selectedUnit(G);
+    const us = selectedUnits(G);
+    const un = us.length === 1 ? us[0] : null;
+    if (us.length > 1) {
+      const cnt = {};
+      us.forEach(u => { const s = SHOP_INFO.find(q => q.key === u.key); const nm = s ? s.name : u.key; cnt[nm] = (cnt[nm] || 0) + 1; });
+      const parts = Object.keys(cnt).map(k => `${k}×${cnt[k]}`);
+      setLbl(el.lbl1, '선택 유닛', '선택'); setLbl(el.lbl2, '유닛 수', '수');
+      setLbl(el.lbl3, '킬 합계', '킬'); setLbl(el.lbl4, '평균 HP', 'HP');
+      el.selName.textContent = `${us.length}기 선택 — ${parts.slice(0, 3).join(' ')}${parts.length > 3 ? ' …' : ''}`;
+      el.selDmg.textContent = parts[0] || '-'; el.selRng.textContent = `${us.length}기`;
+      el.selKills.textContent = us.reduce((a, u) => a + (u.kills || 0), 0);
+      const hpAvg = us.reduce((a, u) => a + (u.hp == null ? 1 : u.hp), 0) / us.length;
+      el.selUp.textContent = Math.round(hpAvg * 100) + '%';
+      el.selHint.textContent = 'PC: 우클릭 빈 칸 이동 · 적 우클릭 일점사 · 좌드래그 박스 선택 / 모바일: 빈 칸 탭 이동 · 적 탭 일점사';
+      el.selHp.style.width = Math.round(hpAvg * 100) + '%';
+      el.selHp.style.background = 'linear-gradient(#6ff58f,#1f9b3f)';
+      wireCtx.clearRect(0, 0, wireCanvas.width, wireCanvas.height);
+      ART.drawWire(wireCtx, wireCanvas.width, wireCanvas.height, 0, t);
+      return;
+    }
     if (un) {
       const s = SHOP_INFO.find(q => q.key === un.key) || { name: un.key, cost: 0, dmg: 0, range: 1, style: 'single', desc: '' };
       setLbl(el.lbl1, '공격력', '공격'); setLbl(el.lbl2, '사거리', '사거리');
@@ -462,7 +544,7 @@ const HUD = (() => {
       const hpR = un.hp == null ? 1 : Math.max(0, Math.min(1, un.hp));
       const hpMax = s.hp || 80;
       el.selHint.textContent = `${Math.round(hpMax * hpR)} / ${hpMax} HP · 방어력 ${(s.armor || 0)} + 방업 ${(me ? (me.ar || 0) : 0)}`
-        + (s.air ? ' · 공중 공격' : ' · 지상만') + ' · 판매 60% · M 재배치';
+        + (s.air ? ' · 공중 공격' : ' · 지상만') + ' · 우클릭/탭으로 이동·일점사 · 판매 S · 재배치 M';
       el.selHp.style.width = Math.round(hpR * 100) + '%';
       el.selHp.style.background = hpR > 0.55 ? 'linear-gradient(#6ff58f,#1f9b3f)'
         : hpR > 0.28 ? 'linear-gradient(#ffe27a,#d69a1e)' : 'linear-gradient(#ff8a7a,#d63a2e)';
@@ -483,9 +565,9 @@ const HUD = (() => {
       el.selDmg.textContent = `Lv.${me.wp || 0}`;
       el.selRng.textContent = `Lv.${me.ar || 0}`;
       el.selKills.textContent = `Lv.${me.ad || 0}`;
-      el.selUp.textContent = `${me.bw || 0}/30`;
+      el.selUp.textContent = `${me.bw || 0}/15`;
       const pct = Math.max(0, Math.min(1, (me.l || 0) / (me.lm || 1)));
-      el.selHint.textContent = `생명 건물 ${Math.ceil(me.l)} / ${me.lm} · 유닛을 탭하면 상세 정보 · 밝은 플랫폼 타일에만 배치 (적은 붉은 트랙)`;
+      el.selHint.textContent = `생명 건물 ${Math.ceil(me.l)} / ${me.lm} · 유닛 탭 선택 → 빈 칸 탭 이동 · 적 탭 일점사 · 회색 절벽 벽에는 배치 불가`;
       el.selHp.style.width = Math.round(pct * 100) + '%';
       el.selHp.style.background = pct > 0.55 ? 'linear-gradient(#6ff58f,#1f9b3f)' : pct > 0.28 ? 'linear-gradient(#ffe27a,#d69a1e)' : 'linear-gradient(#ff8a7a,#d63a2e)';
     } else {
@@ -501,7 +583,7 @@ const HUD = (() => {
   let onlineSig = '';
   function renderOnline(G) {
     const list = G.online || [];
-    const sig = list.map(q => `${q.n}:${q.s}:${q.on}:${q.me}:${q.ov}:${q.al}`).join('|');
+    const sig = list.map(q => `${q.id || ''}:${q.n}:${q.s}:${q.on}:${q.me}:${q.ov}:${q.al}`).join('|');
     if (sig === onlineSig) return;
     onlineSig = sig;
     if (el.onlineCount) el.onlineCount.textContent = list.length;
@@ -510,21 +592,23 @@ const HUD = (() => {
       if (!list.length) { el.onlineList.innerHTML = '<span class="obEmpty">접속자가 없습니다</span>'; }
       else {
         el.onlineList.innerHTML = list.map(q => {
-          const st = q.on ? `S${q.s}${q.ov ? ' ☠' : ''}` : '로비';
-          return `<span class="obChip${q.me ? ' me' : ''}${q.on ? ' play' : ''}">${esc(q.n)} <b>${st}</b></span>`;
+          const st = q.on ? `${q.s >= 15 ? 'F' : 'R'}${q.s}${q.ov ? ' ☠' : ''}` : '로비';
+          const att = (!q.me && q.id) ? ` data-wid="${esc(q.id)}" data-wn="${esc(q.n)}" title="탭해서 관전"` : '';
+          return `<span class="obChip${q.me ? ' me' : ''}${q.on ? ' play' : ''}${(!q.me && q.id) ? ' watchable' : ''}"${att}>${esc(q.n)} <b>${st}</b></span>`;
         }).join('');
       }
     }
-    // 상황판(미니맵 자리) — 닉네임 + 현재 스테이지 / 로비 / 패배 표시
+    // 상황판 — 닉네임 탭 → 실시간 관전 · 현재 라운드 표시
     if (el.spOnlineList) {
       if (!list.length) { el.spOnlineList.innerHTML = '<div class="spEmpty">지금은 접속자가 없습니다</div>'; }
       else {
         el.spOnlineList.innerHTML = list.map(q => {
           let st, cls = '';
           if (!q.on) { st = '로비'; cls = ' lobby'; }
-          else if (q.ov) { st = '☠ S' + q.s; cls = ' dark'; }
-          else st = (q.al ? '▶ ' : '') + 'S' + q.s;
-          return `<div class="spRow spOnRow${q.me ? ' me' : ''}${q.on ? '' : ' idle'}">
+          else if (q.ov) { st = '☠ ' + (q.s >= 15 ? 'F' : 'R') + q.s; cls = ' dark'; }
+          else st = (q.al ? '▶ ' : '') + (q.s >= 15 ? 'F' : 'R') + q.s;
+          const att = (!q.me && q.id) ? ` data-wid="${esc(q.id)}" data-wn="${esc(q.n)}" title="탭해서 관전"` : '';
+          return `<div class="spRow spOnRow${q.me ? ' me' : ''}${q.on ? '' : ' idle'}${(!q.me && q.id) ? ' watchable' : ''}"${att}>
             <i class="spLiveDot"></i><span class="spNk">${esc(q.n)}</span><span class="spSt${cls}">${st}</span></div>`;
         }).join('');
       }
@@ -543,10 +627,10 @@ const HUD = (() => {
       html += `<li class="rankRow${cls}">
         <span class="rk">${medal}</span>
         <span class="nm">${esc(q.n)}</span>
-        <span class="sc"><b>${q.b}</b><i>스테이지</i></span>
+        <span class="sc"><b>${q.b}</b><i>라운드</i></span>
       </li>`;
       spHtml += `<li class="spRow spTopRow r${q.r}${q.me ? ' me' : ''}${q.live ? ' live' : ''}">
-        <span class="spRk">${q.r}</span><span class="spNk">${esc(q.n)}</span><span class="spSt">S${q.b}</span></li>`;
+        <span class="spRk">${q.r}</span><span class="spNk">${esc(q.n)}</span><span class="spSt">${q.b >= 15 ? 'F' : 'R'}${q.b}</span></li>`;
     });
     if (!lb.length) html = '<li class="rankEmpty">아직 기록이 없습니다 — 첫 돌파의 주인공이 되세요!</li>';
     if (!lb.length) spHtml = '<li class="spEmpty">아직 기록이 없습니다<br>첫 돌파의 주인공이 되세요!</li>';
@@ -554,8 +638,8 @@ const HUD = (() => {
     if (el.spTopList) el.spTopList.innerHTML = spHtml;
     const mine = (G.me && lb.find(q => q.me)) || null;
     el.rankMe.innerHTML = mine
-      ? `내 순위 <b>#${mine.r}</b> · <b>${mine.b}</b> 스테이지 클리어`
-      : (G.me ? `내 기록 <b>${G.me.bw || 0}</b> 스테이지 · TOP10 진입을 노려보세요` : '');
+      ? `내 순위 <b>#${mine.r}</b> · <b>${mine.b}</b> 라운드 클리어`
+      : (G.me ? `내 기록 <b>${G.me.bw || 0}</b> 라운드 · TOP10 진입을 노려보세요` : '');
   }
 
   function renderAnn(G) {
@@ -600,10 +684,10 @@ const HUD = (() => {
     el.resultOverlay.classList.remove('hidden');
     const me = G.me;
     const win = !!me.vic;
-    el.resultTitle.textContent = win ? '🏆 30라운드 최종 클리어!' : '☠ 패배';
-    el.resultSub.textContent = win ? '최종 보스를 막아냈습니다!' : `STAGE ${G.stage} — 생명 건물이 파괴되었습니다`;
+    el.resultTitle.textContent = win ? '🏆 Final 15 최종 클리어!' : '☠ 패배';
+    el.resultSub.textContent = win ? '최종 보스 영웅 아콘을 막아냈습니다!' : `${G.label || ('Round ' + G.stage)} — 생명 건물이 파괴되었습니다`;
     el.resultStats.innerHTML = `
-      <div><span>도달 스테이지</span><b>${G.stage} / 30</b></div>
+      <div><span>도달 라운드</span><b>${G.stage} / 15</b></div>
       <div><span>클리어</span><b>${me.bw || 0}</b></div>
       <div><span>처치</span><b>${me.k}</b></div>`;
     const lb = G.lb || [];
@@ -611,13 +695,13 @@ const HUD = (() => {
     let s = '';
     lb.slice(0, 5).forEach(q => {
       s += `<div class="rrow ${q.me ? 'me' : ''}"><div class="rk">${q.r}</div>
-        <div class="nm">${esc(q.n)}</div><div class="sc">${q.b} 스테이지</div></div>`;
+        <div class="nm">${esc(q.n)}</div><div class="sc">${q.b} 라운드</div></div>`;
     });
     if (mine && mine.r > 5) {
-      s += `<div class="rrow me"><div class="rk">${mine.r}</div><div class="nm">${esc(mine.n)}</div><div class="sc">${mine.b} 스테이지</div></div>`;
+      s += `<div class="rrow me"><div class="rk">${mine.r}</div><div class="nm">${esc(mine.n)}</div><div class="sc">${mine.b} 라운드</div></div>`;
     }
     el.resultRank.innerHTML = s;
-    el.retryBtn.textContent = `STAGE ${Math.max(1, G.stage)} 재도전`;
+    el.retryBtn.textContent = `${G.label || ('Round ' + G.stage)} 재도전`;
   }
 
   return {

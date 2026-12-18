@@ -1,5 +1,5 @@
 /* =========================================================================
-   render.js — XY 성큰디펜스 렌더러 (우주 플랫폼 / 미로 경로 / 타워 / 아군 / 몬스터)
+   render.js — XY 성큰디펜스 렌더러 (애쉬월드 오픈 전장 / 아군 / 몬스터 / 미니맵)
    ========================================================================= */
 'use strict';
 
@@ -252,7 +252,7 @@ const Renderer = (() => {
     if (state.path) ART.drawPath(ctx, state.path, t);
     mark('path');
 
-    const me = state.me;
+    const me = state.specMe || state.me;   // 관전 중이면 보고 있는 상대 구역을 그린다
     ART.drawEntrance(ctx, SPAWN_PT[0] * 32, SPAWN_PT[1] * 32, t);
     const lifeMax = (me && me.lm) ? me.lm : 1000;
     const lifeRatio = me ? Math.max(0.02, Math.min(1, (me.l || 0) / lifeMax)) : 1;
@@ -288,16 +288,17 @@ const Renderer = (() => {
     const tilePx = 32 * z;
     const capMon = (big) => (big ? 2.35 : 1.55) * Math.max(18, tilePx);
     const capAlly = (big) => (big ? 1.95 : 1.35) * Math.max(18, tilePx);
-    // 아군 유닛 (플랫폼 + 통로 위 길막)
+    // 아군 유닛 (단일 전장 어디에든 배치·길막)
     const allies = me ? (me.units || []) : [];
     allies.sort((a, b) => a.y - b.y);
+    const selIds = (state.sel && state.sel.kind === 'unit') ? new Set(state.sel.ids || []) : null;
     for (const u of allies) {
       const ux = u.x * 32, uy = u.y * 32;
       if (ux < vL || ux > vR || uy < vT || uy > vB) continue;
       const rc = u.shotT ? Math.max(0, 1 - (nowMs - u.shotT) / 170) : 0;
-      // 발밑의 옅은 청록 링 — 적(붉은 통로)과 아군(플랫폼)을 한눈에 구분
+      // 발밑의 옅은 모래빛 링 — 아군 위치 표시
       ctx.save();
-      ctx.strokeStyle = 'rgba(110,240,225,0.5)'; ctx.lineWidth = 1.2;
+      ctx.strokeStyle = 'rgba(255,226,160,0.45)'; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.ellipse(ux, uy + 3.5, 10.5, 4.6, 0, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
       const abox = ART.allySize(u.key);
@@ -310,10 +311,12 @@ const Renderer = (() => {
         ctx.fillStyle = u.hp > 0.5 ? '#6ff58f' : u.hp > 0.25 ? '#ffd76a' : '#ff7a6a';
         ctx.fillRect(ux - bw / 2, by, bw * Math.max(0, Math.min(1, u.hp)), 3);
       }
-      if (state.sel && state.sel.kind === 'unit' && state.sel.id === u.id) drawSelection(u, t, 'unit');
+      if (selIds && selIds.has(u.id)) drawSelection(u, t, 'unit');
     }
     mark('allies');
-    // 몬스터 — 통로 폭 전체에 퍼진 실제 위치로 그린다 (보스는 크게)
+    // 몬스터 — 행군로를 따라 퍼진 실제 위치로 그린다 (보스는 크게)
+    const focusIds = new Set();
+    for (const u of allies) if (u.focus) focusIds.add(u.focus);
     const ms = (me && me.monsters ? me.monsters.slice() : []);
     ms.sort((a, b) => (a.dispY || 0) - (b.dispY || 0));
     for (const m of ms) {
@@ -328,18 +331,46 @@ const Renderer = (() => {
       const mcap = capMon(msc > 1.05);
       ART.drawMonster(ctx, m.ti, mwx, mwy, t, phase, barHp, msc * (mbox > mcap ? mcap / mbox : 1),
                       dirX, m.att === 1 || m.att === 2);
+      // 일점사(집중 공격) 대상 표시 — 붉은 조준 링
+      if (focusIds.has(m.id)) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,90,80,0.92)'; ctx.lineWidth = 2.2;
+        ctx.setLineDash([5, 4]); ctx.lineDashOffset = -(t * 30) % 9;
+        ctx.beginPath(); ctx.ellipse(mwx, mwy + 2, 17 * msc, 9 * msc, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath(); ctx.moveTo(mwx - 6, mwy - 22 * msc); ctx.lineTo(mwx, mwy - 16 * msc); ctx.lineTo(mwx + 6, mwy - 22 * msc);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
-    // 정비 시간: 입구에 다음 스테이지 대표 적 미리보기(반투명 예고)
-    if (state.next && state.phase !== 'lobby' && !state.waveActive && !state.over) drawNextPreview(state, t);
+    // 정비 시간: 입구에 다음 라운드 대표 적 미리보기(반투명 예고)
+    const nx = state.specMe ? state.specNext : state.next;
+    const nWa = state.specMe ? state.specWa : state.waveActive;
+    const nOver = state.specMe ? state.specOver : state.over;
+    const nPh = state.specMe ? state.specPhase : state.phase;
+    if (nx && nPh !== 'lobby' && !nWa && !nOver) drawNextPreview({ next: nx }, t);
 
-    if (state.buildMode != null) drawBuildGrid(state);
-    if (state.buildMode != null && hover.x >= 0) drawGhost(state, t);
+    if (state.specMe == null && state.buildMode != null) drawBuildGrid(state);
+    if (state.specMe == null && state.buildMode != null && hover.x >= 0) drawGhost(state, t);
 
     mark('monsters');
     drawFx(t, dt);
     ctx.restore();
     mark('fx');
+
+    // 드래그 박스 선택 사각형 (화면 좌표)
+    if (state.dragSel) {
+      const d = state.dragSel;
+      const x0 = Math.min(d.x0, d.x1), y0 = Math.min(d.y0, d.y1);
+      const w = Math.abs(d.x1 - d.x0), h = Math.abs(d.y1 - d.y0);
+      ctx.save();
+      ctx.fillStyle = 'rgba(120,255,190,0.12)'; ctx.strokeStyle = 'rgba(140,255,205,0.9)'; ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 3]);
+      ctx.fillRect(x0, y0, w, h); ctx.strokeRect(x0 + 0.5, y0 + 0.5, w, h);
+      ctx.restore();
+    }
+    drawMinimap(state);
 
     if (leakFlash > 0) {
       leakFlash = Math.max(0, leakFlash - dt * 1.6);
@@ -385,23 +416,14 @@ const Renderer = (() => {
           if (!mask[y] || !mask[y][x]) continue;
           if (state.myUnitsAt && state.myUnitsAt.has(x + ',' + y)) continue;
           const px = x * 32, py = y * 32;
-          // 통로 위(길막 자리)는 주황, 플랫폼은 청록 — 어디에 세우면 길을 막는지 바로 보인다
-          const lane = !!(state.walkable && state.walkable[y] && state.walkable[y][x]);
-          if (lane) {
-            ctx.fillStyle = `rgba(255,170,80,${0.13 * pulse + 0.05})`;
-            ctx.fillRect(px + 1.5, py + 1.5, 29, 29);
-            ctx.strokeStyle = `rgba(255,205,130,${0.5 * pulse + 0.18})`;
-            ctx.lineWidth = 1.1;
-            ctx.strokeRect(px + 2, py + 2, 28, 28);
-          } else {
-            ctx.fillStyle = `rgba(90,235,220,${0.14 * pulse + 0.06})`;
-            ctx.fillRect(px + 1.5, py + 1.5, 29, 29);
-            ctx.strokeStyle = `rgba(130,250,235,${0.55 * pulse + 0.2})`;
-            ctx.lineWidth = 1.1;
-            ctx.strokeRect(px + 2, py + 2, 28, 28);
-          }
-          ctx.strokeStyle = lane ? 'rgba(255,235,205,0.85)' : 'rgba(200,255,250,0.85)';
-          ctx.lineWidth = 1.8; ctx.lineCap = 'butt';
+          // 발판/통로 구분 없는 단일 전장 배치 그리드 (따뜻한 모래빛)
+          ctx.fillStyle = `rgba(255,236,190,${0.07 * pulse + 0.035})`;
+          ctx.fillRect(px + 1.5, py + 1.5, 29, 29);
+          ctx.strokeStyle = `rgba(255,240,205,${0.34 * pulse + 0.16})`;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(px + 2, py + 2, 28, 28);
+          ctx.strokeStyle = 'rgba(255,248,225,0.72)';
+          ctx.lineWidth = 1.6; ctx.lineCap = 'butt';
           const c = 5;
           for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
             const cx = px + (dx > 0 ? 3.5 : 28.5), cy = py + (dy > 0 ? 3.5 : 28.5);
@@ -583,6 +605,42 @@ const Renderer = (() => {
     }
   }
 
+  /** 미니맵 — 현재 보고 있는 구역(내 구역 또는 관전 중인 상대 구역)의 유닛·적·코어를 실시간 표시 */
+  function drawMinimap(state) {
+    const mc = document.getElementById('minimap');
+    if (!mc) return;
+    const mg = mc.getContext('2d');
+    const W = mc.width, H = mc.height;
+    const mini = ART.terrainMini ? ART.terrainMini() : null;
+    mg.clearRect(0, 0, W, H);
+    if (mini) mg.drawImage(mini, 0, 0, W, H);
+    else { mg.fillStyle = '#101418'; mg.fillRect(0, 0, W, H); }
+    const sx = W / MAP.ZW, sy = H / MAP.ZH;
+    const me = state.specMe || state.me;
+    if (!me) return;
+    // 적 (빨간 점 / 보스는 주황 큰 점)
+    for (const m of (me.monsters || [])) {
+      const mx = (m.dispX != null ? m.dispX : m.x) * 32 * sx, my = (m.dispY != null ? m.dispY : m.y) * 32 * sy;
+      const big = (m.sc || 1) > 1.05;
+      mg.fillStyle = big ? '#ffb347' : '#ff5b52';
+      mg.beginPath(); mg.arc(mx, my, big ? 2.8 : 1.6, 0, Math.PI * 2); mg.fill();
+    }
+    // 아군 (청록 점)
+    for (const u of (me.units || [])) {
+      const ux = u.x * 32 * sx, uy = u.y * 32 * sy;
+      mg.fillStyle = '#63f0d0';
+      mg.fillRect(ux - 1.6, uy - 1.6, 3.2, 3.2);
+    }
+    // 코어(생명 건물) — 남은 HP 비율에 따라 색상
+    const cx = (MAP.EXIT[0] + 0.5) * 32 * sx, cy = (MAP.EXIT[1] + 0.5) * 32 * sy;
+    const lr = Math.max(0, Math.min(1, (me.l || 0) / (me.lm || 1000)));
+    mg.strokeStyle = lr > 0.5 ? '#5ae0ff' : lr > 0.25 ? '#ffd76a' : '#ff6a5a';
+    mg.lineWidth = 1.6;
+    mg.beginPath(); mg.arc(cx, cy, 5.5, 0, Math.PI * 2); mg.stroke();
+    mg.fillStyle = mg.strokeStyle;
+    mg.beginPath(); mg.arc(cx, cy, 2.2, 0, Math.PI * 2); mg.fill();
+  }
+
   function putHover(wx, wy) {
     const gx = Math.floor(wx / 32), gy = Math.floor(wy / 32);
     hover.x = gx; hover.y = gy;
@@ -592,7 +650,7 @@ const Renderer = (() => {
 
   return {
     init, resize, draw, pan, zoomAt, focusCenter, screenToWorld, worldToScreen, adaptQuality,
-    addFx, burst, putHover, clearHover,
+    addFx, burst, putHover, clearHover, drawMinimap,
     get hover() { return hover; },
     get camX() { return camX; }, set camX(v) { camX = v; clampCam(); },
     get camY() { return camY; }, set camY(v) { camY = v; clampCam(); },

@@ -1,5 +1,5 @@
 /* =========================================================================
-   main.js — 상태 관리 / 네트워크 / 입력 / 메인 루프 (개인 물량막기)
+   main.js — 상태 관리 / 네트워크 / RTS 입력(선택·박스선택·이동·일점사) / 관전 / 메인 루프
    ========================================================================= */
 'use strict';
 
@@ -10,15 +10,17 @@ const G = {
   me: null,
   phase: 'lobby',
   stage: 1,
+  label: 'Round 1',
+  roundMax: 15,
   prep: 0,
   waveActive: 0,
   stageName: '',
   path: null,
   pathv: -1,
-  buildMode: null,       // {kind:'unit'|'move', key, ...}
-  sel: null,
+  buildMode: null,       // {kind:'unit'|'move', key, ids, ...}
+  sel: null,             // { kind:'unit', ids:[unitId,...] }
   lastEv: 0,
-  buildable: null,       // 배치 전용 플랫폼 마스크 (서버 map)
+  buildable: null,       // 배치 가능 전장 타일 마스크 (서버 map)
   walkable: null,
   lay: null,
   online: [],
@@ -29,25 +31,35 @@ const G = {
   ann: [],
   pendingSave: null,
   joinedOnce: false,
-  next: null,            // 다음 스테이지 예고(대표 적·수량) — 서버 스냅샷 snap.nx
+  next: null,            // 다음 라운드 예고(대표 적·수량) — 서버 스냅샷 snap.nx
+  dragSel: null,         // 드래그 박스 선택 사각형 (캔버스 CSS px)
+  // ---- 실시간 관전 ----
+  watch: null,           // { id, n } — 관전 중인 다른 플레이어
+  specMe: null,          // 관전 중인 상대 구역 (me 와 같은 모양)
+  specNext: null, specWa: 0, specRdy: 0, specOver: 0, specPhase: 'play',
+  specStage: 1, specLabel: '', specSn: '',
+  specLastEv: 0,
   _lastLeakToast: 0,
 
   doCommand(c) {
     const me = G.me;
+    if (G.watch) { HUD.toast('관전 중에는 조작할 수 없습니다 — [내 구역으로 돌아가기]', 'warn'); return; }
     const alive = me && me.al && G.phase === 'play';
     if (c.k === 'summon') {
       if (!alive) { HUD.toast('게임 중에만 구매할 수 있습니다', 'warn'); return; }
       const s = HUD.SHOP_INFO.find(q => q.key === c.key);
       if (!s) return;
       if (me.m < s.cost) { HUD.toast('미네랄이 부족합니다', 'warn'); SFX.play('err'); return; }
+      if (me.sup >= me.supm) { HUD.toast(`인구수가 가득 찼습니다 (${me.sup}/${me.supm}) — 업글 탭에서 인구수 확장`, 'warn'); SFX.play('err'); return; }
       G.buildMode = { kind: 'unit', key: c.key, name: s.name, range: s.range, cost: s.cost, desc: s.desc };
       G.sel = null;
-      HUD.hint(`${s.name} (${s.cost} 미네랄) — 통로(주황)에 세우면 길막 · 플랫폼(청록)은 딜러 자리`, false);
+      HUD.hint(`${s.name} (${s.cost} 미네랄) — 회색 전장 어디든 배치해 길을 막으세요 (입구·코어 주변 제외)`, false);
       SFX.play('unit', { key: c.key });
       return;
     }
     if (c.k === 'gacha') {
       if (!alive) { HUD.toast('게임 중에만 뽑을 수 있습니다', 'warn'); return; }
+      if (me.sup >= me.supm) { HUD.toast(`인구수가 가득 찼습니다 (${me.sup}/${me.supm}) — 업글 탭에서 인구수 확장`, 'warn'); SFX.play('err'); return; }
       Net.send({ t: 'gacha', kind: c.kind || 'unit' });
       SFX.play('gamble');
       return;
@@ -64,18 +76,20 @@ const G = {
     }
     if (!alive) { HUD.toast('게임이 진행 중일 때만 사용할 수 있습니다', 'warn'); return; }
     if (c.k === 'sell') {
-      if (!G.sel || G.sel.kind !== 'unit') { HUD.toast('판매할 유닛을 먼저 선택하세요', 'warn'); SFX.play('err'); return; }
-      Net.send({ t: 'sell', id: -G.sel.id });
+      const ids = selectedIds();
+      if (!ids.length) { HUD.toast('판매할 유닛을 먼저 선택하세요', 'warn'); SFX.play('err'); return; }
+      ids.forEach(id => Net.send({ t: 'sell', id: -id }));
       G.sel = null;
       return;
     }
     if (c.k === 'move') {
-      if (!G.sel || G.sel.kind !== 'unit') { HUD.toast('재배치할 유닛을 먼저 선택하세요', 'warn'); SFX.play('err'); return; }
-      const u = (G.me.units || []).find(q => q.id === G.sel.id);
+      const ids = selectedIds();
+      if (!ids.length) { HUD.toast('재배치할 유닛을 먼저 선택하세요', 'warn'); SFX.play('err'); return; }
+      const u = (G.me.units || []).find(q => q.id === ids[0]);
       if (!u) return;
       const s = HUD.SHOP_INFO.find(q => q.key === u.key) || {};
-      G.buildMode = { kind: 'move', id: u.id, key: u.key, name: s.name || u.key, range: s.range || 3 };
-      HUD.hint(`${s.name || u.key} 재배치 — 옮길 빈 타일(통로 포함)을 선택하세요`, false);
+      G.buildMode = { kind: 'move', ids, key: u.key, name: s.name || u.key, range: s.range || 3 };
+      HUD.hint(`${s.name || u.key}${ids.length > 1 ? ' 외 ' + (ids.length - 1) + '기' : ''} 재배치 — 옮길 빈 전장 타일을 선택하세요`, false);
       SFX.play('chat');
       return;
     }
@@ -93,13 +107,64 @@ const G = {
     }
     if (c.k === 'dedupe') {
       if (!alive) { HUD.toast('게임 중에만 사용할 수 있습니다', 'warn'); return; }
-      // 선택한 유닛이 있으면 그 종류만, 없으면 전체 중복 정리
-      const key = (G.sel && G.sel.kind === 'unit' && (G.me.units || []).find(q => q.id === G.sel.id) || {}).key;
-      Net.send({ t: 'dedupe', key: key || null, keep: 2 });
+      const ids = selectedIds();
+      const first = ids.length === 1 ? (G.me.units || []).find(q => q.id === ids[0]) : null;
+      Net.send({ t: 'dedupe', key: first ? first.key : null, keep: 2 });
       return;
     }
   },
 };
+
+function selectedIds() {
+  return (G.sel && G.sel.kind === 'unit') ? (G.sel.ids || []) : [];
+}
+
+// ---------------------------------------------------------------------------
+// 구역(내 구역 / 관전 구역) 파싱 — 서버 net() → 클라이언트 상태
+// ---------------------------------------------------------------------------
+function buildZone(np, old) {
+  const oldUnits = new Map(((old && old.units) || []).map(u => [u.id, u]));
+  const units = (np.un || []).map(u => {
+    const [id, si, x, y, kills, hp, focus] = u;
+    const ou = oldUnits.get(id) || {};
+    return {
+      id, key: SHOP_KEYS[si] || 'zergling', x, y, kills, hp: hp == null ? 1 : hp,
+      focus: focus || 0,
+      aim: ou.aim != null ? ou.aim : -1.2,
+      range: (HUD.SHOP_INFO[si] || {}).range || 2,
+      shotT: ou.shotT,
+    };
+  });
+  const cur = new Map(((old && old.monsters) || []).map(m => [m.id, m]));
+  const list = [];
+  const nowMs = performance.now();
+  for (const mo of (np.mo || [])) {
+    const [id, ti, x, y, hp, att, sc] = mo;
+    let m = cur.get(id);
+    if (!m) {
+      m = { id, ti, x, y, dispX: x, dispY: y, vx: 0, vy: 0, hp, att: att || 0, sc: sc || 1, ph: Math.random() * 6, faceX: 1, st: nowMs };
+    } else {
+      // 서버 위치 갱신 → 이동 속도 추정(클라이언트 보간·좌우 반전용)
+      const dtS = Math.max(0.05, (nowMs - (m.st || nowMs)) / 1000);
+      m.vx = (x - m.x) / dtS;
+      m.vy = (y - m.y) / dtS;
+      if (Math.abs(x - m.dispX) > 3.2 || Math.abs(y - m.dispY) > 3.2) { m.dispX = x; m.dispY = y; }
+      m.x = x; m.y = y; m.hp = hp; m.att = att || 0; m.st = nowMs;
+      if (Math.abs(m.vx) > 0.15) m.faceX = m.vx < 0 ? -1 : 1;
+    }
+    list.push(m);
+  }
+  return {
+    i: np.i, n: np.n, r: np.r, c: np.c, l: np.l, lm: np.lm || 1000, k: np.k, m: np.m, civ: np.civ,
+    wv: np.wv, bw: np.bw, al: np.al, st: np.st, wp: np.wp, ar: np.ar || 0, ad: np.ad,
+    cr: np.cr || 0, lk: np.lk || 0, supl: np.supl || 0,
+    sup: np.sup == null ? units.length : np.sup, supm: np.supm || 17,
+    sp: np.sp || 1, blk: np.blk || 0, pc: np.pc || 0,
+    tv: np.tv, rem: np.rem, ov: np.ov, vic: np.vic,
+    au: np.au || 0, rdy: np.rdy || 0,
+    units, monsters: list,
+  };
+}
 
 // ---------------------------------------------------------------------------
 // 스냅샷
@@ -119,6 +184,8 @@ function applySnapshot(snap) {
   const prevStage = G.stage;
   G.phase = snap.ph === 'play' ? 'play' : snap.ph === 'over' ? 'over' : 'lobby';
   G.stage = Math.max(1, snap.stage || (snap.p && snap.p.wv) || 1);
+  G.label = snap.label || ('Round ' + G.stage);
+  G.roundMax = snap.sm || 15;
   G.next = snap.nx || null;
   G.stageName = snap.sn || '';
   G.prep = snap.prep || 0;
@@ -132,47 +199,41 @@ function applySnapshot(snap) {
 
   const np = snap.p;
   if (np) {
-    const old = G.me || { units: [], monsters: [] };
-    const oldUnits = new Map((old.units || []).map(u => [u.id, u]));
-    const units = (np.un || []).map(u => {
-      const [id, si, x, y, kills, hp] = u;
-      const ou = oldUnits.get(id) || {};
-      return { id, key: SHOP_KEYS[si] || 'zergling', x, y, kills, hp: hp == null ? 1 : hp,
-        aim: ou.aim != null ? ou.aim : -1.2,
-        range: (HUD.SHOP_INFO[si] || {}).range || 2 };
-    });
-    const cur = new Map((old.monsters || []).map(m => [m.id, m]));
-    const list = [];
-    const nowMs = performance.now();
-    for (const mo of (np.mo || [])) {
-      const [id, ti, x, y, hp, att, sc] = mo;
-      let m = cur.get(id);
-      if (!m) {
-        m = { id, ti, x, y, dispX: x, dispY: y, vx: 0, vy: 0, hp, att: att || 0, sc: sc || 1, ph: Math.random() * 6, faceX: 1, st: nowMs };
-      } else {
-        // 서버 위치 갱신 → 이동 속도 추정(클라이언트 보간·좌우 반전용)
-        const dtS = Math.max(0.05, (nowMs - (m.st || nowMs)) / 1000);
-        m.vx = (x - m.x) / dtS;
-        m.vy = (y - m.y) / dtS;
-        if (Math.abs(x - m.dispX) > 3.2 || Math.abs(y - m.dispY) > 3.2) { m.dispX = x; m.dispY = y; }
-        m.x = x; m.y = y; m.hp = hp; m.att = att || 0; m.st = nowMs;
-        if (Math.abs(m.vx) > 0.15) m.faceX = m.vx < 0 ? -1 : 1;
-      }
-      list.push(m);
-    }
-    G.me = {
-      i: np.i, n: np.n, r: np.r, c: np.c, l: np.l, lm: np.lm || 1000, k: np.k, m: np.m, civ: np.civ,
-      wv: np.wv, bw: np.bw, al: np.al, st: np.st, wp: np.wp, ar: np.ar || 0, ad: np.ad,
-      cr: np.cr || 0, lk: np.lk || 0, sp: np.sp || 1, blk: np.blk || 0, pc: np.pc || 0,
-      tv: np.tv, rem: np.rem, ov: np.ov, vic: np.vic,
-      au: np.au || 0, rdy: np.rdy || 0,
-      units, monsters: list,
-    };
+    G.me = buildZone(np, G.me);
     G.myUnitsAt = new Set();
-    for (const u of units) G.myUnitsAt.add(Math.floor(u.x) + ',' + Math.floor(u.y));
-    if (G.sel) {
-      if (G.sel.kind === 'unit' && !units.find(u => u.id === G.sel.id)) G.sel = null;
+    for (const u of G.me.units) G.myUnitsAt.add(Math.floor(u.x) + ',' + Math.floor(u.y));
+    if (G.sel && G.sel.kind === 'unit') {
+      const ids = (G.sel.ids || []).filter(id => G.me.units.find(u => u.id === id));
+      G.sel = ids.length ? { kind: 'unit', ids } : null;
     }
+  }
+
+  // ---- 실시간 관전 (상대 구역 스냅샷) ----
+  if (snap.spec) {
+    const sp = snap.spec;
+    const w = sp.watch || {};
+    const wasWatching = !!G.watch;
+    G.watch = { id: w.id || (sp.p && sp.p.i), n: w.n || (sp.p && sp.p.n) || '플레이어' };
+    if (!wasWatching) { G.specLastEv = 0; G.specMe = null; G.buildMode = null; G.sel = null; }
+    G.specMe = buildZone(sp.p, G.specMe);
+    G.specNext = sp.nx || null;
+    G.specWa = sp.wa || 0;
+    G.specRdy = sp.rdy || 0;
+    G.specOver = sp.ph === 'over' ? 1 : 0;
+    G.specPhase = sp.ph || 'play';
+    G.specStage = sp.stage || 1;
+    G.specLabel = sp.label || '';
+    G.specSn = sp.sn || '';
+    if (sp.ev && sp.ev.length) {
+      if (!G.specLastEv) G.specLastEv = sp.evs || 0;
+      for (const ev of sp.ev) {
+        if (ev.s > G.specLastEv) { handleSpecEvent(ev); G.specLastEv = ev.s; }
+      }
+    } else if (sp.evs && !G.specLastEv) G.specLastEv = sp.evs;
+  } else if (G.watch) {
+    if (snap.specGone) HUD.toast('관전 대상이 접속을 종료했습니다 — 내 구역으로 돌아왔습니다', 'warn');
+    G.watch = null; G.specMe = null; G.specNext = null; G.specLastEv = 0;
+    G.specWa = 0; G.specOver = 0; G.specPhase = 'play';
   }
 
   if (snap.ev && snap.ev.length) {
@@ -190,7 +251,7 @@ function applySnapshot(snap) {
     if (G.phase === 'play') {
       HUD.hideLobby();
       HUD.el.resultOverlay.classList.add('hidden');
-      if (prevPhase === 'lobby') HUD.banner('MASS DEFENSE', '유닛을 뽑아 플랫폼에 배치하고 물량을 막아라!', false, 2600);
+      if (prevPhase === 'lobby') HUD.banner('MASS DEFENSE', '회색 전장에 유닛을 배치해 길을 막아라!', false, 2600);
       SFX.play('start');
     } else if (G.phase === 'over') {
       HUD.renderResult(G);
@@ -201,7 +262,7 @@ function applySnapshot(snap) {
 }
 
 // ---------------------------------------------------------------------------
-// 이벤트
+// 이벤트 (내 구역)
 // ---------------------------------------------------------------------------
 function handleEvent(ev) {
   switch (ev.k) {
@@ -232,17 +293,19 @@ function handleEvent(ev) {
     case 'move':
       Renderer.addFx({ k: 'upg', x: ev.x, y: ev.y });
       break;
+    case 'focus':
+      break;
     case 'afall':
       Renderer.addFx(ev);
       G._fallN = (G._fallN || 0) + 1;
       if (performance.now() - (G._fallT || 0) > 2600) {
         G._fallT = performance.now();
-        HUD.toast(`앞줄 유닛이 부서졌습니다 (${G._fallN}기) — 재배치하세요`, 'warn');
+        HUD.toast(`앞줄 유닛이 부서졌습니다 (${G._fallN}기) — 재배치·일점사하세요`, 'warn');
         G._fallN = 0;
       }
       break;
     case 'push':
-      HUD.toast(`강제 정리 — 적 ${ev.n}기를 통로 위로 펼쳤습니다`, 'good');
+      HUD.toast(`강제 정리 — 적 ${ev.n}기를 전장 위로 펼쳤습니다`, 'good');
       break;
     case 'dedupe':
       HUD.toast(`중복 정리 — ${ev.n}기 판매 (+${ev.m} 미네랄)`, 'good');
@@ -265,14 +328,15 @@ function handleEvent(ev) {
     }
     case 'wave': {
       const nm = (ev.comp || []).join(' · ');
+      const tag = ev.final ? `FINAL ${ev.n}` : `ROUND ${ev.n}`;
       if (ev.boss) {
-        HUD.banner(`STAGE ${ev.n}`, `${(ev.bosses || []).join(' + ')} 출현!`, true, 2800);
+        HUD.banner(tag, `${(ev.bosses || []).join(' + ')} 출현!`, true, 2800);
         SFX.play('wave'); SFX.play('boss');
       } else if (ev.mini) {
-        HUD.banner(`STAGE ${ev.n}`, `${ev.name} — 특수 웨이브`, true, 2400);
+        HUD.banner(tag, `${ev.name} — 특수 웨이브`, true, 2400);
         SFX.play('wave'); SFX.play('boss');
       } else {
-        HUD.banner(`STAGE ${ev.n}`, ev.name || null, false, 1700);
+        HUD.banner(tag, ev.name || null, false, 1700);
         SFX.play('wave');
       }
       if (nm) HUD.toast(nm, '');
@@ -280,8 +344,8 @@ function handleEvent(ev) {
       break;
     }
     case 'clear':
-      HUD.toast(`STAGE ${ev.n} 돌파! +${ev.m} 미네랄 · 일꾼 +${ev.civ || 2}`, 'good');
-      HUD.banner(`STAGE ${ev.n} 돌파!`, '정비 후 [▶ 스테이지 시작]을 누르세요', false, 2400);
+      HUD.toast(`${ev.final ? 'FINAL ' + ev.n : 'ROUND ' + ev.n} 돌파! +${ev.m} 미네랄 · 일꾼 +${ev.civ || 2}`, 'good');
+      HUD.banner(`${ev.final ? 'FINAL ' + ev.n : 'ROUND ' + ev.n} 돌파!`, '정비 후 [▶ 라운드 시작]을 누르세요', false, 2400);
       SFX.play('clear'); SFX.play('coin');
       Save.write(G, true);
       break;
@@ -297,17 +361,17 @@ function handleEvent(ev) {
       if (ev.m) HUD.toast(ev.m, '');
       break;
     case 'dead':
-      HUD.banner('생명 건물 파괴', `STAGE ${ev.stage} — 기지 함락`, true, 3000);
+      HUD.banner('생명 건물 파괴', `${G.label} — 기지 함락`, true, 3000);
       SFX.play('lose');
       Save.write(G, true);
       break;
     case 'over':
-      HUD.banner(ev.victory ? 'VICTORY' : 'GAME OVER', ev.victory ? '30라운드 최종 클리어!' : null, !ev.victory, 3200);
+      HUD.banner(ev.victory ? 'VICTORY' : 'GAME OVER', ev.victory ? 'Final 15 최종 클리어!' : null, !ev.victory, 3200);
       Save.write(G, true);
       break;
     case 'restore':
-      HUD.toast(`STAGE ${ev.stage} 이어하기 — 유닛 ${ev.units || 0}`, 'good');
-      HUD.banner(`STAGE ${ev.stage}`, '이어서 플레이합니다', false, 2000);
+      HUD.toast(`${ev.stage >= 15 ? 'Final 15' : 'Round ' + ev.stage} 이어하기 — 유닛 ${ev.units || 0}`, 'good');
+      HUD.banner(`${ev.stage >= 15 ? 'FINAL 15' : 'ROUND ' + ev.stage}`, '이어서 플레이합니다', false, 2000);
       break;
     case 'start':
       G.lastEv = ev.s;
@@ -315,14 +379,51 @@ function handleEvent(ev) {
   }
 }
 
+// 관전 중 상대 구역 이벤트 — 화면 효과만 조용히 재생 (내 HUD·세이브는 건드리지 않는다)
+function handleSpecEvent(ev) {
+  if (ev.k === 'sh' || ev.k === 'hit' || ev.k === 'boom' || ev.k === 'die' || ev.k === 'leak' ||
+      ev.k === 'afall' || ev.k === 'summon' || ev.k === 'move' || ev.k === 'upg' || ev.k === 'sell' || ev.k === 'push') {
+    Renderer.addFx(ev);
+  }
+  if (ev.k === 'sh' && ev.t < 0 && G.specMe) {
+    const un = (G.specMe.units || []).find(u => u.id === -ev.t);
+    if (un) { un.aim = ev.a; un.shotT = performance.now(); }
+  }
+}
+
+// 관전 시작/종료
+function watchPlayer(id, nick) {
+  if (!id) return;
+  if (G.me && G.watch && G.watch.id === id) return;
+  if (G.me && G.me.i === id) { HUD.toast('내 구역입니다', ''); return; }
+  G.buildMode = null; G.sel = null; G.dragSel = null;
+  Net.send({ t: 'spectate', id });
+  HUD.toast(`👁 ${nick || ''} 관전 시작 — 내 구역은 일시 대기`, 'good');
+}
+function watchBack() {
+  Net.send({ t: 'spectate', id: null });
+  G.watch = null; G.specMe = null; G.specNext = null; G.specLastEv = 0;
+  HUD.toast('내 구역으로 돌아왔습니다', 'good');
+}
+function selectAllToggle() {
+  if (G.watch || !G.me) return;
+  const units = G.me.units || [];
+  if (!units.length) { HUD.toast('선택할 유닛이 없습니다', 'warn'); return; }
+  const ids = units.map(u => u.id);
+  const sel = selectedIds();
+  if (sel.length === ids.length && ids.every(i => sel.includes(i))) G.sel = null;
+  else G.sel = { kind: 'unit', ids };
+}
+
 // ---------------------------------------------------------------------------
-// 입력
+// 입력 — PC: 좌클릭 선택 · 좌드래그 박스 선택 · 우클릭 이동/일점사 · 우드래그 팬
+//        모바일: 탭 선택 → 빈 칸 탭 이동 · 적 탭 일점사 · 한 손가락 드래그 팬
 // ---------------------------------------------------------------------------
 const Input = (() => {
   let pointers = new Map();
-  let dragging = false, moved = 0;
-  let lastX = 0, lastY = 0, pinchDist = 0;
-  let downTime = 0;
+  let mode = null;                 // 'selbox' | 'pan' | 'rpan' | null
+  let moved = 0, lastX = 0, lastY = 0, pinchDist = 0, downTime = 0;
+  let startPt = null;              // 캔버스 CSS 좌표
 
   function init() {
     const cv = document.getElementById('game');
@@ -334,9 +435,20 @@ const Input = (() => {
       if (pointers.size === 2) {
         const [a, b] = [...pointers.values()];
         pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+        mode = null; G.dragSel = null;
+        return;
       }
-      dragging = true; moved = 0; lastX = e.clientX; lastY = e.clientY; downTime = performance.now();
-      updateHover(e);
+      moved = 0; lastX = e.clientX; lastY = e.clientY; downTime = performance.now();
+      startPt = canvasPos(e);
+      if (e.pointerType === 'mouse' && e.button === 2) {
+        mode = 'rpan';
+      } else if (e.pointerType === 'mouse' && e.button === 0 && !G.buildMode && G.phase === 'play' && !G.watch) {
+        mode = 'selbox';
+        G.dragSel = null;
+      } else {
+        mode = 'pan';
+      }
+      if (G.buildMode) updateHover(e);
     });
 
     cv.addEventListener('pointermove', (e) => {
@@ -349,7 +461,18 @@ const Input = (() => {
         pinchDist = d;
         return;
       }
-      if (dragging) {
+      if (mode === 'selbox') {
+        const dx = e.clientX - lastX, dy = e.clientY - lastY;
+        moved += Math.abs(dx) + Math.abs(dy);
+        const cur = canvasPos(e);
+        if (moved > 7 && startPt) {
+          G.dragSel = { x0: startPt.x, y0: startPt.y, x1: cur.x, y1: cur.y };
+          Renderer.clearHover();
+        }
+        lastX = e.clientX; lastY = e.clientY;
+        return;
+      }
+      if (mode === 'pan' || mode === 'rpan') {
         const dx = e.clientX - lastX, dy = e.clientY - lastY;
         moved += Math.abs(dx) + Math.abs(dy);
         if (moved > 7) {
@@ -358,38 +481,42 @@ const Input = (() => {
           Renderer.clearHover();
         }
       }
-      updateHover(e);
+      if (G.buildMode) updateHover(e);
     });
 
     const up = (e) => {
       if (!pointers.has(e.pointerId)) return;
       pointers.delete(e.pointerId);
-      if (pointers.size === 0) {
-        dragging = false;
-        if (moved <= 7 && performance.now() - downTime < 600) tap(e);
+      if (pointers.size > 0) { pinchDist = 0; return; }
+      const m = mode; mode = null;
+      if (m === 'selbox') {
+        if (G.dragSel) {
+          const d = G.dragSel; G.dragSel = null;
+          boxSelect(d, e.shiftKey);
+        } else if (moved <= 7 && performance.now() - downTime < 600) {
+          tap(e);
+        } else { G.dragSel = null; }
+      } else if (m === 'rpan') {
+        if (moved <= 7 && performance.now() - downTime < 600) rightClick(e);
+      } else if (moved <= 7 && performance.now() - downTime < 600) {
+        tap(e);
       }
       pinchDist = 0;
     };
     cv.addEventListener('pointerup', up);
-    cv.addEventListener('pointercancel', (e) => { pointers.delete(e.pointerId); dragging = false; });
+    cv.addEventListener('pointercancel', (e) => { pointers.delete(e.pointerId); mode = null; G.dragSel = null; });
 
     cv.addEventListener('wheel', (e) => {
       e.preventDefault();
       const r = cv.getBoundingClientRect();
       Renderer.zoomAt(e.clientX - r.left, e.clientY - r.top, e.deltaY);
-      updateHover(e);
+      if (G.buildMode) updateHover(e);
     }, { passive: false });
-
-    cv.addEventListener('contextmenu', () => {
-      if (G.buildMode) { G.buildMode = null; HUD.hint(''); }
-      else G.sel = null;
-    });
 
     window.addEventListener('keydown', (e) => {
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       if (!G.joinedOnce) return;
       const k = e.key.toLowerCase();
-      // 뽑기 단축키 Q/W/E (뽑기 탭과 무관하게 동작)
       const gk = { q: 0, w: 1, e: 2 };
       if (k in gk) {
         const c = HUD.TABS.gacha[gk[k]];
@@ -401,7 +528,7 @@ const Input = (() => {
         if (c) G.doCommand(c);
         e.preventDefault(); return;
       }
-      const single = { z: 'weapon', x: 'armor', c: 'adrenal', v: 'crit', b: 'luck', s: 'sell', m: 'move' };
+      const single = { z: 'weapon', x: 'armor', c: 'adrenal', v: 'crit', b: 'luck', g: 'supply', s: 'sell', m: 'move' };
       if (k in single) {
         const v = single[k];
         if (v === 'sell') G.doCommand({ k: 'sell' });
@@ -410,6 +537,7 @@ const Input = (() => {
         e.preventDefault();
         return;
       }
+      if (k === 'a' && G.phase === 'play') { selectAllToggle(); e.preventDefault(); return; }
       if (k === 'p' && G.phase === 'play') { G.doCommand({ k: 'push' }); e.preventDefault(); return; }
       if ((k === ' ' || k === 'enter') && G.phase === 'play' && !G.waveActive && G.me && G.me.al) {
         G.doCommand({ k: 'start' });
@@ -433,7 +561,6 @@ const Input = (() => {
   }
 
   function canvasPos(e) {
-    // 가로 강제 회전(90도) 상태에서도 올바른 캔버스 레이아웃 좌표를 얻는다
     return View.canvasPoint(document.getElementById('game'), e.clientX, e.clientY);
   }
 
@@ -455,7 +582,6 @@ const Input = (() => {
   }
 
   function nearestUnitTile(wx, wy, rad) {
-    // wx/wy 는 월드 픽셀, 유닛 좌표는 타일 단위 → 타일로 환산해 비교
     const tx = wx / 32, ty = wy / 32;
     let best = null, bd = rad * rad;
     for (const u of (G.me && G.me.units) || []) {
@@ -465,48 +591,105 @@ const Input = (() => {
     return best;
   }
 
+  function pickMonster(wx, wy, rad) {
+    const tx = wx / 32, ty = wy / 32;
+    let best = null, bd = rad * rad;
+    for (const m of (G.me && G.me.monsters) || []) {
+      const mx = m.dispX != null ? m.dispX : m.x, my = m.dispY != null ? m.dispY : m.y;
+      const r = rad * ((m.sc || 1) > 1.05 ? 1.7 : 1);
+      const d2 = (tx - mx) ** 2 + (ty - my) ** 2;
+      if (d2 <= r * r && d2 <= bd) { bd = d2; best = m; }
+    }
+    return best;
+  }
+
+  function selectUnits(ids, add) {
+    const set = new Set(add ? selectedIds() : []);
+    ids.forEach(i => set.add(i));
+    const arr = [...set];
+    G.sel = arr.length ? { kind: 'unit', ids: arr } : null;
+  }
+
+  function moveUnitsTo(ids, gx, gy) {
+    Net.send({ t: 'move', ids, x: gx, y: gy });
+    SFX.play('chat');
+  }
+
+  function focusUnits(ids, mon) {
+    Net.send({ t: 'focus', ids, mid: mon.id });
+    HUD.toast(`일점사 — 선택한 ${ids.length}기가 적을 집중 공격!`, 'good');
+    SFX.play('cannon');
+  }
+
+  function boxSelect(d, add) {
+    if (G.watch) return;
+    const a = Renderer.screenToWorld(Math.min(d.x0, d.x1), Math.min(d.y0, d.y1));
+    const b = Renderer.screenToWorld(Math.max(d.x0, d.x1), Math.max(d.y0, d.y1));
+    const x0 = a.x / 32, y0 = a.y / 32, x1 = b.x / 32, y1 = b.y / 32;
+    const ids = [];
+    for (const u of (G.me && G.me.units) || []) {
+      if (u.x >= x0 && u.x <= x1 && u.y >= y0 && u.y <= y1) ids.push(u.id);
+    }
+    if (ids.length) selectUnits(ids, add);
+    else if (!add) G.sel = null;
+  }
+
+  function rightClick(e) {
+    if (G.watch || G.phase !== 'play' || !G.me || !G.me.al) return;
+    if (G.buildMode) { G.buildMode = null; HUD.hint(''); return; }
+    const ids = selectedIds();
+    if (!ids.length) return;
+    const { x, y } = canvasPos(e);
+    const w = Renderer.screenToWorld(x, y);
+    const mon = pickMonster(w.x, w.y, 0.75);
+    if (mon) { focusUnits(ids, mon); return; }
+    const pick = pickTile(w.x, w.y, 0.6);
+    if (G.buildable && G.buildable[pick.gy] && G.buildable[pick.gy][pick.gx]) moveUnitsTo(ids, pick.gx, pick.gy);
+    else HUD.toast('이동할 수 없는 지형입니다 (회색 절벽 벽)', 'warn');
+  }
+
   function updateHover(e) {
-    if (G.buildMode == null) { Renderer.clearHover(); return; }
+    if (G.buildMode == null || G.watch) { Renderer.clearHover(); return; }
     const { x, y } = canvasPos(e);
     const w = Renderer.screenToWorld(x, y);
     const { gx, gy } = Renderer.putHover(w.x, w.y);
     const h = Renderer.hover;
     let ok = true, why = '';
     const inb = gx >= 0 && gy >= 0 && gx < MAP_GX && gy < MAP_GY;
-    const onPath = inb && G.walkable && G.walkable[gy] && G.walkable[gy][gx] && !(G.buildable && G.buildable[gy] && G.buildable[gy][gx]);
     const atEntrance = inb && ((gx === MAP.SPAWN[0] && gy === MAP.SPAWN[1]) || (gx === MAP.EXIT[0] && gy === MAP.EXIT[1]));
     if (!inb) { ok = false; why = '맵 밖입니다'; }
     else if (G.buildMode.kind === 'unit' || G.buildMode.kind === 'move') {
-      const own = G.buildMode.kind === 'move' ? (G.me && (G.me.units || []).find(u => u.id === G.buildMode.id)) : null;
-      const ownKey = own ? Math.floor(own.x) + ',' + Math.floor(own.y) : '';
+      const own = G.buildMode.kind === 'move' ? null : null;
       if (atEntrance) { ok = false; why = '입구·코어 바로 위에는 세울 수 없습니다'; }
-      else if (!G.buildable || !G.buildable[gy] || !G.buildable[gy][gx]) { ok = false; why = '배치할 수 없는 지형입니다'; }
-      else if (G.myUnitsAt.has(gx + ',' + gy) && (gx + ',' + gy) !== ownKey) { ok = false; why = '이미 유닛이 있습니다'; }
+      else if (!G.buildable || !G.buildable[gy] || !G.buildable[gy][gx]) { ok = false; why = '회색 절벽 벽·입구/코어 주변에는 배치할 수 없습니다'; }
+      else if (G.myUnitsAt.has(gx + ',' + gy)) { ok = false; why = '이미 유닛이 있습니다'; }
       else if (G.buildMode.kind === 'unit' && G.me && G.me.m < G.buildMode.cost) { ok = false; why = '미네랄이 부족합니다'; }
+      else if (G.buildMode.kind === 'unit' && G.me && G.me.sup >= G.me.supm) { ok = false; why = '인구수가 가득 찼습니다'; }
     } else {
       ok = false; why = '배치할 수 없습니다';
     }
     h.ok = ok;
-    HUD.hint(ok ? (onPath ? `${G.buildMode.name} — 통로 위 배치 · 적을 막습니다 (길막)`
-                            : `${G.buildMode.name} — 클릭/터치로 배치`)
-                 : why, !ok);
+    HUD.hint(ok ? `${G.buildMode.name} — 클릭/터치로 전장에 배치 (앞줄일수록 확실한 길막)` : why, !ok);
   }
 
   function tap(e) {
+    if (G.watch) { HUD.toast('관전 중에는 조작할 수 없습니다 — [내 구역으로 돌아가기]', 'warn'); return; }
     const { x, y } = canvasPos(e);
     const w = Renderer.screenToWorld(x, y);
     const pick = pickTile(w.x, w.y, 1.0);
     const gx = pick.gx, gy = pick.gy;
-    if (gx < 0 || gy < 0 || gx >= MAP_GX || gy >= MAP_GY) {
+    const inb = gx >= 0 && gy >= 0 && gx < MAP_GX && gy < MAP_GY;
+    if (!inb) {
       const near0 = nearestUnitTile(w.x, w.y, 1.3);
-      if (near0) G.sel = { kind: 'unit', id: near0.unit.id };
+      if (near0) { selectUnits([near0.unit.id], e.shiftKey); SFX.play('unit', { key: near0.unit.key }); }
+      else G.sel = null;
       return;
     }
 
+    // ---- 배치/재배치 모드 (상점에서 유닛 고른 뒤 / 재배치 버튼) ----
     if (G.buildMode && (G.buildMode.kind === 'unit' || G.buildMode.kind === 'move')) {
       const ok = (x2, y2) => G.buildable && G.buildable[y2] && G.buildable[y2][x2];
       let tx = gx, ty = gy;
-      // 빗나간 탭은 근처의 빈 플랫폼 타일로 보정
       if (!ok(tx, ty)) {
         let found = null, bd = 1.7 * 1.7;
         for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
@@ -520,7 +703,7 @@ const Input = (() => {
       }
       const atEnt = (tx === MAP.SPAWN[0] && ty === MAP.SPAWN[1]) || (tx === MAP.EXIT[0] && ty === MAP.EXIT[1]);
       if (atEnt) { HUD.toast('입구·코어 바로 위에는 세울 수 없습니다', 'warn'); SFX.play('err'); return; }
-      if (!ok(tx, ty)) { HUD.toast('여기에는 놓을 수 없습니다', 'warn'); SFX.play('err'); return; }
+      if (!ok(tx, ty)) { HUD.toast('회색 절벽 벽에는 놓을 수 없습니다', 'warn'); SFX.play('err'); return; }
       if (G.buildMode.kind === 'unit') {
         if (G.myUnitsAt.has(tx + ',' + ty)) { HUD.toast('이미 유닛이 있습니다', 'warn'); SFX.play('err'); return; }
         Net.send({ t: 'summon', k: G.buildMode.key, x: tx, y: ty });
@@ -528,18 +711,37 @@ const Input = (() => {
         return;
       }
       // move
-      const own = (G.me && (G.me.units || []).find(u => u.id === G.buildMode.id));
+      const own = (G.me && (G.me.units || []).find(u => u.id === (G.buildMode.ids || [])[0]));
       const ownKey = own ? Math.floor(own.x) + ',' + Math.floor(own.y) : '';
-      if (G.myUnitsAt.has(tx + ',' + ty) && (tx + ',' + ty) !== ownKey) { HUD.toast('이미 유닛이 있습니다', 'warn'); SFX.play('err'); return; }
-      Net.send({ t: 'move', id: G.buildMode.id, x: tx, y: ty });
+      const selSet = new Set(G.buildMode.ids || []);
+      const occupiedByOther = (G.me && (G.me.units || []).some(u => !selSet.has(u.id) && Math.floor(u.x) === tx && Math.floor(u.y) === ty));
+      if (occupiedByOther) { HUD.toast('이미 유닛이 있습니다', 'warn'); SFX.play('err'); return; }
+      Net.send({ t: 'move', ids: G.buildMode.ids || [], x: tx, y: ty });
       G.buildMode = null; HUD.hint('');
       return;
     }
-    // 유닛 선택 — 타일을 살짝 벗어난 탭도 가까운 유닛으로 보정
-    const near = nearestUnitTile(w.x, w.y, 0.95);
-    if (near) {
-      G.sel = { kind: 'unit', id: near.unit.id };
-      SFX.play('unit', { key: near.unit.key });
+
+    // ---- 1) 아군 유닛 탭 → 선택 ----
+    const own = nearestUnitTile(w.x, w.y, 0.95);
+    if (own) {
+      if (e.shiftKey) {
+        const cur = new Set(selectedIds());
+        if (cur.has(own.unit.id)) cur.delete(own.unit.id); else cur.add(own.unit.id);
+        G.sel = cur.size ? { kind: 'unit', ids: [...cur] } : null;
+      } else {
+        selectUnits([own.unit.id], false);
+      }
+      SFX.play('unit', { key: own.unit.key });
+      return;
+    }
+
+    // ---- 2) 선택된 유닛이 있으면: 적 탭 = 일점사 / 빈 전장 탭 = 이동 (모바일 탭 조작 포함) ----
+    const ids = selectedIds();
+    if (ids.length) {
+      const mon = pickMonster(w.x, w.y, 0.75);
+      if (mon) { focusUnits(ids, mon); return; }
+      if (G.buildable && G.buildable[gy] && G.buildable[gy][gx]) { moveUnitsTo(ids, gx, gy); return; }
+      G.sel = null;      // 벽·입구 주변 등으로 탭 → 선택 해제
       return;
     }
     G.sel = null;
@@ -552,13 +754,30 @@ const Input = (() => {
 // 루프
 // ---------------------------------------------------------------------------
 let lastT = 0;
+function interpMonsters(list) {
+  for (const m of list) {
+    const tx = (m.x || 0) + (m.vx || 0) * 0.06;
+    const ty = (m.y || 0) + (m.vy || 0) * 0.06;
+    const k = Math.min(1, (lastT ? 0.016 : 0.016) * 13);
+    m.dispX += (tx - m.dispX) * k;
+    m.dispY += (ty - m.dispY) * k;
+  }
+}
 function loop(ts) {
   const t = ts / 1000;
   const dt = Math.min(0.06, lastT ? t - lastT : 0.016);
   lastT = t;
   if (G.me) {
-    // 서버(12Hz) 위치를 부드럽게 보간 — 통로 폭 전체에 퍼진 위치 그대로
-    for (const m of G.me.monsters) {
+    for (const m of (G.me.monsters || [])) {
+      const tx = (m.x || 0) + (m.vx || 0) * 0.06;
+      const ty = (m.y || 0) + (m.vy || 0) * 0.06;
+      const k = Math.min(1, dt * 13);
+      m.dispX += (tx - m.dispX) * k;
+      m.dispY += (ty - m.dispY) * k;
+    }
+  }
+  if (G.specMe) {
+    for (const m of (G.specMe.monsters || [])) {
       const tx = (m.x || 0) + (m.vx || 0) * 0.06;
       const ty = (m.y || 0) + (m.vy || 0) * 0.06;
       const k = Math.min(1, dt * 13);
@@ -586,7 +805,8 @@ function debugPanel() {
   const mo = me ? me.monsters.length : 0;
   const un = me ? (me.units || []).length : 0;
   const errs = (window.__errors || []).slice(-3);
-  el.innerHTML = `fps ${G._fps || 0} · ${G.phase} · stage ${G.stage} · 몬스터 ${mo} · 유닛 ${un} · HP ${me ? Math.ceil(me.l) : 0}`
+  el.innerHTML = `fps ${G._fps || 0} · ${G.phase} · ${G.label} · 몬스터 ${mo} · 유닛 ${un} · HP ${me ? Math.ceil(me.l) : 0}`
+    + `${G.watch ? ' · 👁 ' + G.watch.n : ''}`
     + `\nnet ${Net.usingPoll ? 'poll' : 'ws'} · pid ${Net.pid || '-'} · path ${(G.path || []).length}`
     + (errs.length ? `\n<span class="bad">${errs.join('\n')}</span>` : '');
 }
@@ -604,17 +824,19 @@ window.addEventListener('unhandledrejection', (e) => {
 });
 
 window.addEventListener('DOMContentLoaded', () => {
-  // 가로 모드(폰) — 먼저 레이아웃 클래스를 정하고 캔버스를 맞춘다
   View.init(() => { try { HUD.onView(); } catch (e) { } });
   Renderer.init();
   HUD.init({
     onJoin: (profile, save) => {
-      View.enterLandscape();          // 사용자 제스처 안에서 전체화면 + 가로 방향 잠금 시도
+      View.enterLandscape();
       G.pendingSave = save;
       Net.best = Save.best();
       Net.connect(profile, { best: Save.best() });
     },
     onCmd: (c) => G.doCommand(c),
+    onWatch: (id, nick) => watchPlayer(id, nick),
+    onWatchBack: () => watchBack(),
+    onSelectAll: () => selectAllToggle(),
     onRetry: () => {
       HUD.el.resultOverlay.classList.add('hidden');
       Net.send({ t: 'new', stage: Math.max(1, G.stage) });
@@ -626,7 +848,7 @@ window.addEventListener('DOMContentLoaded', () => {
     onLobby: () => { Save.write(G, true); location.reload(); },
   });
   Save.init(G);
-  HUD.onView();          // 가로/세로 상태에 맞춰 가로 토글 버튼·레이아웃 반영
+  HUD.onView();
 
   Net.onJoined = (msg) => {
     G.joinedOnce = true;
@@ -634,7 +856,6 @@ window.addEventListener('DOMContentLoaded', () => {
     HUD.el.joinBtn.disabled = false;
     HUD.el.continueBtn.disabled = false;
     HUD.el.joinBtn.textContent = '게임 입장';
-    // 서버에 이미 진행 중인 세션이 있으면 시작 명령을 다시 보내지 않는다 (재연결 시 진행 초기화 방지)
     if (msg && (msg.started || (G.me && G.me.st && G.phase === 'play')) && !G.pendingSave) return;
     const save = G.pendingSave;
     if (save) Net.send({ t: 'restore', save });
@@ -654,7 +875,6 @@ window.addEventListener('DOMContentLoaded', () => {
 
   Input.init();
   requestAnimationFrame(loop);
-  // 가로 고정 토글 (폰에서만 보인다)
   if (document.getElementById('btnLand')) {
     document.getElementById('btnLand').onclick = () => {
       const on = View.toggleLand();
@@ -670,7 +890,6 @@ window.addEventListener('DOMContentLoaded', () => {
   else if (!ni.value) ni.value = localStorage.getItem('sd_nick') || ('플레이어' + Math.floor(Math.random() * 900 + 100));
   ni.addEventListener('change', () => localStorage.setItem('sd_nick', ni.value.trim().slice(0, 12)));
   ni.addEventListener('keydown', (e) => { if (e.key === 'Enter') HUD.el.joinBtn.click(); });
-  // 닉네임 입력 중에는 90도 회전을 잠시 풀어 정상 방향으로 타이핑
   ni.addEventListener('focus', () => View.setHold(true));
   ni.addEventListener('blur', () => View.setHold(false));
 
@@ -681,6 +900,7 @@ window.addEventListener('DOMContentLoaded', () => {
   window.G = G; window.HUD = HUD; window.Renderer = Renderer; window.Net = Net;
   window.SFX = SFX; window.MAP = MAP; window.ART = ART; window.Save = Save;
   window.SHOP_KEYS = SHOP_KEYS; window.View = View;
+  window.__watchPlayer = watchPlayer; window.__watchBack = watchBack;
 
   document.addEventListener('visibilitychange', () => { if (!document.hidden) SFX.ensure(); });
 });

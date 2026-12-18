@@ -5,8 +5,8 @@
 'use strict';
 
 const Save = (() => {
-  const KEY = 'sd_solo_v5';   // v5: 통로 직접 배치·길막 전투·대물량 개편(옛 세이브는 새 판으로)
-  const BEST = 'sd_best_v5';
+  const KEY = 'sd_solo_v6';   // v6: 발판 제거·단일 오픈 전장(애쉬월드) · 15라운드 · 인구수 개편(옛 세이브는 새 판으로)
+  const BEST = 'sd_best_v5';  // 최고 기록 키는 유지 — 개편 후에도 역대 최고 기록을 보존한다
   let lastWrite = 0;
   let pending = null;
 
@@ -22,7 +22,7 @@ const Save = (() => {
 
   function stage() {
     const s = read();
-    return s ? Math.max(1, Math.min(30, s.stage)) : 0;
+    return s ? Math.max(1, Math.min(15, s.stage)) : 0;
   }
 
   function best() {
@@ -41,14 +41,14 @@ const Save = (() => {
   function snapshot(G) {
     const me = G && G.me;
     if (!me || !me.st) return null;
-    const stage = Math.max(1, Math.min(30, G.stage || 1));
+    const stage = Math.max(1, Math.min(15, G.stage || 1));
     const units = (me.units || []).map(u => [u.key, Math.floor(u.x), Math.floor(u.y), Math.round((u.hp == null ? 1 : u.hp) * 100) / 100]);
     return {
-      v: 5, stage: Math.min(30, stage),
+      v: 6, stage: Math.min(15, stage),
       best: Math.max(me.bw || 0, G.stage || 0),
       lives: Math.max(1, Math.round(me.l || 1)), minerals: me.m, civ: me.civ || 0,
       weapon: me.wp || 0, armor: me.ar || 0, adrenal: me.ad || 0,
-      crit: me.cr || 0, luck: me.lk || 0, speed: me.sp || 1, kills: me.k,
+      crit: me.cr || 0, luck: me.lk || 0, supply: me.supl || 0, speed: me.sp || 1, kills: me.k,
       nick: me.n, color: me.c,
       units, ts: Date.now(),
     };

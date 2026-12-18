@@ -3,33 +3,35 @@
    - 픽셀화(pixify) 제거: 4x 오프스크린 슈퍼샘플 → 부드러운(고해상도) 3D 셰이딩 스프라이트
    - 구형/원통/다층 갑주 명암(방사형·선형 그라데이션, 스페큘러 하이라이트, 림 라이트)
    - 프레임 기반 위상 애니메이션(보행 다리 교차, 날갯짓, 부유·엔진 맥동, 공격 자세)
-   - 적 이동 '트랙'(어두운 자줏빛+붉은 레일) vs 건설 플랫폼(밝은 청강철+건설 격자) 대비
+   - 스타1 애쉬월드(Ashworld): 회색 자갈 바닥(단일 전장) + 회색 절벽 암벽(벽면)
+   - 발판/트랙/네온 구분 없음 — 벽이 아닌 바닥 전체가 하나의 전장이다
    ========================================================================= */
 'use strict';
 
-/* 광폭(3칸) 3단 스위치백 통로 — sim.py LAYOUT 과 같은 배치 (24×15).
-   '#'=절벽 벽, '.'=적 이동 통로(트랙), 'p'=아군 배치 플랫폼, 'S'=입구, 'E'=코어(생명 건물) */
+/* 발판 없는 단일 오픈 전장 — sim.py LAYOUT 과 같은 배치 (24×15).
+   '#'=회색 절벽 벽면(이동·배치 불가), '.'=회색 자갈 전장 바닥(적 행군로 + 아군 배치),
+   'S'=상단 입구(스폰), 'E'=하단 중앙 코어(생명 건물) */
 const MAP_LAYOUT = [
-  '########################',
-  '#......................#',
-  'S......................#',
-  '#......................#',
-  'pppppppppppppppppppp...#',
-  'pppppppppppppppppppp...#',
+  '###########S############',
   '#......................#',
   '#......................#',
   '#......................#',
-  '#...ppppppppppppppppppp#',
-  '#...ppppppppppppppppppp#',
+  '###################....#',
+  '###################....#',
   '#......................#',
-  '#.....................E#',
+  '#......................#',
+  '#......................#',
+  '#....###################',
+  '#....###################',
+  '#......................#',
+  '#...........E..........#',
   '#......................#',
   '########################',
 ];
 
 const MAP = (() => {
   const TILE = 32, GX = 24, GY = 15, ZW = GX * TILE, ZH = GY * TILE;
-  const SPAWN = [0, 2], EXIT = [22, 12];
+  const SPAWN = [11, 0], EXIT = [12, 12];
   return { TILE, GX, GY, ZW, ZH, SPAWN, EXIT, LAYOUT: MAP_LAYOUT };
 })();
 
@@ -623,11 +625,12 @@ const ART = (() => {
   }
 
   // =====================================================================
-  // 지형 — 밝은 강철 건설 플랫폼 vs 어두운 절벽, 적 트랙은 drawPath 로 동적 표시
+  // 지형 — 스타1 애쉬월드(Ashworld): 회색 자갈 바닥 + 회색 절벽 암벽
+  //   발판·트랙·네온 구분 없음 — 벽이 아닌 모든 바닥이 하나의 단일 전장 타일셋이다.
   // =====================================================================
   let terrain = null, terrainMini = null, layoutKey = '';
-  const SPAWN_TILE = [0, 2];
-  const EXIT_TILE = [22, 10];
+  const SPAWN_TILE = MAP.SPAWN;
+  const EXIT_TILE = MAP.EXIT;
   const TILE = 32;
   const GX = 24, GY = 15;
 
@@ -636,11 +639,6 @@ const ART = (() => {
     return (lay[y] || '')[x] || '#';
   }
   function isFloorAt(lay, x, y) { return layoutChar(lay, x, y) !== '#'; }
-  function isTrackAt(lay, x, y) {
-    const c = layoutChar(lay, x, y);
-    return c === '.' || c === 'S' || c === 'E';
-  }
-  function isPlatAt(lay, x, y) { return layoutChar(lay, x, y) === 'p'; }
 
   function buildTerrain(layArg) {
     const lay = layArg || MAP.LAYOUT;
@@ -668,187 +666,141 @@ const ART = (() => {
       g.fillRect(x | 0, y | 0, s, s);
     }
 
-    // ---- 바닥 종류: 0 절벽 / 1 통로 플랫폼 / 2 광장 플랫폼 ----
-    const kind = [];
-    for (let y = 0; y < MAP.GY; y++) {
-      const row = [];
-      for (let x = 0; x < MAP.GX; x++) {
-        if (!isFloorAt(lay, x, y)) { row.push(0); continue; }
-        let n = 0;
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-          if (!dx && !dy) continue;
-          if (isFloorAt(lay, x + dx, y + dy)) n++;
-        }
-        row.push(n >= 6 ? 2 : 1);
-      }
-      kind.push(row);
-    }
-
-    // ---- 1) 바닥: 밝고 선명한 강철 건설 플랫폼 + 은은한 건설 격자 ----
+    // ---- 1) 회색 애쉬월드 바닥 (단일 전장 타일셋 — 자갈·재·모래 질감) ----
     for (let y = 0; y < MAP.GY; y++) for (let x = 0; x < MAP.GX; x++) {
-      const k = kind[y][x];
-      if (!k || isTrackAt(lay, x, y)) continue;
+      if (!isFloorAt(lay, x, y)) continue;
       const px = x * T, py = y * T;
-      const hv = ((x * 73 + y * 157) % 97) / 97;
-      const sh = 0.93 + hv * 0.11;
-      const pal = k === 2 ? [150, 192, 226] : [116, 160, 198];
-      const col = (m) => `rgb(${Math.min(255, pal[0] * sh * m) | 0},${Math.min(255, pal[1] * sh * m) | 0},${Math.min(255, pal[2] * sh * m) | 0})`;
-      // 베벨 금속 슬래브 (좌상단 밝음 → 우하단 어두움)
+      const hv = ((x * 61 + y * 113) % 97) / 97;
+      const base = 128 + hv * 12;
       const gg = g.createLinearGradient(px, py, px + T, py + T);
-      gg.addColorStop(0, col(1.14)); gg.addColorStop(0.45, col(0.98)); gg.addColorStop(1, col(0.74));
+      gg.addColorStop(0, `rgb(${(base + 8) | 0},${(base + 8) | 0},${(base + 6) | 0})`);
+      gg.addColorStop(0.5, `rgb(${base | 0},${base | 0},${(base - 1) | 0})`);
+      gg.addColorStop(1, `rgb(${(base - 10) | 0},${(base - 9) | 0},${(base - 11) | 0})`);
       g.fillStyle = gg; g.fillRect(px, py, T, T);
-      // 상단/좌측 하이라이트 베벨
-      g.fillStyle = 'rgba(225,246,255,0.55)'; g.fillRect(px, py, T, 1.4); g.fillRect(px, py, 1.4, T);
-      // 하단/우측 어두운 베벨 + 이음매
-      g.fillStyle = 'rgba(10,22,36,0.62)'; g.fillRect(px, py + T - 1.6, T, 1.6); g.fillRect(px + T - 1.6, py, 1.6, T);
-      // 판금 내부 패널
-      g.fillStyle = 'rgba(20,40,60,0.16)'; g.fillRect(px + 3.5, py + 3.5, T - 7, T - 7);
-      g.strokeStyle = 'rgba(8,20,32,0.42)'; g.lineWidth = 0.8; g.strokeRect(px + 3.5, py + 3.5, T - 7, T - 7);
-      g.strokeStyle = 'rgba(180,230,255,0.26)'; g.lineWidth = 0.7; g.strokeRect(px + 4.4, py + 4.4, T - 8.8, T - 8.8);
-      // 모서리 리벳
-      g.fillStyle = 'rgba(235,248,255,0.78)';
-      for (const [bx, by] of [[5.6, 5.6], [T - 7.2, 5.6], [5.6, T - 7.2], [T - 7.2, T - 7.2]]) {
-        g.beginPath(); g.arc(px + bx, py + by, 0.95, 0, TAU); g.fill();
+      // 모래·재 먼지 패치
+      if (R() > 0.5) {
+        const cx = px + 6 + R() * (T - 12), cy = py + 6 + R() * (T - 12);
+        const rr = 5 + R() * 9;
+        const rg = g.createRadialGradient(cx, cy, 0, cx, cy, rr);
+        rg.addColorStop(0, R() > 0.5 ? 'rgba(210,210,203,0.20)' : 'rgba(62,64,66,0.18)');
+        rg.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = rg; g.beginPath(); g.arc(cx, cy, rr, 0, TAU); g.fill();
       }
-      g.fillStyle = 'rgba(8,18,28,0.45)';
-      for (const [bx, by] of [[6.1, 6.1], [T - 6.7, 6.1], [6.1, T - 6.7], [T - 6.7, T - 6.7]]) {
-        g.beginPath(); g.arc(px + bx, py + by, 0.5, 0, TAU); g.fill();
+      // 자갈·조약돌 알갱이 — 스크린샷의 자글자글한 애쉬월드 질감
+      const nDot = 18 + ((R() * 12) | 0);
+      for (let i = 0; i < nDot; i++) {
+        const dx = px + 1.5 + R() * (T - 3), dy = py + 1.5 + R() * (T - 3);
+        const rw = 0.7 + R() * 1.6, rh = rw * (0.55 + R() * 0.5);
+        const dark = R() > 0.42;
+        g.fillStyle = dark ? `rgba(50,53,56,${0.24 + R() * 0.34})` : `rgba(216,216,208,${0.20 + R() * 0.26})`;
+        g.beginPath(); g.ellipse(dx, dy, rw, rh, R() * 3.14, 0, TAU); g.fill();
+        if (dark && rw > 1.5) {
+          g.fillStyle = 'rgba(226,226,219,0.24)';
+          g.fillRect(dx - rw * 0.5, dy - rh * 0.85, rw * 0.85, 0.75);
+        }
       }
-      // 건설 격자 표식: 모서리 L 브래킷 + 중앙 십자 (은은한 시안)
-      g.strokeStyle = 'rgba(150,238,255,0.42)'; g.lineWidth = 0.9; g.lineCap = 'butt';
-      const b = 8.2, L = 3.6;
-      for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
-        const cxB = px + T / 2 + dx * (T / 2 - b), cyB = py + T / 2 + dy * (T / 2 - b);
-        g.beginPath();
-        g.moveTo(cxB, cyB); g.lineTo(cxB - dx * L, cyB);
-        g.moveTo(cxB, cyB); g.lineTo(cxB, cyB - dy * L);
+      // 가끔 큰 자갈 / 균열
+      if (R() > 0.86) {
+        const rx = px + 8 + R() * 16, ry = py + 8 + R() * 16, rr2 = 2.2 + R() * 2.6;
+        g.fillStyle = 'rgba(40,42,45,0.55)';
+        g.beginPath(); g.ellipse(rx, ry, rr2, rr2 * 0.75, R() * 3, 0, TAU); g.fill();
+        g.fillStyle = 'rgba(190,192,188,0.5)';
+        g.beginPath(); g.ellipse(rx - rr2 * 0.25, ry - rr2 * 0.3, rr2 * 0.55, rr2 * 0.35, 0, 0, TAU); g.fill();
+      }
+      if (R() > 0.9) {
+        g.strokeStyle = 'rgba(36,38,40,0.38)'; g.lineWidth = 0.8;
+        let sx = px + 4 + R() * 20, sy = py + 4 + R() * 20;
+        g.beginPath(); g.moveTo(sx, sy);
+        for (let k = 0; k < 3; k++) { sx += (R() - 0.5) * 12; sy += (R() - 0.5) * 12; g.lineTo(sx, sy); }
         g.stroke();
       }
-      g.fillStyle = 'rgba(160,240,255,0.5)';
-      g.beginPath(); g.arc(px + T / 2, py + T / 2, 0.85, 0, TAU); g.fill();
-      // 미세 스크래치/오일 얼룩
-      if (R() > 0.6) {
-        g.strokeStyle = 'rgba(235,250,255,0.18)'; g.lineWidth = 0.8;
-        const sy = py + 6 + R() * (T - 12);
-        g.beginPath(); g.moveTo(px + 6, sy); g.lineTo(px + T - 6, sy + (R() - 0.5) * 4); g.stroke();
-      }
-      if (R() > 0.78) {
-        g.fillStyle = 'rgba(20,44,66,0.13)';
-        g.beginPath(); g.ellipse(px + 8 + R() * 16, py + 8 + R() * 16, 3 + R() * 4, 2 + R() * 2, R() * 3, 0, TAU); g.fill();
-      }
+      // 아주 옅은 타일 이음매 — 이어진 하나의 전장처럼 보이게
+      g.strokeStyle = 'rgba(24,26,28,0.065)'; g.lineWidth = 1;
+      g.strokeRect(px + 0.5, py + 0.5, T - 1, T - 1);
     }
 
-    // ---- 2) 3D 절벽 벽 (어둡고 무거운 암반 — 밝은 플랫폼과 강한 대비) ----
-    const wallBase = (x, y) => {
-      const h = (x * 73 + y * 157) % 97;
-      return 0.75 + (h / 97) * 0.5;
-    };
+    // ---- 2) 회색 절벽 암벽('#' 벽면) — 스타1 고원 절벽의 수직 암주 리지 ----
     for (let y = 0; y < MAP.GY; y++) for (let x = 0; x < MAP.GX; x++) {
-      if (kind[y][x] !== 0) continue;
+      if (isFloorAt(lay, x, y)) continue;
       const px = x * T, py = y * T;
-      const below = isFloorAt(lay, x, y + 1);
-      const left = isFloorAt(lay, x - 1, y);
-      const right = isFloorAt(lay, x + 1, y);
-      const sh = wallBase(x, y);
-      // 암반 몸체 (깊은 우주 암석)
-      g.fillStyle = `rgb(${(13 * sh) | 0},${(17 * sh) | 0},${(25 * sh) | 0})`;
-      g.fillRect(px, py, T, T);
-      // 다면체 바위 조각
-      for (let i = 0; i < 3; i++) {
-        const bx = px + 3 + R() * 21, by = py + 3 + R() * 20;
-        const w = 8 + R() * 13, h = 5 + R() * 9;
-        const tone = 18 + R() * 22;
-        g.fillStyle = `rgba(${(tone + 6) | 0},${(tone + 13) | 0},${(tone + 24) | 0},0.6)`;
+      const hv = ((x * 73 + y * 157) % 97) / 97;
+      // 암벽 바탕 (짙은 회색)
+      const wg = g.createLinearGradient(px, py, px, py + T);
+      wg.addColorStop(0, `rgb(${(44 + hv * 8) | 0},${(47 + hv * 8) | 0},${(52 + hv * 8) | 0})`);
+      wg.addColorStop(1, `rgb(${(24 + hv * 6) | 0},${(26 + hv * 6) | 0},${(30 + hv * 6) | 0})`);
+      g.fillStyle = wg; g.fillRect(px, py, T, T);
+      // 수직 암주(절벽 리지) — 타일마다 반 칸씩 엇갈려 이어지는 회색 암벽 기둥
+      const nCol = 4, cw = T / nCol;
+      const xoff = ((x + y) % 2) * cw * 0.5;
+      g.save();
+      g.beginPath(); g.rect(px, py, T, T); g.clip();
+      for (let i = -1; i <= nCol; i++) {
+        const cx0 = px + i * cw + xoff;
+        const v = R();
+        const topC = 114 + v * 30, midC = 80 + v * 22, botC = 42 + v * 12;
+        const pg = g.createLinearGradient(cx0, py, cx0 + cw, py + T);
+        pg.addColorStop(0, `rgb(${topC | 0},${(topC + 4) | 0},${(topC + 9) | 0})`);
+        pg.addColorStop(0.55, `rgb(${midC | 0},${(midC + 4) | 0},${(midC + 8) | 0})`);
+        pg.addColorStop(1, `rgb(${botC | 0},${(botC + 3) | 0},${(botC + 6) | 0})`);
         g.beginPath();
-        g.moveTo(bx, by + h * 0.4); g.lineTo(bx + w * 0.35, by);
-        g.lineTo(bx + w, by + h * 0.25); g.lineTo(bx + w * 0.7, by + h);
-        g.lineTo(bx + w * 0.15, by + h * 0.85);
-        g.closePath(); g.fill();
-        g.strokeStyle = 'rgba(140,175,215,0.10)'; g.lineWidth = 0.7;
-        g.beginPath(); g.moveTo(bx, by + h * 0.4); g.lineTo(bx + w * 0.35, by); g.lineTo(bx + w, by + h * 0.25); g.stroke();
-      }
-      // 암석 균열
-      g.strokeStyle = 'rgba(2,4,7,0.7)'; g.lineWidth = 1;
-      g.beginPath();
-      let cx = px + R() * T, cy = py + R() * T;
-      g.moveTo(cx, cy);
-      for (let i = 0; i < 3; i++) { cx += (R() - 0.5) * 18; cy += (R() - 0.5) * 18; g.lineTo(cx, cy); }
-      g.stroke();
-      // 윗면 하이라이트 (빛은 왼쪽 위)
-      g.fillStyle = 'rgba(120,155,195,0.26)'; g.fillRect(px, py, T, 2);
-      g.fillStyle = 'rgba(150,185,225,0.12)'; g.fillRect(px, py + 2, T, 3);
-      if (left) { g.fillStyle = 'rgba(130,170,210,0.20)'; g.fillRect(px, py, 2, T); }
-      if (right) { g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(px + T - 3, py, 3, T); }
-      // 아래쪽이 플랫폼이면 절벽 단면 + 드리운 그림자
-      if (below) {
-        const faceH = 13;
-        const fg = g.createLinearGradient(0, py + T - faceH, 0, py + T);
-        fg.addColorStop(0, '#7e99b8'); fg.addColorStop(0.22, '#4d6480'); fg.addColorStop(1, '#141d29');
-        g.fillStyle = fg;
-        g.fillRect(px, py + T - faceH, T, faceH);
-        g.strokeStyle = 'rgba(6,10,16,0.65)'; g.lineWidth = 1;
-        for (let i = 0; i < 3; i++) {
-          const sx = px + 4 + R() * (T - 8);
-          g.beginPath(); g.moveTo(sx, py + T - faceH + 2); g.lineTo(sx + (R() - 0.5) * 5, py + T - 1); g.stroke();
+        g.moveTo(cx0 + 1.0, py + T);
+        g.lineTo(cx0 + 1.0, py + 5.0);
+        g.quadraticCurveTo(cx0 + 1.2, py + 1.6, cx0 + cw * 0.5, py + 0.8);
+        g.quadraticCurveTo(cx0 + cw - 1.2, py + 1.6, cx0 + cw - 1.0, py + 5.0);
+        g.lineTo(cx0 + cw - 1.0, py + T);
+        g.closePath();
+        g.fillStyle = pg; g.fill();
+        // 왼쪽 하이라이트 / 오른쪽 그늘 홈
+        g.strokeStyle = 'rgba(204,210,216,0.36)'; g.lineWidth = 0.9;
+        g.beginPath(); g.moveTo(cx0 + 1.8, py + T - 1); g.lineTo(cx0 + 1.8, py + 6); g.stroke();
+        g.strokeStyle = 'rgba(6,8,10,0.85)'; g.lineWidth = 1.6;
+        g.beginPath(); g.moveTo(cx0 + cw - 0.6, py + 2); g.lineTo(cx0 + cw - 0.6, py + T); g.stroke();
+        if (v > 0.55) {
+          g.strokeStyle = 'rgba(10,12,14,0.5)'; g.lineWidth = 1;
+          const cy2 = py + 8 + R() * (T - 14);
+          g.beginPath(); g.moveTo(cx0 + 2, cy2); g.lineTo(cx0 + cw - 2, cy2 + (R() - 0.5) * 3); g.stroke();
         }
-        g.fillStyle = 'rgba(215,238,255,0.72)';
-        g.fillRect(px, py + T - faceH, T, 2);
-        const sg = g.createLinearGradient(0, py + T, 0, py + T + 14);
-        sg.addColorStop(0, 'rgba(0,0,0,0.66)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
-        g.fillStyle = sg;
-        g.fillRect(px, py + T, T, 14);
       }
-    }
-
-    // ---- 1b) 적 이동 통로(3칸 광폭 트랙): 어두운 자줏빛 도로 + 붉은 네온 경계 ----
-    for (let y = 0; y < MAP.GY; y++) for (let x = 0; x < MAP.GX; x++) {
-      if (!isTrackAt(lay, x, y)) continue;
-      const px = x * T, py = y * T;
-      const hv = ((x * 53 + y * 91) % 89) / 89;
-      // 도로 바닥 — 가운데가 깊고 가장자리로 갈수록 밝은 자줏빛 아스팔트
-      const mid = g.createLinearGradient(px, py, px + T, py + T);
-      mid.addColorStop(0, `rgb(${34 + hv * 8 | 0},${16 + hv * 5 | 0},${44 + hv * 8 | 0})`);
-      mid.addColorStop(0.5, `rgb(${22 + hv * 6 | 0},${10 + hv * 4 | 0},${30 + hv * 6 | 0})`);
-      mid.addColorStop(1, `rgb(${30 + hv * 8 | 0},${13 + hv * 5 | 0},${40 + hv * 8 | 0})`);
-      g.fillStyle = mid; g.fillRect(px, py, T, T);
-      // 아스팔트 알갱이
-      for (let i = 0; i < 7; i++) {
-        g.fillStyle = R() > 0.5 ? 'rgba(140,90,170,0.10)' : 'rgba(0,0,0,0.22)';
-        g.fillRect(px + R() * T, py + R() * T, 1 + R() * 2, 1 + R() * 2);
+      g.restore();
+      // 위쪽이 바닥이면 밝은 능선 테두리
+      if (isFloorAt(lay, x, y - 1)) {
+        g.fillStyle = 'rgba(200,208,216,0.5)'; g.fillRect(px, py, T, 2);
+        g.fillStyle = 'rgba(10,12,15,0.5)'; g.fillRect(px, py + 2, T, 1.5);
       }
-      // 침목(레일 타이) — 도로를 가로지르는 자줏빛 틱
-      g.strokeStyle = 'rgba(255,120,170,0.10)'; g.lineWidth = 1.4; g.lineCap = 'butt';
-      g.beginPath(); g.moveTo(px, py + 10.5); g.lineTo(px + T, py + 10.5);
-      g.moveTo(px, py + 21.5); g.lineTo(px + T, py + 21.5); g.stroke();
-      // 도로 경계 — 바로 옆이 트랙이 아니면 붉은 네온 라인 + 발광
-      const edge = (ex, ey, nx, ny) => {
-        if (isTrackAt(lay, nx, ny)) return;
-        g.save();
-        g.shadowColor = 'rgba(255,60,110,0.85)'; g.shadowBlur = 8;
-        g.strokeStyle = '#ff3d6e'; g.lineWidth = 2.2; g.lineCap = 'butt';
-        g.beginPath(); g.moveTo(ex, ey); g.lineTo(ex + (ny !== y ? T : 0), ey + (nx !== x ? T : 0)); g.stroke();
-        g.restore();
-      };
-      edge(px, py, x, y - 1);
-      edge(px, py + T, x, y + 1);
-      edge(px, py, x - 1, y);
-      edge(px + T, py, x + 1, y);
+      // 좌우 측면 음영
+      if (isFloorAt(lay, x - 1, y)) { g.fillStyle = 'rgba(190,198,206,0.22)'; g.fillRect(px, py, 2, T); }
+      if (isFloorAt(lay, x + 1, y)) { g.fillStyle = 'rgba(0,0,0,0.42)'; g.fillRect(px + T - 2.5, py, 2.5, T); }
+      // 아래쪽이 바닥이면 절벽 밑단 + 바닥에 드리우는 짙은 그림자
+      if (isFloorAt(lay, x, y + 1)) {
+        const fg = g.createLinearGradient(0, py + T - 8, 0, py + T);
+        fg.addColorStop(0, 'rgba(122,128,135,0.78)'); fg.addColorStop(1, 'rgba(22,25,29,0.95)');
+        g.fillStyle = fg; g.fillRect(px, py + T - 8, T, 8);
+        g.fillStyle = 'rgba(192,198,204,0.44)'; g.fillRect(px, py + T - 8, T, 1.5);
+        const sg = g.createLinearGradient(0, py + T, 0, py + T + 16);
+        sg.addColorStop(0, 'rgba(0,0,0,0.55)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = sg; g.fillRect(px, py + T, T, 16);
+      }
     }
 
     // ---- 3) 바깥 테두리 프레임 ----
-    g.strokeStyle = 'rgba(130,180,220,0.35)'; g.lineWidth = 2;
+    g.strokeStyle = 'rgba(170,180,190,0.32)'; g.lineWidth = 2;
     g.strokeRect(3, 3, MAP.ZW - 6, MAP.ZH - 6);
-    g.strokeStyle = 'rgba(232,200,119,0.28)'; g.lineWidth = 1;
+    g.strokeStyle = 'rgba(232,200,119,0.22)'; g.lineWidth = 1;
     g.strokeRect(6.5, 6.5, MAP.ZW - 13, MAP.ZH - 13);
 
-    // ---- 4) 입구(데드라인) / 출구(코어) 바닥 표시 ----
+    // ---- 4) 상단 입구(스폰) / 하단 중앙 코어(생명 건물) 바닥 표시 ----
     const sx = (SPAWN_TILE[0] + 0.5) * T, sy = (SPAWN_TILE[1] + 0.5) * T;
-    const rg = g.createRadialGradient(sx + 16, sy, 2, sx + 16, sy, 70);
-    rg.addColorStop(0, 'rgba(200,50,35,0.34)'); rg.addColorStop(1, 'rgba(120,20,10,0)');
-    g.fillStyle = rg; g.beginPath(); g.arc(sx + 16, sy, 70, 0, TAU); g.fill();
+    const rg = g.createRadialGradient(sx, sy + 12, 2, sx, sy + 12, 76);
+    rg.addColorStop(0, 'rgba(210,60,40,0.34)'); rg.addColorStop(1, 'rgba(120,20,10,0)');
+    g.fillStyle = rg; g.beginPath(); g.arc(sx, sy + 12, 76, 0, TAU); g.fill();
     for (let i = 0; i < 5; i++) {
-      g.fillStyle = i % 2 ? 'rgba(230,70,45,0.7)' : 'rgba(18,10,8,0.8)';
-      g.fillRect(1, sy - 30 + i * 12, 7, 12);
+      g.fillStyle = i % 2 ? 'rgba(235,80,50,0.75)' : 'rgba(24,14,10,0.85)';
+      g.fillRect(sx - 30 + i * 12, 1, 12, 6);
+    }
+    g.strokeStyle = 'rgba(255,150,110,0.55)'; g.lineWidth = 2;
+    for (let i = 0; i < 2; i++) {
+      const ay = sy + 12 + i * 7;
+      g.beginPath(); g.moveTo(sx - 7, ay); g.lineTo(sx, ay + 5); g.lineTo(sx + 7, ay); g.stroke();
     }
     const ex = (EXIT_TILE[0] + 0.5) * T, ey = (EXIT_TILE[1] + 0.5) * T;
     const eg = g.createRadialGradient(ex, ey, 4, ex, ey, 92);
@@ -864,20 +816,17 @@ const ART = (() => {
 
     terrain = c;
 
-    // ---- 미니맵용 ----
+    // ---- 미니맵용 (회색 전장 + 벽) ----
     const mm = mk(MAP.ZW / 6, MAP.ZH / 6);
     const gg2 = mm.g;
     gg2.fillStyle = '#070b12'; gg2.fillRect(0, 0, mm.c.width, mm.c.height);
     const mw = mm.c.width / MAP.GX, mh = mm.c.height / MAP.GY;
     for (let y = 0; y < MAP.GY; y++) for (let x = 0; x < MAP.GX; x++) {
-      const k = kind[y][x];
-      if (isTrackAt(lay, x, y)) gg2.fillStyle = '#2a0f24';
-      else if (k === 0) gg2.fillStyle = '#0a0e16';
-      else if (k === 1) gg2.fillStyle = '#4a6c8e';
-      else gg2.fillStyle = '#6f95ba';
+      if (!isFloorAt(lay, x, y)) gg2.fillStyle = '#1a1e22';
+      else gg2.fillStyle = ((x * 61 + y * 113) % 7 === 0) ? '#85888a' : '#8f9294';
       gg2.fillRect(x * mw, y * mh, Math.ceil(mw), Math.ceil(mh));
-      if (k !== 0 && y > 0 && kind[y - 1][x] === 0) {
-        gg2.fillStyle = 'rgba(190,225,255,0.45)';
+      if (isFloorAt(lay, x, y) && y > 0 && !isFloorAt(lay, x, y - 1)) {
+        gg2.fillStyle = 'rgba(210,218,226,0.55)';
         gg2.fillRect(x * mw, y * mh, Math.ceil(mw), 1);
       }
     }
@@ -890,9 +839,7 @@ const ART = (() => {
     terrainMini = mm.c;
   }
 
-  /** 적 이동 트랙 (서버 최단경로) — 지형에 깔린 광폭 도로 위로 흐르는 방향 표시
-      도로 바닥·붉은 네온 경계는 지형(art.buildTerrain)에 미리 그려져 있고,
-      여기서는 중앙 흐름 점선과 진행 화살표만 동적으로 그린다. */
+  /** 행군 방향 안내 — 회색 전장 위에 옅은 길 자국과 따뜻한 점선·화살표만 그린다 (붉은 트랙 없음) */
   function drawPath(ctx, path, time) {
     if (!path || path.length < 2) return;
     const P = path.map(p => [p[0] * TILE, p[1] * TILE]);
@@ -902,12 +849,12 @@ const ART = (() => {
       ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]);
       for (let i = 1; i < P.length; i++) ctx.lineTo(P[i][0], P[i][1]);
     };
-    // 1) 도로 중앙의 은은한 어둠(차선)
-    ctx.strokeStyle = 'rgba(8,3,14,0.42)'; ctx.lineWidth = 13; trace(); ctx.stroke();
-    // 2) 중앙 흐르는 에너지 점선 (방향 흐름)
+    // 1) 다져진 길 자국 (아주 옅은 먼지색)
+    ctx.strokeStyle = 'rgba(52,54,56,0.16)'; ctx.lineWidth = 20; trace(); ctx.stroke();
+    // 2) 행군 방향 안내 점선
     ctx.setLineDash([5, 13]);
-    ctx.lineDashOffset = -((time * 34) % 18);
-    ctx.strokeStyle = 'rgba(255,214,150,0.9)'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+    ctx.lineDashOffset = -((time * 30) % 18);
+    ctx.strokeStyle = 'rgba(255,236,186,0.62)'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
     trace(); ctx.stroke();
     ctx.setLineDash([]);
     // 3) 방향 화살표
@@ -917,7 +864,7 @@ const ART = (() => {
       const ux = dx / L, uy = dy / L;
       const cx = ax + dx * 0.5, cy = ay + dy * 0.5;
       poly(ctx, [[cx + ux * 7, cy + uy * 7], [cx - uy * 5 - ux * 2, cy + ux * 5 - uy * 2],
-        [cx + uy * 5 - ux * 2, cy - ux * 5 - uy * 2]], 'rgba(255,232,190,0.8)');
+        [cx + uy * 5 - ux * 2, cy - ux * 5 - uy * 2]], 'rgba(255,242,208,0.72)');
     }
     ctx.restore();
   }
@@ -1042,11 +989,11 @@ const ART = (() => {
     const pop = 1 + rc * 0.07;
     const drawX = x + ox, drawY = y + bob + oy;
     groundShadow(ctx, x, y + 1 + (hover ? 6 : 0), (useSpr ? w * 0.34 : w * 0.42), (useSpr ? h * 0.1 : h * 0.16), hover ? 0.3 : 0.44);
-    // 아군 발판 링(파란) — 유닛 아래 바닥에
+    // 아군 발밑 링(따뜻한 모래색) — 유닛이 어느 바닥 위에 서 있는지 표시
     ctx.save();
-    ctx.strokeStyle = 'rgba(110,205,255,0.6)'; ctx.lineWidth = 1.3;
+    ctx.strokeStyle = 'rgba(255,226,160,0.55)'; ctx.lineWidth = 1.3;
     ctx.beginPath(); ctx.ellipse(x, y + 1, (useSpr ? w * 0.34 : w * 0.4), (useSpr ? h * 0.1 : h * 0.14), 0, 0, TAU); ctx.stroke();
-    ctx.strokeStyle = 'rgba(60,140,220,0.25)'; ctx.lineWidth = 2.6;
+    ctx.strokeStyle = 'rgba(150,115,50,0.22)'; ctx.lineWidth = 2.6;
     ctx.beginPath(); ctx.ellipse(x, y + 1, (useSpr ? w * 0.34 : w * 0.4), (useSpr ? h * 0.1 : h * 0.14), 0, 0, TAU); ctx.stroke();
     ctx.restore();
     // 사이오닉/영웅 오라
@@ -2771,6 +2718,14 @@ const ART = (() => {
       g.beginPath(); g.arc(3, 3, 1.6, 0, TAU); g.fill();
       g.beginPath(); g.arc(3, -3, 1.6, 0, TAU); g.fill();
       g.restore();
+    } else if (kind === 11) {
+      // 인구수 확장 — 육각형 보급 상자 + 플러스
+      g.strokeStyle = '#8fe6c0'; g.fillStyle = 'rgba(90,220,180,0.22)';
+      g.beginPath();
+      for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; g.lineTo(Math.cos(a) * 11, Math.sin(a) * 11); }
+      g.closePath(); g.fill(); g.stroke();
+      g.strokeStyle = '#d8ffee'; g.lineWidth = 2.4;
+      g.beginPath(); g.moveTo(-5, 0); g.lineTo(5, 0); g.moveTo(0, -5); g.lineTo(0, 5); g.stroke();
     }
     g.restore();
   }
