@@ -2,8 +2,8 @@
 
 사람처럼 플레이한다:
   · 인구수 확장 업그레이드로 상한을 17 → 40 까지 넓혀 가며 부대를 키운다
-  · 코어 앞 길목(행군 중앙선 후반부)에 부대를 집결시켜 방어선을 만든다
-    — 앞줄 근접·탱커(질럿·드라군·토라스크)가 길을 막고, 뒤에 원거리·광역 딜러가 받아친다
+  · 섹터 한도(섹터당 max(4, ceil(최대 인구수/4))기)를 지키며 4→3→2→1섹터 순으로 방어선을 만든다
+    — 각 섹터 뒤쪽(코어 쪽)에 앞줄 근접·탱커, 뒤에 원거리·광역 딜러가 받아친다
   · 남는 미네랄은 업그레이드(공격력·방어력·공속·치명타·뽑기확률·인구수)와 뽑기로
 
 실행: python3 tests/balance.py [seed...]
@@ -21,22 +21,23 @@ DPSERS = ["marine", "firebat", "tank", "reaver", "hightemplar", "archon", "guard
 LATE_DPS = ["archon", "tank", "reaver", "hightemplar", "guardian", "kerrigan", "battlecruiser"]
 LATE_TANKS = ["torrasque", "goliath", "dragoon", "zealot"]
 WEAK = ("marine", "firebat", "zergling")
+AGING = ("marine", "firebat", "zergling", "hydralisk", "vulture", "ghost", "zealot", "dragoon", "goliath")
 # 공중 웨이브용 — 공중을 때릴 수 있는 유닛 위주로 산다
 AIR_DPS = ["marine", "goliath", "hydralisk", "dragoon", "archon", "mutalisk", "ghost", "battlecruiser"]
 
 CL = sim.CL_LEN
-# 코어 앞 길목 방어선(진행거리 CL-16 ~ 코어) — 앞줄(작은 s) → 뒷줄(큰 s)
-DEFENSE = []
-for _gy in range(sim.GY):
-    for _gx in range(sim.GX):
-        if sim.LAYOUT[_gy][_gx] == '.' and sim.PLACEABLE[_gy][_gx] == 1:
-            _s = sim.TILE_S.get((_gx, _gy), 999)
-            if _s >= CL - 16:
-                DEFENSE.append((_s, _gx, _gy))
-DEFENSE.sort()
+# 섹터별 배치 가능 타일 — 진행거리(작은 s = 앞줄) 순.
+SECTOR_TILE_S = {}
+SECTOR_S_RANGE = {}
+for _sec in (1, 2, 3, 4):
+    _lst = [(sim.TILE_S[(gx, gy)], gx, gy) for (gx, gy) in sim.SECTOR_TILES[_sec]]
+    _lst.sort()
+    SECTOR_TILE_S[_sec] = _lst
+    SECTOR_S_RANGE[_sec] = (_lst[0][0], _lst[-1][0])
 
 TANK_WANT = [CL - 10, CL - 9, CL - 10, CL - 8, CL - 11, CL - 9]
 DPS_WANT = [CL - 8, CL - 7, CL - 6, CL - 5, CL - 4, CL - 8, CL - 7, CL - 6, CL - 5, CL - 3]
+SECS = (4, 3, 2, 1)               # 코어 앞(4섹터)부터 바깥으로
 _buy_n = [0]
 
 
@@ -45,22 +46,69 @@ def _free(tiles, p):
     return [t for t in tiles if (t[1], t[2]) not in used]
 
 
-def _buy(p, key, wants=None):
-    """방어선 창(코어 앞)에서 원하는 진행거리에 가장 가까운 빈 타일에 산다."""
+def _role_counts(p):
+    """섹터별 (탱커 수, 딜러 수)."""
+    tc = {1: 0, 2: 0, 3: 0, 4: 0}
+    dc = {1: 0, 2: 0, 3: 0, 4: 0}
+    for u in p.units.values():
+        s = sim.sector_of(int(u.x), int(u.y))
+        if s in tc:
+            if u.key in TANKS:
+                tc[s] += 1
+            else:
+                dc[s] += 1
+    return tc, dc
+
+
+def _sell_one(p, g, keys, sec=None):
+    """약한 유닛 하나를 판다 (sec 이 주어지면 그 섹터에서만)."""
+    cands = [u for u in sorted(p.units.values(), key=lambda q: (q.key not in WEAK, q.id))
+             if u.key in keys and (sec is None or sim.sector_of(int(u.x), int(u.y)) == sec)]
+    if not cands:
+        return False
+    return g.cmd(p, {"t": "sell", "id": -cands[0].id}) is None
+
+
+def _buy(p, key, wants=None, sec_only=None):
+    """섹터 한도(섹터당 max(4, ceil(최대 인구수/4))기)를 지키며 부대를 배치한다.
+
+    섹터마다 '앞줄 탱커(~35%) + 뒷줄 딜러' 비율을 맞춰 — 탱커는 탱커가 부족한 섹터의
+    앞쪽(진입부)에, 딜러는 딜러가 부족한 섹터의 뒤쪽(코너·다음 섹터 쪽)에 산다.
+    sec_only: 그 섹터에만 (가득 차면 실패) — 최종 보스 대비 하이 템플러를 코어 앞(4섹터)에 모을 때.
+    """
     spec = sim.SHOP[sim.SIDX[key]]
     if p.minerals < spec["cost"]:
         return False
     if len(p.units) >= p.supply_cap():
         return False
-    if wants is None:
-        wants = TANK_WANT if key in TANKS else DPS_WANT
-    want = wants[_buy_n[0] % len(wants)]
-    _buy_n[0] += 1
-    tiles = _free(DEFENSE, p)
-    if not tiles:
-        return False
-    best = min(tiles, key=lambda t: abs(t[0] - want))
-    return p.summon(key, best[1], best[2]) is None
+    cap = p.sector_cap()
+    cnt = p.sector_counts()
+    tank_cap = max(1, int(round(cap * 0.35)))
+    tc, dc = _role_counts(p)
+    is_tank = key in TANKS
+    if sec_only:
+        order = [sec_only]
+    elif is_tank:
+        # 탱커 부족한 섹터 우선 (동률이면 코어 쪽 섹터 4→1)
+        order = sorted(SECS, key=lambda s: ((tank_cap - tc[s]), -s))
+    else:
+        # 딜러는 코어 쪽(4섹터)부터 채운다 — 가장 안쪽 방어선에 좋은 유닛이 모이도록
+        order = sorted(SECS, key=lambda s: (-(cap - tc[s] - dc[s]) * 0 + s * -1))
+    for sec in order:
+        if cnt[sec] >= cap:
+            continue
+        tiles = _free(SECTOR_TILE_S[sec], p)
+        if not tiles:
+            continue
+        lo, hi = SECTOR_S_RANGE[sec]
+        span = max(1e-6, hi - lo)
+        # 탱커는 섹터 앞쪽(0.20), 딜러는 섹터 뒤쪽(0.72) 지점에 가장 가까운 빈 타일
+        want = lo + span * (0.20 if is_tank else 0.72) + (0.004 * (_buy_n[0] % 9) * span)
+        best = min(tiles, key=lambda t: abs(t[0] - want))
+        if p.summon(key, best[1], best[2]) is None:
+            _buy_n[0] += 1
+            return True
+    return False
 
 
 def _try_upgrade(p):
@@ -104,6 +152,21 @@ def _spend(p, stage, g=None):
         n_tank = sum(1 for u in p.units.values() if u.key in TANKS)
         n_dps = sum(1 for u in p.units.values() if u.key in DPSERS)
         n_templar = sum(1 for u in p.units.values() if u.key == "hightemplar")
+        if n < cap or hi_armor_boss:
+            # 최종 보스(영웅 아콘) — 방어 무시 스톰 하이 템플러를 **코어 앞 4섹터**에 6기 이상 모은다
+            if hi_armor_boss:
+                n_tpl4 = sum(1 for u in p.units.values()
+                             if u.key == "hightemplar" and sim.sector_of(int(u.x), int(u.y)) == 4)
+                if n_tpl4 < 6:
+                    scap = p.sector_cap()
+                    cnt4 = p.sector_counts()[4]
+                    if cnt4 >= scap:
+                        if p.minerals >= 270 + 100 and _sell_one(p, g, AGING, sec=4):
+                            acted = True
+                    elif p.minerals >= 270 and _buy(p, "hightemplar", sec_only=4):
+                        acted = True
+                if acted:
+                    continue
         if n < cap:
             # 최종 보스(영웅 아콘) — 방어 무시 스톰 하이 템플러를 우선 확보
             if hi_armor_boss and n_templar < 6:
@@ -142,11 +205,15 @@ def _spend(p, stage, g=None):
                         acted = True
                         break
         # 2) 후반: 상한이 가득 찼고 돈이 남으면 약한 유닛을 팔아 상위 유닛으로 교체
-        if not acted and g is not None and n >= cap and stage >= 8 and p.minerals >= 300:
-            weak = [u for u in sorted(p.units.values(), key=lambda q: q.id) if u.key in WEAK]
-            if weak:
-                if g.cmd(p, {"t": "sell", "id": -weak[0].id}) is None:
+        #    (8라운드~: 마린·파이어뱃·히드라·벌쳐·고스트 / 10라운드~: 질럿·드라군·골리앗까지)
+        if not acted and g is not None and n >= cap and stage >= 8 and p.minerals >= 320:
+            pool = set(WEAK)
+            for secTry in SECS:
+                if _sell_one(p, g, pool, sec=secTry):
                     acted = True
+                    break
+            if not acted:
+                acted = _sell_one(p, g, pool)
         if not acted and (n >= min(cap, 10) or p.minerals >= 450):
             acted = _try_upgrade(p)
         if not acted:
