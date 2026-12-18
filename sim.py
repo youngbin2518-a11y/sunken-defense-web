@@ -1,10 +1,11 @@
 """
 개인 XY 성큰디펜스 (StarCraft 1 Space 플랫폼) — 서버 권위 시뮬레이션.
 
-플레이어는 넓은 우주 플랫폼 위에 성큰 콜로니를 쌓아 **적 이동 경로(미로)를 직접 꼬아** 만든다.
-적은 입구에서 출구까지 BFS 최단경로로 이동하고, 길을 완전히 막는 위치에는 건설할 수 없다.
-시민(Civilian)을 모아 상점 유닛을 소환하고, 시민 복권으로 대박을 노린다.
-스테이지를 돌파할 때마다 SQLite에 기록하고 접속 중인 모두에게 공지한다.
+발판 구분 없는 단일 오픈 전장(스타1 애쉬월드 개인 구역) — 회색 절벽 벽으로 구획된
+넓은 3~4칸 통로 전체가 적 행군로이자 플레이어가 아군 유닛을 직접 세워 길을 막는(개물막) 전장이다.
+적은 상단 입구에서 하단 중앙 생명 건물(코어)까지 중앙선을 따라 행군하고,
+앞줄의 아군 유닛을 만나면 멈춰 서서 교전한다. 스테이지를 돌파할 때마다 SQLite에 기록하고
+접속 중인 모두에게 공지한다.
 """
 import math
 import os
@@ -16,48 +17,44 @@ import uuid
 from collections import deque
 
 # ----------------------------------------------------------------------------
-# 맵 — 광폭(3칸) 3단 스위치백 통로 — 24×15
-#   입구(왼쪽 위) → 위 통로를 오른쪽 끝까지 → 오른쪽 연결로로 아래 통로
-#   → 왼쪽 끝까지 → 왼쪽 연결로로 아래 통로 → 오른쪽 끝 코어(생명 건물)
-#   '.'=적 이동 통로(트랙·폭 3칸, 적만 지나간다) / 'p'=아군 배치 플랫폼 / '#'=절벽 벽
-#   통로를 3칸으로 넓혀 적이 1열 종대가 아니라 횡대로 떼거지로 몰려오게 한다.
+# 맵 — 발판 구분 없는 단일 오픈 전장(스타1 애쉬월드 개인 구역) — 24×15
+#   · '#'=회색 절벽 벽 / '.'=전장 바닥(적 행군로 + 아군 배치 가능 — 단일 바닥 타일셋)
+#   · S=상단 입구(스폰) / E=하단 중앙 생명 건물(코어)
+#   · 회색 절벽 벽 덩어리가 3~4칸 폭의 넓은 통로를 구획한다:
+#       상단 입구 → 위 통로(왼→오) → 오른쪽 4칸 연결로(위→아래) → 가운데 통로(오→왼)
+#       → 왼쪽 4칸 연결로(위→아래) → 아래 통로(왼→오) → 하단 중앙 코어(생명 건물)
+#   · 예전의 '파란 플랫폼 발판 vs 붉은 적 트랙' 이원화는 없다 — 바닥 전체가 하나의 전장이다.
+#     플레이어는 벽이 아닌 전장 어디에든 아군 유닛을 세워 길을 막고 싸운다.
 # ----------------------------------------------------------------------------
 TILE = 32
 GX, GY = 24, 15
-SPAWN = (0, 2)
-EXIT = (22, 12)
-LANE_W = 3          # 적 통로 폭(칸) — 3칸 광폭 통로
+SPAWN = (11, 0)
+EXIT = (12, 12)
+LANE_W = 3          # 통로 폭(칸) — 3~4칸 광폭 통로
 
-# 통로(트랙) 사각형 (x0, y0, x1, y1)
-TRACK_RECTS = [
-    (1, 1, 22, 3),      # 위 통로 (왼→오)
-    (20, 1, 22, 8),     # 오른쪽 연결로 (위→아래)
-    (1, 6, 22, 8),      # 가운데 통로 (오→왼)
-    (1, 6, 3, 13),      # 왼쪽 연결로 (위→아래)
-    (1, 11, 22, 13),    # 아래 통로 (왼→오) → 코어
-]
-# 아군 배치 플랫폼 사각형 — 통로 사이 2줄 난간 (양쪽 통로에 사거리가 닿는다)
-PLAT_RECTS = [
-    (0, 4, 19, 5),      # 위·가운데 통로 사이 2줄 난간
-    (4, 9, 22, 10),     # 가운데·아래 통로 사이 2줄 난간
+# 24×15 고정 레이아웃 — '#' 회색 절벽 벽 / '.' 전장 바닥 / S 입구 / E 코어
+OPEN_LAYOUT = [
+    '###########S############',
+    '#......................#',
+    '#......................#',
+    '#......................#',
+    '###################....#',
+    '###################....#',
+    '#......................#',
+    '#......................#',
+    '#......................#',
+    '#....###################',
+    '#....###################',
+    '#......................#',
+    '#...........E..........#',
+    '#......................#',
+    '########################',
 ]
 
 
 def _build_layout():
-    """광폭 통로 맵 타일 배치. '#'=절벽 벽, '.'=적 통로, 'p'=배치 플랫폼, S/E=입구·코어."""
-    g = [['#'] * GX for _ in range(GY)]
-    for (x0, y0, x1, y1) in TRACK_RECTS:
-        for y in range(y0, y1 + 1):
-            for x in range(x0, x1 + 1):
-                g[y][x] = '.'
-    for (x0, y0, x1, y1) in PLAT_RECTS:
-        for y in range(y0, y1 + 1):
-            for x in range(x0, x1 + 1):
-                if g[y][x] == '#':
-                    g[y][x] = 'p'
-    g[SPAWN[1]][SPAWN[0]] = 'S'
-    g[EXIT[1]][EXIT[0]] = 'E'
-    return [''.join(r) for r in g]
+    """단일 오픈 전장 타일 배치. '#'=절벽 벽, '.'=전장 바닥, S/E=입구·코어."""
+    return list(OPEN_LAYOUT)
 
 
 LAYOUT = _build_layout()
@@ -72,7 +69,7 @@ def in_bounds(gx, gy):
 
 
 def is_walkable(gx, gy):
-    """적 통로(트랙)·입구·출구만 이동 가능 — 배치 플랫폼과 절벽 벽은 못 지나간다."""
+    """회색 절벽 벽('#')을 뺀 전장 바닥 전체가 이동·배치 가능하다."""
     return 0 <= gx < GX and 0 <= gy < GY and WALK_MASK[gy][gx] == 1
 
 
@@ -159,10 +156,10 @@ def nearest_dist(path, x, y):
 
 
 # ---------------------------------------------------------------------------
-# 적 통로 중앙선(centerline) — 벽 밀착 방지
-#   - 통로가 3칸(폭 3타일) 넓으므로 BFS 타일 최단경로나 4방향 flow field 를 그대로 쓰면
-#     적이 통로 안쪽 벽(플랫폼 바로 아래)에 딱 붙어 1줄로 행군하게 된다.
-#   - 각 통로 사각형의 정중앙(예: 위 통로 y=2.5, 가운데 통로 y=7.5)을 잇는 웨이포인트
+# 적 행군 중앙선(centerline) — 벽 밀착 방지
+#   - 통로가 3~4칸으로 넓으므로 BFS 타일 최단경로나 4방향 flow field 를 그대로 쓰면
+#     적이 통로 안쪽 벽에 딱 붙어 1줄로 행군하게 된다.
+#   - 각 통로의 정중앙(예: 위 통로 y=2.5, 가운데 통로 y=7.5)을 잇는 웨이포인트
 #     중심선을 만들고, 꺾이는 모서리는 1타일 반경의 2차 베지어로 둥글게 이어 준다.
 #   - 적은 이 중심선 위 진행거리(s)를 따라 행군하고, 중심선에 수직인 좌우 오프셋
 #     (-0.85 ~ +0.85 타일)으로 고르게 퍼진다. 코너에서도 오프셋이 벽을 파고들지 않는다.
@@ -170,12 +167,13 @@ def nearest_dist(path, x, y):
 CL_RADIUS = 1.0
 CL_OFFSET_MAX = 0.85
 CL_WAYPOINTS = [
-    (0.5, 2.5),      # 입구 → 위 통로 정중앙(행 1~3의 중심 y=2.5)
-    (21.5, 2.5),     # 오른쪽 연결로 정중앙(열 20~22의 중심 x=21.5)
-    (21.5, 7.5),     # 가운데 통로 정중앙(행 6~8의 중심 y=7.5)
-    (2.5, 7.5),      # 왼쪽 연결로 정중앙(열 1~3의 중심 x=2.5)
+    (11.5, 0.5),     # 상단 입구(스폰)
+    (11.5, 2.5),     # 위 통로 정중앙(행 1~3의 중심 y=2.5)
+    (20.5, 2.5),     # 오른쪽 4칸 연결로 정중앙(열 19~22의 중심 x=20.5)
+    (20.5, 7.5),     # 가운데 통로 정중앙(행 6~8의 중심 y=7.5)
+    (2.5, 7.5),      # 왼쪽 4칸 연결로 정중앙(열 1~4의 중심 x=2.5)
     (2.5, 12.5),     # 아래 통로 정중앙(행 11~13의 중심 y=12.5)
-    (22.5, 12.5),    # 생명 건물(출구) 정면
+    (12.5, 12.5),    # 하단 중앙 생명 건물(코어) 정면
 ]
 
 
@@ -282,18 +280,17 @@ def centerline_sample(s, lane=0.0):
 
 
 # ---------------------------------------------------------------------------
-# 고정 적 이동 경로(트랙) vs 아군 배치 전용 플랫폼
-#   - 적은 '트랙'(PATH_TILES) 위로만 지나가고, 아군은 트랙이 아닌 밝은 플랫폼 타일에만
-#     배치할 수 있다. (타워가 없으므로 경로는 고정 — 길 vs 배치 공간이 항상 분리)
+# 적 행군 경로(중앙선) — 벽이 아닌 전장 바닥 전체가 배치 가능한 단일 전장
+#   - 적은 중앙선(PATH_POINTS)을 따라 행군하고, 아군은 벽이 아닌 바닥 어디에든 배치할 수 있다.
 # ---------------------------------------------------------------------------
 PATH_TILES = bfs_path(set()) or []
 PATH_SET = set(PATH_TILES)
 
 
 def _build_tile_s():
-    """타일 → 통로 중앙선 진행거리(가장 가까운 지점).
+    """타일 → 중앙선 진행거리(가장 가까운 지점).
 
-    통로 타일은 물론 배치 플랫폼 타일도 포함한다 — 입구에서 먼 순서 정렬,
+    전장 바닥 전체를 포함한다 — 입구에서 먼 순서 정렬,
     '경로 전 구간에 골고루 배치' 같은 배치 전략에 쓴다 (tests/balance.py 등).
     """
     out = {}
@@ -311,31 +308,28 @@ PATH_POINTS = [(round(CL_PTS[i][0], 2), round(CL_PTS[i][1], 2)) for i in range(0
 if PATH_POINTS[-1] != (round(CL_PTS[-1][0], 2), round(CL_PTS[-1][1], 2)):
     PATH_POINTS.append((round(CL_PTS[-1][0], 2), round(CL_PTS[-1][1], 2)))
 # ---------------------------------------------------------------------------
-# 배치 가능 타일 — "진짜 개인 물량막기"
-#   · 밝은 배치 플랫폼('p') + 적 통로('.'): 통로 위에도 아군을 직접 세워 길을 막는다
-#   · 단, 입구(스폰)와 코어(생명 건물) 타일에는 놓을 수 없다 (적이 나오고 들어가는 자리)
-#   → 앞줄에 근점·탱커를 세워 길을 막고, 뒤 플랫폼에 시즈탱크·리버·하이템플러를 놓는 전략
+# 배치 가능 타일 — "발판 없는 단일 오픈 전장"
+#   · 회색 절벽 벽('#' 'S' 'E' 제외)인 전장 바닥 전체에 아군을 세울 수 있다 (발판/통로 구분 없음)
+#   · 단, 입구(스폰) 바로 앞과 코어(생명 건물) 바로 위·주변에는 놓을 수 없다
+#   → 어디에든 세워 길을 막고(개물막), 코어 앞 방어선을 겹겹이 구축하는 전략
 # ---------------------------------------------------------------------------
 PLACEABLE = {}
-PLATFORM_ONLY = {}
 for _y in range(GY):
-    _row, _prow = [], []
+    _row = []
     for _x in range(GX):
         _ch = LAYOUT[_y][_x]
         _dsp = math.hypot(_x + 0.5 - (SPAWN[0] + 0.5), _y + 0.5 - (SPAWN[1] + 0.5))
         _dex = math.hypot(_x + 0.5 - (EXIT[0] + 0.5), _y + 0.5 - (EXIT[1] + 0.5))
         # 입구 바로 앞(스폰 캠핑)·코어 바로 위는 배치 금지 → 적이 통로를 채우고 몰려온다
-        _ok = (_ch in ('p', '.')) and _dsp >= 2.6 and _dex >= 1.6
+        _ok = (_ch == '.') and _dsp >= 2.6 and _dex >= 1.6
         _row.append(1 if _ok else 0)
-        _prow.append(1 if _ch == 'p' else 0)
     PLACEABLE[_y] = _row
-    PLATFORM_ONLY[_y] = _prow
 
 BUILDABLE = PLACEABLE
 BUILDABLE_STR = "/".join("".join(str(v) for v in BUILDABLE[y]) for y in range(GY))
 
 
-# 상점·뽑기 유닛은 '배치 가능 플랫폼 타일'(적 트랙이 아닌 곳)에만 놓는다
+# 상점·뽑기 유닛은 전장 바닥(배치 가능 타일) 어디에든 놓는다
 UNITABLE = PLACEABLE
 
 
@@ -443,10 +437,10 @@ PASSIVE_INCOME = 5.5    # 미네랄 단일 패시브 수입/초
 CIV_INCOME = 0.25        # 일꾼 1명당 추가 미네랄/초 (웨이브 중, 최대 30명분)
 PREP_FIRST = 25.0
 PREP_NEXT = 16.0
-WAVE_MAX = 30
+WAVE_MAX = 15            # Round 1 ~ Final 15 (15라운드 압축)
 TICK = 0.05
-SAVE_VERSION = 5         # v5: 통로 직접 배치·길막 전투·물량 스케일 개편 — 옛 세이브는 새 판(최고 기록 유지)
-SPEED_SCALE = 1.6        # 통로 길이에 맞춘 적 이동속도 배율
+SAVE_VERSION = 6         # v6: 발판 제거·단일 오픈 전장(애쉬월드 개인 구역) 개편 — 옛 세이브는 새 판(최고 기록 유지)
+SPEED_SCALE = 1.25       # 통로 길이에 맞춘 적 이동속도 배율
 SPAWN_INT_EARLY = 0.32   # 스테이지 1 스폰 간격(초)
 SPAWN_INT_LATE = 0.055   # 후반 대물량 스폰 간격(초) — 250기가 화면에 가득 차도록
 CIV_PER_KILLS = 14
@@ -456,68 +450,54 @@ MAX_WEAPON_LV = 10
 MAX_ADRENAL_LV = 8
 MAX_CRIT_LV = 8          # 치명타 확률 업글 최대
 MAX_LUCK_LV = 6          # 뽑기 확률 강화 업글 최대
+MAX_SUPPLY_LV = 5        # 인구수 확장 업글 최대 (17 → 40)
+SUPPLY_START = 17        # 시작 인구수 상한
+SUPPLY_STEP = 5          # 인구수 확장 1레벨당 +5
+SUPPLY_MAX = 40          # 인구수 최대 상한
 GACHA_COST = {"unit": 90, "adv": 160, "hero": 250}
 SURGE_DMG = 0.012        # 웨이브 n마다 적의 생명 건물 공격력 +1.2%
 ALLY_DMG_GROWTH = 0.075   # 웨이브 n마다 적이 아군 유닛에게 주는 피해 +7%
-BLOCK_R = 0.78           # 적을 멈춰 세우는 아군 유닛 근접 거리(타일)
-MAX_ATTACKERS = 3        # 한 아군 유닛을 동시에 때릴 수 있는 적 수(좁은 통로의 앞줄)
+BLOCK_R = 1.20           # 적을 멈춰 세우는 아군 유닛 저지 반경(타일) — 유닛 1기당 통로 폭(±0.85) 전체를 확실히 막는다
+BLOCK_BACK = 0.65        # 진행 방향으로 이미 이만큼 지나친 적도 뒤에서 끌어당겨 교전(헛되이 새지 않게)
+MAX_ATTACKERS = 3        # 한 아군 유닛을 동시에 때릴 수 있는 적 수(앞줄)
 ALLY_HEAL_ON_CLEAR = 0.28  # 웨이브 클리어 시 생존 유닛 최대 체력 28% 회복
-MAX_UNITS = 140          # 배치 상한(플랫폼 78 + 통로 65)
+MAX_UNITS = SUPPLY_MAX   # 하드 상한(인구수 최대 40기 — 실제 제한은 supply_cap())
 
 RACES = ["zerg", "terran", "protoss"]
 COLORS = 8
 
 # ---------------------------------------------------------------------------
-# 30스테이지 — 진짜 '물량' 스케일
-#   · 1스테이지부터 40~60기, 중반 100~160기, 후반 200~250기가 한 화면에 쏟아진다
-#   · 5스테이지마다 보스(elite = 거대 체력 + 큰 스프라이트) + 잡몹 물량
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
-# 30스테이지 — 1스테이지 = 적 유닛 1종 대량 물량 (물량 디펜스의 기본)
-#   · 각 스테이지는 같은 종류의 적만 쏟아진다 (보스 스테이지도 보스 + 같은 유닛 계열만)
-#   · 5스테이지마다 보스(elite = 거대 체력·큰 스프라이트·방어력 보너스) + 동일 유닛 물량
-#   · 물량: 1~4 스테이지 45~65기 → 6~19 60~200기 → 20~30 130~220기
+# 15 라운드 (Round 1 ~ Final 15) — 압축·고밀도 물량
+#   · 각 라운드는 같은 종류의 적만 대량으로 쏟아진다 (1라운드 = 적 1종 단일 물량)
+#   · 5 · 10 · 15 라운드 = 보스(elite = 거대 체력·큰 스프라이트·방어력 보너스) + 같은 계열 물량
+#   · Final 15 = 영웅 아콘 최종 보스 + 아콘 대물량
 # ---------------------------------------------------------------------------
 STAGES = {
-    1:  dict(name="저글링 물량", comp=[("zergling", 50)]),
-    2:  dict(name="마린 사격", comp=[("marine", 50)]),
-    3:  dict(name="질럿 돌격", comp=[("zealot", 34)]),
-    4:  dict(name="파이어뱃 화염", comp=[("firebat", 40)]),
-    5:  dict(name="리버 포격", comp=[("reaver", 10)], boss=("reaver", 1, 4.0, 1.7, 6)),
-    6:  dict(name="히드라 무리", comp=[("hydralisk", 65)]),
-    7:  dict(name="드라군 대형", comp=[("dragoon", 50)]),
-    8:  dict(name="벌쳐 기습", comp=[("vulture", 80)]),
-    9:  dict(name="스커지 떼", comp=[("scourge", 45)]),
-    10: dict(name="울트라 돌격", comp=[("ultralisk", 14)], boss=("ultralisk", 1, 4.5, 1.9, 8)),
-    11: dict(name="골리앗 부대", comp=[("goliath", 70)]),
-    12: dict(name="뮤탈 떼", comp=[("mutalisk", 70)]),
-    13: dict(name="시즈 라인", comp=[("siegetank", 40)]),
-    14: dict(name="다크 템플러", comp=[("darktemplar", 90)]),
-    15: dict(name="아콘 강림", comp=[("archon", 26)], boss=("archon", 1, 4.5, 2.0, 14)),
-    16: dict(name="고스트 저격", comp=[("ghost", 80)]),
-    17: dict(name="하이 템플러", comp=[("hightemplar", 80)]),
-    18: dict(name="저글링 대물량", comp=[("zergling", 220)]),
-    19: dict(name="히드라 대군", comp=[("hydralisk", 120)]),
-    20: dict(name="시즈 포격", comp=[("siegetank", 42)], boss=("siegetank", 1, 3.2, 2.0, 12)),
-    21: dict(name="골리앗 대군", comp=[("goliath", 110)]),
-    22: dict(name="파이어뱃 대군", comp=[("firebat", 170)]),
-    23: dict(name="가디언 폭격", comp=[("guardian", 60)]),
-    24: dict(name="드라군 대군", comp=[("dragoon", 130)]),
-    25: dict(name="토라스크", comp=[("torrasque", 4)], boss=("torrasque", 1, 3.2, 1.8, 10)),
-    26: dict(name="뮤탈 대군", comp=[("mutalisk", 110)]),
-    27: dict(name="가디언 떼", comp=[("guardian", 80)]),
-    28: dict(name="다크 템플러 대군", comp=[("darktemplar", 180)]),
-    29: dict(name="아콘 대군", comp=[("archon", 120)]),
-    30: dict(name="영웅 아콘", comp=[("archon", 35)], boss=("hero_archon", 1, 1.0, 2.2, 18), boss_final=True),
+    1:  dict(name="저글링 물량", comp=[("zergling", 60)]),
+    2:  dict(name="마린 사격", comp=[("marine", 65)]),
+    3:  dict(name="질럿 돌격", comp=[("zealot", 36)]),
+    4:  dict(name="파이어뱃 화염", comp=[("firebat", 60)]),
+    5:  dict(name="리버 포격", comp=[("reaver", 16)], boss=("reaver", 1, 4.0, 1.7, 6)),
+    6:  dict(name="히드라 무리", comp=[("hydralisk", 85)]),
+    7:  dict(name="드라군 대형", comp=[("dragoon", 45)]),
+    8:  dict(name="벌쳐 기습", comp=[("vulture", 110)]),
+    9:  dict(name="뮤탈 떼", comp=[("mutalisk", 80)]),
+    10: dict(name="울트라 돌격", comp=[("ultralisk", 20)], boss=("ultralisk", 1, 4.5, 1.9, 8)),
+    11: dict(name="골리앗 부대", comp=[("goliath", 40)]),
+    12: dict(name="다크 템플러 대군", comp=[("darktemplar", 80)]),
+    13: dict(name="시즈 포격", comp=[("siegetank", 35)]),
+    14: dict(name="토라스크", comp=[("torrasque", 8)]),
+    15: dict(name="Final 15 · 영웅 아콘", comp=[("archon", 24)], boss=("hero_archon", 1, 1.0, 2.2, 18), boss_final=True),
 }
 
 
 def stage_info(n):
     st = STAGES.get(n)
+    label = ("Final %d" % WAVE_MAX) if n >= WAVE_MAX else ("Round %d" % max(1, n))
     if st:
         return dict(name=st["name"], mini=bool(st.get("mini")), boss=bool(st.get("boss") or st.get("boss_final")),
-                    final=bool(st.get("boss_final")))
-    return dict(name=f"무한 웨이브 {n}", mini=(n % 10 == 0), boss=(n % 10 == 0), final=False)
+                    final=bool(st.get("boss_final")), round=int(n), label=label)
+    return dict(name=f"무한 웨이브 {n}", mini=(n % 5 == 0), boss=(n % 5 == 0), final=False, round=int(n), label=label)
 
 
 def _boss_def(n):
@@ -541,10 +521,10 @@ def _wave_def(n):
         comp = [(k, max(1, int(c))) for k, c in st["comp"]]
     else:
         over = n - WAVE_MAX
-        comp = [("ultralisk", 40 + over * 4), ("archon", 50 + over * 4),
-                ("hydralisk", 90 + over * 6), ("mutalisk", 50 + over * 4)]
+        comp = [("ultralisk", 30 + over * 4), ("archon", 40 + over * 4),
+                ("hydralisk", 70 + over * 6), ("mutalisk", 40 + over * 4)]
     for k, cnt, _hm, _sc, _ab in _boss_def(n):
-        comp.append((k, cnt))
+        comp.append(k if False else (k, cnt))
     return comp
 
 
@@ -554,9 +534,9 @@ def horde_mul(n):
 
 
 def wave_scale(n):
-    """스테이지별 적 개체 체력 배율 — 물량이 크게 늘었으므로 개체 성장은 완만하게."""
-    late = 0.014 * max(0, n - 14) ** 2
-    return 1.0 + 0.32 * (n - 1) + late
+    """라운드별 적 개체 체력 배율 — 15라운드 압축에 맞춰 후반으로 갈수록 가팔라진다."""
+    late = 0.045 * max(0, n - 8) ** 2
+    return 1.0 + 0.34 * (n - 1) + late
 
 
 def stage_hp(n):
@@ -602,7 +582,7 @@ def normalize_save(save):
             "v": SAVE_VERSION, "stage": 1,
             "best": _num(save.get("best"), 0, 999, max(0, stage - 1)),
             "lives": int(BASE_HP), "minerals": START_MIN,
-            "weapon": 0, "armor": 0, "adrenal": 0, "crit": 0, "luck": 0, "speed": 1,
+            "weapon": 0, "armor": 0, "adrenal": 0, "crit": 0, "luck": 0, "supply": 0, "speed": 1,
             "civ": START_CIV, "kills": 0, "units": [],
         }
     units, useen = [], set()
@@ -632,6 +612,7 @@ def normalize_save(save):
         "adrenal": _num(save.get("adrenal"), 0, MAX_ADRENAL_LV, 0),
         "crit": _num(save.get("crit"), 0, MAX_CRIT_LV, 0),
         "luck": _num(save.get("luck"), 0, MAX_LUCK_LV, 0),
+        "supply": _num(save.get("supply"), 0, MAX_SUPPLY_LV, 0),
         "speed": _num(save.get("speed"), 1, 3, 1),
         "civ": _num(save.get("civ"), 0, 999, START_CIV),
         "kills": _num(save.get("kills"), 0, 10 ** 7, 0),
@@ -716,10 +697,10 @@ class Board:
 class Ally:
     """뽑기/상점으로 배치한 아군 유닛.
 
-    플랫폼 타일은 물론 **적 통로 위에도** 설 수 있으며, 통로 위에 선 유닛은 체력·방어력으로
-    적의 진격을 직접 가로막는다(길막·몸빵). HP가 0이 되면 사망 모션과 함께 제거된다.
+    발판 구분 없이 **전장 바닥 어디에든** 설 수 있으며, 적 행군로 앞에 선 유닛은
+    체력·방어력으로 적의 진격을 직접 가로막는다(길막·몸빵). HP가 0이 되면 사망 모션과 함께 제거된다.
     """
-    __slots__ = ("id", "key", "x", "y", "cd", "aim", "kills", "hp", "maxhp", "armor", "hit")
+    __slots__ = ("id", "key", "x", "y", "cd", "aim", "kills", "hp", "maxhp", "armor", "hit", "focus")
 
     def __init__(self, uid, key, x, y, hp_ratio=1.0):
         spec = SHOP[SIDX[key]]
@@ -734,6 +715,7 @@ class Ally:
         self.hp = self.maxhp * max(0.05, min(1.0, hp_ratio))
         self.armor = float(spec.get("armor", 0))
         self.hit = 0.0            # 최근 피격 표시(클라이언트 붉은 깜빡임)
+        self.focus = 0            # 일점사 대상 몬스터 id (0 = 없음)
 
 
 # 3칸 통로를 고르게 채우는 좌우 오프셋 슬롯(타일) — 스폰 순서대로 교차 배정
@@ -784,7 +766,7 @@ class Monster:
 # ----------------------------------------------------------------------------
 # 세션 — 개인 물량막기
 #   · 맵 중앙 '생명 건물'(hp/lives)이 적에게 공격당한다. 0이 되면 패배.
-#   · 유닛은 뽑기/상점으로 사서 적 트랙이 아닌 밝은 플랫폼 타일에 배치.
+#   · 유닛은 뽑기/상점으로 사서 벽이 아닌 회색 전장 바닥 어디에든 배치(발판 구분 없음).
 #   · 정비 후 [▶ STAGE N 시작]으로 웨이브 출발. 30라운드 최종 보스까지.
 # ----------------------------------------------------------------------------
 class Session:
@@ -799,6 +781,8 @@ class Session:
         self.last_seen = time.time()
         self.best_stage = 0
         self.games = 0
+        self.watch_id = None              # 관전 중인 다른 플레이어 세션 id (None = 내 구역)
+        self.watch_nick = None
         self.reset()
 
     # -- 상태 -----------------------------------------------------------
@@ -818,11 +802,13 @@ class Session:
         self.adrenal = 0
         self.crit = 0                     # 치명타 확률 업글
         self.luck = 0                     # 뽑기 확률 강화 업글
+        self.supply = 0                   # 인구수 확장 업글 레벨 (17 → 40)
         self.speed = 1                    # 1x / 2x / 3x 배속
         self.push_cd = 0.0                # [강제 이동/정리] 쿨다운
         self.queue = []
         self.monsters = []
         self.bosses = []
+        self.boss_left = {}
         self.spawn_t = 0.0
         self.spawn_interval = 0.7
         self.tower_ver = 0                # 유닛/상태 변경 버전 (클라이언트 갱신용)
@@ -832,11 +818,11 @@ class Session:
         self.victory = False
         self.dead_at = None
         self.last_unit_id = 0
-        self.char_seq = 0
+        self.char_seq = 1
         self.events = []
         self.ev_seq = 0
         self.cleared = 0
-        self.path = list(PATH_POINTS)     # 고정 소용돌이 트랙 (타워 없음 → 안 변한다)
+        self.path = list(PATH_POINTS)     # 고정 행군 중앙선 (타워 없음 → 안 변한다)
         self.path_ver = 1
         self.auto_start = False           # 기본: 수동 시작(정비 대기)
         self.ready = False                # 정비 완료 — 플레이어의 시작 명령을 기다리는 상태
@@ -867,7 +853,7 @@ class Session:
         return None
 
     def next_wave_info(self):
-        """정비 시간에 입구에 미리 보여줄 다음 스테이지 정보(대표 적·수량·배지)."""
+        """정비 시간에 입구에 미리 보여줄 다음 라운드 정보(대표 적·수량·배지)."""
         n = max(1, min(WAVE_MAX, (self.stage + 1) if self.started else 1))
         comp = _wave_def(n)
         bosses = _boss_def(n)
@@ -886,7 +872,7 @@ class Session:
             "cnt": int(rep_cnt), "total": int(total),
             "boss": boss_flag, "air": 1 if spec.get("air") else 0,
             "mini": 1 if info["mini"] else 0, "final": 1 if info.get("final") else 0,
-            "sname": info["name"],
+            "sname": info["name"], "label": info["label"],
             "comp": [f"{MONSTERS[k]['name']} x{c}" for k, c in comp],
         }
 
@@ -921,22 +907,38 @@ class Session:
     def _place_err(self, gx, gy):
         if (gx, gy) in ((SPAWN[0], SPAWN[1]), (EXIT[0], EXIT[1])):
             return "입구·코어 바로 위에는 배치할 수 없습니다"
+        if not in_bounds(gx, gy) or LAYOUT[gy][gx] == '#':
+            return "절벽 벽에는 배치할 수 없습니다 — 회색 전장 바닥을 고르세요"
         if not is_unitable(gx, gy):
-            return "여기에는 배치할 수 없습니다 — 통로나 밝은 플랫폼 타일을 고르세요"
+            return "입구 바로 앞·코어 바로 위(주변)에는 배치할 수 없습니다"
         if self.unit_at(gx, gy):
             return "이미 유닛이 있습니다"
         return None
 
+    def supply_cap(self):
+        """현재 최대 인구수 — 시작 17, 인구수 확장 업글 1레벨당 +5 (최대 40)."""
+        return min(SUPPLY_MAX, SUPPLY_START + SUPPLY_STEP * self.supply)
+
+    def supply_used(self):
+        """현재 사용 인구수 (유닛 1기당 1)."""
+        return len(self.units)
+
+    def _supply_err(self):
+        if len(self.units) >= self.supply_cap():
+            return "인구수가 가득 찼습니다 (%d/%d) — 업그레이드 탭에서 인구수 확장" % (len(self.units), self.supply_cap())
+        return None
+
     def summon(self, key, gx, gy):
-        """미네랄로 상점 유닛 구매·배치 (통로 위 배치 = 길막)."""
+        """미네랄로 상점 유닛 구매·배치 (전장 어디에든 = 길막)."""
         if key not in SIDX:
             return "그 유닛은 살 수 없습니다"
         spec = SHOP[SIDX[key]]
         err = self._place_err(gx, gy)
         if err:
             return err
-        if len(self.units) >= MAX_UNITS:
-            return "유닛이 너무 많습니다 (최대 %d)" % MAX_UNITS
+        err = self._supply_err()
+        if err:
+            return err
         cost = spec["cost"]
         if not self.can_pay(cost):
             return "미네랄이 부족합니다"
@@ -947,28 +949,85 @@ class Session:
         return None
 
     def move_unit(self, uid, gx, gy):
-        """선택한 아군 유닛을 빈 타일(통로 포함)로 재배치 — 앞줄로 올려 길을 막을 수 있다."""
-        u = self.units.get(uid)
-        if not u:
+        """선택한 아군 유닛을 빈 전장 타일로 재배치 — 앞줄로 올려 길을 막을 수 있다."""
+        return self.move_units([uid], gx, gy)
+
+    def move_units(self, ids, gx, gy):
+        """선택한 아군 유닛 여러 기를 목표 타일(과 주변 빈 타일)로 즉시 이동.
+
+        첫 유닛은 목표 타일에, 나머지는 목표에 가까운 빈 전장 타일에 차례로 배치된다.
+        """
+        us = [self.units[i] for i in ids if i in self.units]
+        if not us:
             return "유닛을 선택하세요"
-        old = (int(round(u.x - 0.5)), int(round(u.y - 0.5)))
-        if (gx, gy) == old:
-            return None
-        err = self._place_err(gx, gy)
-        if err:
-            return err
-        u.x, u.y = gx + 0.5, gy + 0.5
-        self.tower_ver += 1
+        sel = {u.id for u in us}
+        if (gx, gy) in ((SPAWN[0], SPAWN[1]), (EXIT[0], EXIT[1])):
+            return "입구·코어 바로 위에는 배치할 수 없습니다"
+        if not in_bounds(gx, gy) or LAYOUT[gy][gx] == '#':
+            return "절벽 벽에는 이동할 수 없습니다"
+        if not is_unitable(gx, gy):
+            return "입구 바로 앞·코어 바로 위(주변)에는 배치할 수 없습니다"
+        other = self.unit_at(gx, gy)
+        if other is not None and other.id not in sel:
+            return "이미 유닛이 있습니다"
+        old = {u.id: (int(round(u.x - 0.5)), int(round(u.y - 0.5))) for u in us}
+        used = {(int(round(u.x - 0.5)), int(round(u.y - 0.5))) for u in self.units.values() if u.id not in sel}
+        if (gx, gy) in used:
+            return "이미 유닛이 있습니다"
+        cands = []
+        for yy in range(GY):
+            for xx in range(GX):
+                if PLACEABLE[yy][xx] == 1 and (xx, yy) not in used:
+                    cands.append(((xx - gx) ** 2 + (yy - gy) ** 2, yy, xx))
+        cands.sort()
+        ci, moved = 0, 0
+        for u in us:
+            while ci < len(cands) and (cands[ci][2], cands[ci][1]) in used:
+                ci += 1
+            if ci >= len(cands):
+                break
+            _d, ty, tx = cands[ci]
+            ci += 1
+            used.add((tx, ty))
+            u.x, u.y = tx + 0.5, ty + 0.5
+            moved += 1
+            if old.get(u.id) != (tx, ty):
+                self.emit({"k": "move", "x": round(u.x, 2), "y": round(u.y, 2), "id": u.id, "uk": SIDX[u.key]})
+        if moved:
+            self.tower_ver += 1
         return None
 
-    def free_unit_tiles(self, near=None, limit=24, platform_only=False):
+    def focus_units(self, ids, mid):
+        """선택한 유닛들에게 일점사 대상 몬스터를 지정한다 (mid=0 이면 해제)."""
+        us = [self.units[i] for i in ids if i in self.units]
+        if not us:
+            return "유닛을 선택하세요"
+        try:
+            mid = int(mid or 0)
+        except Exception:
+            mid = 0
+        m = None
+        if mid:
+            for q in self.monsters:
+                if q.id == mid and q.hp > 0:
+                    m = q
+                    break
+            if m is None:
+                return "그 적은 이미 사라졌습니다"
+        for u in us:
+            u.focus = mid if m is not None else 0
+        self.tower_ver += 1
+        if m is not None:
+            self.emit({"k": "focus", "mid": mid, "x": round(m.x, 2), "y": round(m.y, 2), "n": len(us)})
+        return None
+
+    def free_unit_tiles(self, near=None, limit=24):
         """비어 있는 배치 가능 타일 (near가 있으면 그 점에서 가까운 순)."""
         taken_u = {(int(round(u.x - 0.5)), int(round(u.y - 0.5))) for u in self.units.values()}
-        mask = PLATFORM_ONLY if platform_only else PLACEABLE
         out = []
         for gy in range(GY):
             for gx in range(GX):
-                if mask[gy][gx] != 1 or (gx, gy) in taken_u:
+                if PLACEABLE[gy][gx] != 1 or (gx, gy) in taken_u:
                     continue
                 d = 0.0 if near is None else (gx + 0.5 - near[0]) ** 2 + (gy + 0.5 - near[1]) ** 2
                 out.append((d, gx, gy))
@@ -976,27 +1035,30 @@ class Session:
         return [(gx, gy) for _d, gx, gy in out[:limit]]
 
     def spawn_unit_random(self, key):
-        """뽑기로 얻은 유닛을 트랙 근처 빈 플랫폼 타일에 자동 배치.
+        """뽑기로 얻은 유닛을 전장(코어 앞 방어선·중앙 전장)의 빈 타일에 바로 자동 배치.
 
-        앞줄(통로)은 플레이어가 직접 세우는 자리로 남겨 두고, 뽑기 유닛은 플랫폼에 놓는다.
-        플랫폼이 다 차면 통로 빈 칸에라도 놓는다.
+        플랫폼 구분이 없으므로 뽑자마자 적 행군로 위에 서서 길막·교전에 참여한다.
+        코어 앞 방어선(진행거리 75~98%)을 우선하고, 일부는 중앙 전장(40~65%)에 배치하며
+        기존 유닛과 겹치지 않게 가장 넓은 자리를 고른다.
         """
         if not self.path:
             return None
         taken = [(u.x, u.y) for u in self.units.values()]
         best = None
-        for _ in range(10):
-            px, py = random.choice(self.path)
-            tiles = self.free_unit_tiles((px, py), 4, platform_only=True)
-            if not tiles:
-                continue
-            gx, gy = tiles[0]
-            cx, cy = gx + 0.5, gy + 0.5
-            dmin = min([(cx - tx) ** 2 + (cy - ty) ** 2 for tx, ty in taken] or [999.0])
-            if best is None or dmin > best[0] + 1e-9:
-                best = (dmin, gx, gy)
+        for i in range(14):
+            if i % 3 == 0:
+                s = random.uniform(CL_LEN * 0.40, CL_LEN * 0.65)          # 중앙 전장
+            else:
+                s = random.uniform(max(0.0, CL_LEN - 8.0), max(0.0, CL_LEN - 1.4))  # 코어 앞 방어선
+            px, py, _tx, _ty = centerline_sample(s, 0.0)
+            tiles = self.free_unit_tiles((px, py), 6)
+            for gx, gy in tiles[:4]:
+                cx, cy = gx + 0.5, gy + 0.5
+                dmin = min([(cx - ux) ** 2 + (cy - uy) ** 2 for ux, uy in taken] or [999.0])
+                if best is None or dmin > best[0] + 1e-9:
+                    best = (dmin, gx, gy)
         if best is None:
-            tiles = self.free_unit_tiles(None, 8) or self.free_unit_tiles(None, 8, platform_only=True)
+            tiles = self.free_unit_tiles(None, 8)
             if not tiles:
                 return None
             gx, gy = random.choice(tiles)
@@ -1037,8 +1099,9 @@ class Session:
         label = {"unit": "일반", "adv": "고급", "hero": "영웅"}.get(kind, "일반")
         if not self.can_pay(cm):
             return "미네랄이 부족합니다 (%s 뽑기 %d)" % (label, cm)
-        if len(self.units) >= MAX_UNITS:
-            return "유닛이 너무 많습니다 (최대 %d) — 중복 정리로 자리를 비우세요" % MAX_UNITS
+        err = self._supply_err()
+        if err:
+            return err
         self.pay(cm)
         # 1번 뽑기 = 항상 유닛 1마리. 등급(티어) 확률만 뽑기 종류별로 다르다.
         tier = self.gacha_tier(kind, random.random())
@@ -1109,16 +1172,16 @@ class Session:
 
     # -- 업그레이드 (공격력 / 방어력 / 공속 / 치명타 / 뽑기 확률) --------------
     UPG_MAX = {"weapon": MAX_WEAPON_LV, "armor": MAX_ARMOR_LV, "adrenal": MAX_ADRENAL_LV,
-               "crit": MAX_CRIT_LV, "luck": MAX_LUCK_LV}
+               "crit": MAX_CRIT_LV, "luck": MAX_LUCK_LV, "supply": MAX_SUPPLY_LV}
 
     def up_lv(self, kind):
         return {"weapon": self.weapon, "armor": self.armor_lv, "adrenal": self.adrenal,
-                "crit": self.crit, "luck": self.luck}.get(kind, 0)
+                "crit": self.crit, "luck": self.luck, "supply": self.supply}.get(kind, 0)
 
     def up_cost(self, kind):
         lv = self.up_lv(kind)
         base = {"weapon": (100, 65), "armor": (110, 70), "adrenal": (120, 80),
-                "crit": (140, 95), "luck": (180, 120)}.get(kind)
+                "crit": (140, 95), "luck": (180, 120), "supply": (150, 130)}.get(kind)
         if not base:
             return 0
         return base[0] + base[1] * lv
@@ -1128,7 +1191,7 @@ class Session:
         if mx is None:
             return "알 수 없는 업그레이드"
         label = {"weapon": "공격력", "armor": "방어력", "adrenal": "공격 속도",
-                 "crit": "치명타 확률", "luck": "뽑기 확률"}[kind]
+                 "crit": "치명타 확률", "luck": "뽑기 확률", "supply": "인구수 확장"}[kind]
         lv = self.up_lv(kind)
         if lv >= mx:
             return "%s 업그레이드가 최대입니다" % label
@@ -1144,6 +1207,8 @@ class Session:
             self.adrenal += 1
         elif kind == "crit":
             self.crit += 1
+        elif kind == "supply":
+            self.supply += 1
         else:
             self.luck += 1
         self.tower_ver += 1
@@ -1174,6 +1239,7 @@ class Session:
             "adrenal": int(self.adrenal),
             "crit": int(self.crit),
             "luck": int(self.luck),
+            "supply": int(self.supply),
             "speed": int(self.speed),
             "civ": int(self.civ),
             "kills": int(self.kills),
@@ -1194,6 +1260,7 @@ class Session:
         self.adrenal = norm["adrenal"]
         self.crit = norm.get("crit", 0)
         self.luck = norm.get("luck", 0)
+        self.supply = norm.get("supply", 0)
         self.speed = max(1, min(3, int(norm.get("speed", 1))))
         self.civ = norm.get("civ", START_CIV)
         self.kills = norm["kills"]
@@ -1222,6 +1289,7 @@ class Session:
             "al": 1 if self.alive else 0, "st": 1 if self.started else 0,
             "wp": self.weapon, "ar": self.armor_lv, "ad": self.adrenal,
             "cr": self.crit, "lk": self.luck, "sp": self.speed,
+            "sup": self.supply_used(), "supm": self.supply_cap(), "supl": self.supply,
             "tv": self.tower_ver,
             "rem": len(self.queue) + len(self.monsters),
             "blk": self.blocked_n,
@@ -1229,7 +1297,7 @@ class Session:
             "au": 1 if self.auto_start else 0, "rdy": 1 if self.ready and not self.wave_active else 0,
             "pc": round(self.push_cd, 1),
             "un": [[u.id, SIDX[u.key], round(u.x, 2), round(u.y, 2), u.kills,
-                    round(max(0.0, u.hp) / max(1.0, u.maxhp), 2)] for u in self.units.values()],
+                    round(max(0.0, u.hp) / max(1.0, u.maxhp), 2), u.focus] for u in self.units.values()],
             "mo": [[m.id, m.ti, round(m.x, 1), round(m.y, 1),
                     round(max(0.0, m.hp + m.shield) / (m.maxhp + m.maxshield), 2), m.att]
                    + ([round(m.sc, 2)] if m.elite else [])
@@ -1254,6 +1322,7 @@ class Session:
         q.extend(bq)
         self.queue = q
         self.bosses = list(bosses)
+        self.boss_left = {b[0]: int(b[1]) for b in bosses}
         self.spawn_t = 0.0
         self.spawn_interval = self.spawn_interval_for(self.stage)
         self.push_cd = 0.0
@@ -1264,6 +1333,7 @@ class Session:
         self.hit_emit_t = 0.0
         self.emit({"k": "wave", "n": self.stage, "max": WAVE_MAX, "boss": bool(info["boss"]),
                    "mini": info["mini"], "final": info["final"], "name": info["name"],
+                   "label": info["label"],
                    "bosses": boss_names, "count": len(self.queue),
                    "comp": [f"{MONSTERS[k]['name']} x{c}" for k, c in comp]})
 
@@ -1307,11 +1377,15 @@ class Session:
                     yield from lst
 
     def _blocker_for(self, m, agrid, rng):
-        """진행 방향 앞쪽 근접 거리에 있는 아군 유닛(길막) — 없으면 None."""
+        """진행 방향 앞쪽(또는 바로 뒤 소폭)의 근접 거리에 있는 아군 유닛(길막) — 없으면 None.
+
+        BLOCK_R(1.2타일) 안이면 좌우 오프셋(±0.85) 끝에 있는 적도 확실히 걸린다.
+        진행 방향으로 BLOCK_BACK 만큼 지나친 적도 뒤에서 끌어당겨 교전한다.
+        """
         best, bd = None, rng * rng
         for u in self._near(agrid, 1.0, m.x, m.y, rng):
             dx, dy = u.x - m.x, u.y - m.y
-            if dx * m.dirx + dy * m.diry < -0.45:      # 이미 지나친 뒤쪽 유닛은 무시
+            if dx * m.dirx + dy * m.diry < -BLOCK_BACK:      # 이미 지나친 뒤쪽 유닛은 무시
                 continue
             d2 = dx * dx + dy * dy
             if d2 <= bd:
@@ -1350,8 +1424,9 @@ class Session:
                 self.spawn_t += self.spawn_interval
                 elite = None
                 for bkey, _bc, hm, sc, ab in getattr(self, "bosses", []) or []:
-                    if bkey == key:
+                    if bkey == key and getattr(self, "boss_left", {}).get(bkey, 0) > 0:
                         elite = (hm, sc, ab)
+                        self.boss_left[bkey] = self.boss_left.get(bkey, 0) - 1
                         break
                 m = Monster(self.char_seq, MIDX[key], max(1, self.stage),
                             elite_mul=(elite[0] if elite else 1.0),
@@ -1477,7 +1552,7 @@ class Session:
             spec = SHOP[SIDX[u.key]]
             if spec["dmg"] <= 0:
                 continue
-            tgt = self.pick_target(u.x, u.y, spec["range"], spec["air"], mgrid, mcell)
+            tgt = self.pick_target(u.x, u.y, spec["range"], spec["air"], mgrid, mcell, u.focus)
             if not tgt:
                 continue
             u.cd = spec["cd"] * self.cd_mult()
@@ -1501,7 +1576,7 @@ class Session:
             self.wave_active = False
             self.prep = PREP_NEXT
             self.ready = True
-            bonus_m = 90 + 40 * self.stage
+            bonus_m = 120 + 80 * self.stage
             self.civ += 2
             healed = 0
             for u in self.units.values():
@@ -1512,7 +1587,7 @@ class Session:
             self.best_stage = max(self.best_stage, self.stage)
             self.tower_ver += 1
             self.emit({"k": "clear", "n": self.stage, "max": WAVE_MAX, "m": bonus_m, "civ": 2,
-                       "heal": healed})
+                       "heal": healed, "label": stage_info(self.stage)["label"]})
             self.add_res(bonus_m)
             if game:
                 game.on_clear(self, self.stage)
@@ -1538,7 +1613,8 @@ class Session:
                    "best": max(self.best_stage, self.cleared), "kills": self.kills})
 
     # -- 전투 -----------------------------------------------------------
-    def pick_target(self, x, y, rng, air, mgrid=None, mcell=2.0):
+    def pick_target(self, x, y, rng, air, mgrid=None, mcell=2.0, focus=0):
+        """사거리 안의 적 중 우선 대상 선정 — 일점사(focus) 대상이 있으면 그것을 최우선."""
         best, bestd = None, 1e9
         if mgrid is None:
             mgrid, mcell = self._monster_grid(2.0)
@@ -1549,6 +1625,8 @@ class Session:
             if ms["air"] and not air:
                 continue
             if (m.x - x) ** 2 + (m.y - y) ** 2 <= rng * rng:
+                if focus and m.id == focus:
+                    return m                       # 일점사 대상 최우선
                 # 생명 건물에 가장 가까운(거리장 값이 작은) 적을 먼저 저격
                 d = DIST.get((int(math.floor(m.x)), int(math.floor(m.y))), 999)
                 if d < bestd:
@@ -1654,9 +1732,11 @@ class Game:
     def emit_ann(self, nick, stage, kind="clear"):
         self.ann_seq += 1
         if kind == "final":
-            msg = f"🏆 {nick}님이 {stage}스테이지 최종 클리어!"
+            msg = f"🏆 {nick}님이 Final {WAVE_MAX} 최종 클리어!"
+        elif kind == "spectate":
+            msg = nick
         else:
-            msg = f"{nick}님이 {stage}스테이지 돌파하였습니다"
+            msg = f"{nick}님이 Round {stage} 돌파!"
         self.ann.append({"i": self.ann_seq, "n": nick, "s": stage, "t": time.time(), "msg": msg, "kind": kind})
         if len(self.ann) > 40:
             del self.ann[:20]
@@ -1718,7 +1798,7 @@ class Game:
                 s.ready = True
                 s.auto_start = False
                 s.emit({"k": "restore", "stage": norm["stage"], "units": len(s.units)})
-            s.emit({"k": "sys", "m": f"STAGE {max(1, s.stage + 1)} 시작"})
+            s.emit({"k": "sys", "m": f"Round {max(1, s.stage + 1)} 시작"})
             self.board.upsert(s.token, s.nick, max(s.best_stage, s.cleared), s.stage + 1, s.kills)
 
     def cmd(self, s, msg):
@@ -1727,6 +1807,24 @@ class Game:
             s.last_seen = time.time()
             if t == "ping":
                 return None
+            if t == "spectate":
+                # 다른 플레이어 구역 실시간 관전 (id 또는 nick) — id 없으면 관전 종료
+                wid = msg.get("id")
+                if not wid:
+                    s.watch_id = None
+                    s.watch_nick = None
+                    return None
+                tgt = self.sessions.get(str(wid))
+                if tgt is None and msg.get("nick"):
+                    for q in self.sessions.values():
+                        if q.nick == str(msg.get("nick")):
+                            tgt = q
+                            break
+                if tgt is None or tgt.id == s.id:
+                    return "관전할 수 없는 플레이어입니다"
+                s.watch_id = tgt.id
+                s.watch_nick = tgt.nick
+                return None
             if t == "chat":
                 text = (msg.get("m") or "").strip()[:120]
                 if text:
@@ -1734,6 +1832,8 @@ class Game:
                     if len(self.chat) > 60:
                         del self.chat[:-60]
                 return None
+            if s.watch_id:
+                return "관전 중에는 조작할 수 없습니다 — 내 구역으로 돌아가세요"
             # ---- 테스트 전용 (환경변수 SUNKEN_DEBUG=1 일 때만 동작; 배포 서버에서는 꺼져 있음) ----
             if t == "grant" and os.environ.get("SUNKEN_DEBUG") == "1":
                 s.minerals += float(msg.get("m", 0)) + float(msg.get("g", 0)) * GAS_TO_MIN
@@ -1749,6 +1849,7 @@ class Game:
                 s.queue = []
                 s.monsters = []
                 s.bosses = []
+                s.boss_left = {}
                 s.lives = BASE_HP
                 s.hit_acc = 0.0
                 s.prep = PREP_NEXT
@@ -1782,15 +1883,19 @@ class Game:
                     s.emit({"k": "summon", "x": round(u.x, 2), "y": round(u.y, 2), "uk": SIDX[u.key]})
                 return None
             if t == "move":
-                raw = int(msg.get("id", -1))
-                uid = -raw if raw < 0 else raw
-                err = s.move_unit(uid, int(msg.get("x", -1)), int(msg.get("y", -1)))
-                if err:
-                    return err
-                u = s.units.get(uid)
-                if u is not None:
-                    s.emit({"k": "move", "x": round(u.x, 2), "y": round(u.y, 2), "id": u.id, "uk": SIDX[u.key]})
-                return None
+                ids = msg.get("ids")
+                if not isinstance(ids, list) or not ids:
+                    raw = int(msg.get("id", -1))
+                    ids = [-raw if raw < 0 else raw]
+                ids = [int(i) for i in ids if str(i).lstrip("-").isdigit() and int(i) != 0]
+                return s.move_units(ids, int(msg.get("x", -1)), int(msg.get("y", -1)))
+            if t == "focus" or t == "attack":
+                ids = msg.get("ids")
+                if not isinstance(ids, list) or not ids:
+                    raw = int(msg.get("id", -1))
+                    ids = [-raw if raw < 0 else raw]
+                ids = [int(i) for i in ids if str(i).lstrip("-").isdigit() and int(i) != 0]
+                return s.focus_units(ids, msg.get("mid", 0))
             if t == "sell":
                 raw = int(msg.get("id", -1))
                 uid = -raw if raw < 0 else raw
@@ -1837,9 +1942,9 @@ class Game:
         merged = []
         with self.lock:
             for s in self.sessions.values():
-                best = max(s.best_stage, s.cleared)
+                best = min(WAVE_MAX, max(s.best_stage, s.cleared))
                 if best > 0:
-                    merged.append(dict(n=s.nick, b=best, s=max(1, s.stage), k=s.kills,
+                    merged.append(dict(n=s.nick, b=best, s=max(1, min(WAVE_MAX, s.stage)), k=s.kills,
                                        live=True, me=(s.token == me)))
         for r in rows:
             match = None
@@ -1847,10 +1952,11 @@ class Game:
                 if c["n"] == r["n"]:
                     match = c
                     break
+            rb = min(WAVE_MAX, int(r["b"]))
             if match:
-                match["b"] = max(match["b"], r["b"])
+                match["b"] = max(match["b"], rb)
             else:
-                merged.append(dict(n=r["n"], b=r["b"], s=max(1, r["s"]), k=r["k"], live=False, me=False))
+                merged.append(dict(n=r["n"], b=rb, s=max(1, min(WAVE_MAX, r["s"])), k=r["k"], live=False, me=False))
         merged.sort(key=lambda q: (-q["b"], -q["s"], -q["k"]))
         out = merged[:n]
         for i, q in enumerate(out):
@@ -1858,7 +1964,7 @@ class Game:
         return out
 
     def online_list(self, me=None, maxn=24, timeout=45.0):
-        """지금 접속해 있는 플레이어와 각자의 현재 스테이지 (상단 현황 바용)."""
+        """지금 접속해 있는 플레이어와 각자의 현재 라운드 (상단 현황 바·관전 클릭용)."""
         now = time.time()
         rows = []
         for sess in self.sessions.values():
@@ -1870,7 +1976,7 @@ class Game:
                 st = max(1, min(WAVE_MAX, sess.stage + 1))
             else:
                 st = 0
-            rows.append(dict(n=sess.nick, s=st, b=max(sess.best_stage, sess.cleared),
+            rows.append(dict(id=sess.id, n=sess.nick, s=st, b=min(WAVE_MAX, max(sess.best_stage, sess.cleared)),
                              on=1 if sess.started else 0, al=1 if sess.alive else 0,
                              ov=1 if sess.over else 0, me=1 if (me and sess.token == me) else 0,
                              t=round(now - sess.last_seen, 1)))
@@ -1881,12 +1987,15 @@ class Game:
         with self.lock:
             self.time += dt
             for s in list(self.sessions.values()):
+                if getattr(s, "watch_id", None):
+                    continue                      # 관전 중에는 내 구역 일시 대기
                 try:
                     s.tick(dt, self)
                 except Exception as e:
                     print("session tick error", e)
 
-    def snapshot(self, s):
+    def _zone_snapshot(self, s):
+        """한 플레이어 구역의 실시간 상태 (내 구역·관전 공용)."""
         with self.lock:
             if s.started and s.wave_active:
                 disp = max(1, min(WAVE_MAX, s.stage))
@@ -1899,6 +2008,7 @@ class Game:
                 "me": s.id,
                 "p": s.net(),
                 "stage": disp,
+                "label": info["label"],
                 "prep": round(max(0.0, s.prep), 1) if (not s.wave_active and s.auto_start) else 0,
                 "wa": 1 if s.wave_active else 0,
                 "rdy": 1 if (s.started and s.alive and not s.over and not s.wave_active) else 0,
@@ -1921,6 +2031,25 @@ class Game:
                 "lay": LAYOUT_STR,
                 "tm": round(self.time, 1),
             }
+
+    def snapshot(self, s):
+        """내 구역 스냅샷. 관전 중이면 그 플레이어 구역(snap['spec'])도 함께 싣는다."""
+        with self.lock:
+            snap = self._zone_snapshot(s)
+            if getattr(s, "watch_id", None):
+                tgt = self.sessions.get(s.watch_id)
+                if tgt is not None:
+                    sp = self._zone_snapshot(tgt)
+                    sp["t"] = "spec"
+                    sp["watch"] = {"id": tgt.id, "n": tgt.nick}
+                    # 관전 화면에는 정적 정보·랭킹을 빼고 가볍게
+                    for k in ("ann", "lb", "online", "map", "walk", "lay", "trk"):
+                        sp.pop(k, None)
+                    snap["spec"] = sp
+                else:
+                    snap["specGone"] = 1
+            snap["watch"] = s.watch_id
+            return snap
 
     def compact_tick(self, dt):
         self.tick(dt)
