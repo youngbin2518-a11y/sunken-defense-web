@@ -10,28 +10,39 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import sim
 
 
+def _try_upgrade(p):
+    """살 수 있는 업그레이드 한 단계 (공격력 → 방어력 → 공속 순)."""
+    for kind, lv, mx in (("weapon", p.weapon, sim.MAX_WEAPON_LV),
+                         ("armor", p.armor_lv, sim.MAX_ARMOR_LV),
+                         ("adrenal", p.adrenal, sim.MAX_ADRENAL_LV)):
+        if lv < mx and p.minerals >= p.up_cost(kind):
+            if p.global_up(kind) is None:
+                return True
+    return False
+
+
 def run_seed(seed):
     random.seed(seed)
     g = sim.Game(board_path=":memory:")
     p, _ = g.join("봇", "terran", 0, "tk-%d" % seed)
     g.new_run(p, 1)
     for stage in range(1, sim.WAVE_MAX + 1):
-        for _ in range(60):
+        # 사람처럼: 스테이지에 맞춰 army 규모를 늘리고, 남는 미네랄은 업그레이드로
+        target_units = min(70, 6 + stage * 2)
+        for _ in range(400):
             acted = False
-            if len(p.units) < 70 and p.minerals >= 90 and (len(p.units) < 14 or random.random() < 0.55):
-                kind = "hero" if (p.minerals >= 250 and random.random() < 0.25) else (
-                    "adv" if p.minerals >= 160 and random.random() < 0.5 else "unit")
+            n = len(p.units)
+            if n < target_units and p.minerals >= 90:
+                if p.minerals >= 250 and n >= 12 and random.random() < 0.35:
+                    kind = "hero"
+                elif p.minerals >= 160 and n >= 8 and random.random() < 0.5:
+                    kind = "adv"
+                else:
+                    kind = "unit"
                 if g.cmd(p, {"t": "gacha", "kind": kind}) is None:
                     acted = True
             if not acted:
-                if p.minerals >= 100 + 65 * p.weapon and p.weapon < sim.MAX_WEAPON_LV:
-                    p.global_up("weapon"); acted = True
-                elif p.minerals >= 110 + 70 * p.armor_lv and p.armor_lv < sim.MAX_ARMOR_LV:
-                    p.global_up("armor"); acted = True
-                elif p.minerals >= 120 + 80 * p.adrenal and p.adrenal < sim.MAX_ADRENAL_LV:
-                    p.global_up("adrenal"); acted = True
-                elif len(p.units) < 70 and p.minerals >= 90:
-                    g.cmd(p, {"t": "gacha", "kind": "unit"}); acted = True
+                acted = _try_upgrade(p)
             if not acted:
                 break
         g.cmd(p, {"t": "start"})

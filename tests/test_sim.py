@@ -43,24 +43,68 @@ def place_tiles(n, prefer=None):
 
 
 def test_map():
-    assert (sim.GX, sim.GY) == (28, 24), (sim.GX, sim.GY)
+    assert (sim.GX, sim.GY) == (24, 15), (sim.GX, sim.GY)
     path = sim.bfs_path(set())
     assert path and path[0] == sim.SPAWN and path[-1] == sim.EXIT
-    assert len(path) >= 100, len(path)
-    assert sim.EXIT == (14, 12)
-    # 적 트랙(경로 타일)은 배치 불가, 트랙이 아닌 플랫폼 타일은 배치 가능
-    assert sim.is_path_tile(10, 2) and not sim.is_unitable(10, 2), "트랙 타일은 배치 불가여야 함"
-    assert sim.is_unitable(10, 1), "트랙 옆 밝은 플랫폼 타일은 배치 가능해야 함"
+    assert 65 <= len(path) <= 95, len(path)
+    assert sim.EXIT == (22, 12)
+    # 광폭 통로: 직선 구간의 단면이 3칸 이상 (1열 종대가 아니게)
+    widths = []
+    for i in range(2, len(path) - 2):
+        x, y = path[i]
+        ax, ay = path[i - 2]
+        bx, by = path[i + 2]
+        if ay == by:      # 가로 구간 → 세로 단면(벽까지 세어 실제 통로 폭)
+            n = 1
+            for k in (1, 2, 3):
+                if sim.is_walkable(x, y + k):
+                    n += 1
+                else:
+                    break
+            for k in (1, 2, 3):
+                if sim.is_walkable(x, y - k):
+                    n += 1
+                else:
+                    break
+            widths.append(n)
+        elif ax == bx:    # 세로 구간 → 가로 단면
+            n = 1
+            for k in (1, 2, 3):
+                if sim.is_walkable(x + k, y):
+                    n += 1
+                else:
+                    break
+            for k in (1, 2, 3):
+                if sim.is_walkable(x - k, y):
+                    n += 1
+                else:
+                    break
+            widths.append(n)
+    assert widths and min(widths) >= 3, widths
+    # 적 트랙은 배치 불가 · 밝은 플랫폼은 적이 지나갈 수 없다
+    tx, ty = path[len(path) // 2]
+    assert sim.is_path_tile(tx, ty) and not sim.is_unitable(tx, ty), "트랙 타일은 배치 불가여야 함"
+    assert sim.is_unitable(5, 4) and not sim.is_walkable(5, 4), "플랫폼은 배치 전용(적 통행 불가)"
     assert not sim.is_unitable(sim.SPAWN[0], sim.SPAWN[1])
     assert not sim.is_unitable(sim.EXIT[0], sim.EXIT[1])
-    assert not sim.is_unitable(4, 8), "절벽 벽에는 배치 불가"
+    assert not sim.is_unitable(0, 0), "절벽 벽에는 배치 불가"
     cnt = sum(sum(r) for r in sim.PLACEABLE.values())
     walk = sum(sum(r) for r in sim.WALK_MASK)
-    assert cnt >= 180, cnt
-    assert cnt + len(set(path)) >= 350, (cnt, len(path), walk)
+    assert cnt >= 75, cnt
+    assert cnt + len(set(path)) >= 140, (cnt, len(path), walk)
+    # 배치 플랫폼 대부분이 트랙에 붙어 있어 사거리가 닿는다
+    adj = 0
+    for gy in range(sim.GY):
+        for gx in range(sim.GX):
+            if sim.PLACEABLE[gy][gx] != 1:
+                continue
+            if any(sim.is_walkable(gx + dx, gy + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                adj += 1
+    assert adj >= cnt * 0.6, (adj, cnt)
     # 타워 관련 정의가 완전히 제거됐는지
     assert not hasattr(sim, "TOWERS") and not hasattr(sim, "BUILD_KEYS")
-    print("  map OK — %dx%d · 트랙 %d칸 · 배치 플랫폼 %d칸" % (sim.GX, sim.GY, len(path), cnt))
+    print("  map OK — %dx%d · 트랙 %d칸(폭 %d~%d) · 배치 플랫폼 %d칸(트랙 옆 %d칸)" % (
+        sim.GX, sim.GY, len(path), min(widths), max(widths), cnt, adj))
 
 
 def test_layout_matches_js():
@@ -72,13 +116,15 @@ def test_layout_matches_js():
     # 픽셀화(pixify) 제거 · 고해상도 3D 렌더링 확인
     assert "function pixify" not in art and "const SS = 4" in art, "art.js 고해상도 3D 렌더링 확인 실패"
     rend = open(os.path.join(ROOT, "static/js/render.js"), encoding="utf-8").read()
-    mm = re.search(r"MSPEED_SCALE\s*=\s*([0-9.]+)", rend)
-    assert mm and abs(float(mm.group(1)) - sim.SPEED_SCALE) < 1e-6, "render.js MSPEED_SCALE 불일치"
+    # 적 이동은 서버 좌표(x,y) 보간으로 — 클라이언트 속도 상수 없음
+    assert "MSPEED_SCALE" not in rend and "dispX" in rend and "dispY" in rend, "render.js 적 위치 렌더 확인 실패"
+    assert "state.next" in rend and "drawNextPreview" in rend, "다음 웨이브 예고 렌더 확인 실패"
     mk = re.search(r"const SHOP_KEYS = \[(.*?)\];", rend, re.S)
     assert mk, "render.js SHOP_KEYS 없음"
     keys = re.findall(r"'([^']+)'", mk.group(1))
     assert keys == [s["key"] for s in sim.SHOP], "render.js SHOP_KEYS 순서 불일치"
     assert "drawPath" in art and "#ff3d6e" in art, "art.js 트랙 렌더링 확인 실패"
+    assert "isTrackAt" in art and "isPlatAt" in art, "art.js 트랙/플랫폼 구분 확인 실패"
     hud = open(os.path.join(ROOT, "static/js/hud.js"), encoding="utf-8").read()
     hk = re.findall(r"\{ key: '([a-z]+)', name: '([^']+)', cost: (\d+),", hud)
     assert len(hk) == len(sim.SHOP), (len(hk), len(sim.SHOP))
@@ -147,37 +193,42 @@ def test_placement_and_move():
     p = start(g)
     p.minerals = 2000
     # 적 트랙 타일에는 배치 불가
-    err = p.summon("marine", 10, 2)
+    err = p.summon("marine", 5, 2)
     assert err and "통로" in err, err
     # 플랫폼 타일에는 배치 가능
-    assert p.summon("marine", 10, 1) is None
+    assert p.summon("marine", 5, 4) is None
     assert len(p.units) == 1
-    assert p.summon("marine", 10, 1) is not None, "이미 유닛이 있는 타일 거부"
+    assert p.summon("marine", 5, 4) is not None, "이미 유닛이 있는 타일 거부"
     # 재배치
     u = list(p.units.values())[0]
     m0 = p.minerals
-    assert p.move_unit(u.id, 10, 2) is not None, "트랙으로 이동 거부"
-    assert p.move_unit(u.id, 12, 1) is None
-    assert (int(u.x), int(u.y)) == (12, 1)
+    assert p.move_unit(u.id, 5, 2) is not None, "트랙으로 이동 거부"
+    assert p.move_unit(u.id, 7, 4) is None
+    assert (int(u.x), int(u.y)) == (7, 4)
     assert p.minerals == m0, "재배치는 무료"
-    # 상한 80기
-    for gx, gy in place_tiles(85):
+    # 배치 상한(80기) / 플랫폼 타일을 모두 채우면 더 놓을 수 없다
+    for gx, gy in place_tiles(120):
         if len(p.units) >= 80:
             break
         p.minerals = 9999
         p.summon("zergling", gx, gy)
     assert len(p.units) <= 80
-    free = [q for q in place_tiles(300) if not p.unit_at(q[0], q[1])]
-    err = p.summon("zergling", *free[0])
-    assert err and "80" in err, err
-    print("  placement/move OK — 트랙 배치 거부 · 플랫폼 배치 · 무료 재배치 · 최대 80기")
+    tiles = place_tiles(200)
+    free = [q for q in tiles if not p.unit_at(q[0], q[1])]
+    if free:
+        p.minerals = 9999
+        err = p.summon("zergling", *free[0])
+        assert err and ("80" in err or "이미" in err), err
+    assert len(p.units) == min(80, len(tiles)), (len(p.units), len(tiles))
+    print("  placement/move OK — 트랙 배치 거부 · 플랫폼 배치 · 무료 재배치 · 최대 %d기(플랫폼 %d칸)" % (
+        len(p.units), len(tiles)))
 
 
 def test_shop_sell_upgrades():
     g = new_game()
     p = start(g)
     p.minerals = 3000
-    assert p.summon("marine", 10, 1) is None
+    assert p.summon("marine", 5, 4) is None
     assert p.minerals == 3000 - 45
     u = list(p.units.values())[0]
     # 판매 60% 환급
@@ -253,7 +304,7 @@ def test_units_defend_and_clear():
     p = start(g)
     p.minerals = 9999
     # 트랙 초반 길목 플랫폼에 강한 유닛 다수 배치
-    spots = [q for q in place_tiles(40, prefer=(2, 1))]
+    spots = [q for q in place_tiles(40, prefer=(2, 3))]
     for i, key in enumerate(["battlecruiser", "reaver", "archon", "marine", "marine", "marine", "marine"]):
         assert p.summon(key, *spots[i]) is None
     assert g.cmd(p, {"t": "start"}) is None
@@ -262,7 +313,7 @@ def test_units_defend_and_clear():
         if p.ready and not p.wave_active:
             break
     assert p.cleared >= 1 and p.ready and not p.over, "유닛 방어로 스테이지 1 돌파"
-    assert p.kills >= 10 and p.lives > sim.BASE_HP * 0.5, (p.kills, p.lives)
+    assert p.kills >= 8 and p.lives > sim.BASE_HP * 0.5, (p.kills, p.lives)
     print("  defend/clear OK — 킬 %d · 생명 %.0f · STAGE %d 돌파" % (p.kills, p.lives, p.cleared))
 
 
@@ -285,8 +336,8 @@ def test_save_restore():
     g = new_game()
     p = start(g)
     p.minerals = 2000
-    p.summon("marine", 10, 1)
-    p.summon("zealot", 12, 1)
+    p.summon("marine", 5, 4)
+    p.summon("zealot", 7, 4)
     p.weapon = 3
     p.armor_lv = 2
     p.adrenal = 1
@@ -297,7 +348,7 @@ def test_save_restore():
     norm = sim.normalize_save(save)
     assert norm and norm["lives"] == 640 and norm["armor"] == 2 and len(norm["units"]) == 2
     # 트랙 타일에 저장된 유닛은 버려진다
-    bad = dict(save); bad["units"] = [["marine", 10, 2]] + save["units"]
+    bad = dict(save); bad["units"] = [["marine", 5, 2]] + save["units"]
     nb = sim.normalize_save(bad)
     assert len(nb["units"]) == 2, "트랙 타일 유닛은 정규화에서 제거"
     # 복원
@@ -308,7 +359,7 @@ def test_save_restore():
     assert p2.ready and not p2.wave_active and p2.stage == 0
     # 옛 버전(v2, 타워 저장)은 유닛만 안전하게 무시/복원
     old = {"v": 2, "stage": 5, "lives": 12, "minerals": 100, "gas": 50, "weapon": 1, "adrenal": 0,
-           "kills": 30, "towers": [["sunken", 10, 2]], "units": [["marine", 3, 1]]}
+           "kills": 30, "towers": [["sunken", 5, 2]], "units": [["marine", 3, 0]]}
     no = sim.normalize_save(old)
     assert no["v"] == sim.SAVE_VERSION and no["units"] == [] and no["lives"] == 12, "v2 저장은 유닛 좌표를 버리고 안전하게 복원"
     assert "gas" not in no and no["minerals"] == 100 + 50 * sim.GAS_TO_MIN, "구 저장의 가스는 미네랄로 환산"
@@ -332,7 +383,7 @@ def test_announce_and_board():
     p = start(g)
     p.minerals = 5000
     for i in range(6):
-        assert p.summon("battlecruiser", *place_tiles(30, prefer=(14, 12))[i]) is None
+        assert p.summon("battlecruiser", *place_tiles(30, prefer=(22, 12))[i]) is None
     g.cmd(p, {"t": "start"})
     for _ in range(6000):
         g.tick(0.05)
@@ -346,6 +397,72 @@ def test_announce_and_board():
     print("  announce/board OK — '%s' · TOP1 %s(%d)" % (ann["msg"], top[0]["n"], top[0]["b"]))
 
 
+def test_gacha_one_draw_one_unit():
+    """1번 뽑기 = 무조건 유닛 1마리 (다수 출현 제거)."""
+    g = new_game()
+    p = start(g)
+    p.minerals = 100000
+    tiers = {1: 0, 2: 0, 3: 0, 4: 0}
+    for kind in ("unit", "adv", "hero"):
+        for _ in range(25):
+            before = len(p.units)
+            m0 = p.minerals
+            assert g.cmd(p, {"t": "gacha", "kind": kind}) is None
+            assert len(p.units) == before + 1, "1뽑기 1기여야 함"
+            assert m0 - p.minerals == sim.GACHA_COST[kind], "비용 차감"
+            ev = [e for e in p.events if e["k"] == "gacha"][-1]
+            assert ev["res"]["n"] == 1 and len(ev["res"]["units"]) == 1, ev
+            tiers[ev["res"]["tier"]] += 1
+    assert tiers[1] > 0 and tiers[2] > 0 and tiers[3] > 0, tiers
+    print("  gacha 1:1 OK — 75회 뽑기 모두 1기 · 티어 분포", tiers)
+
+
+def test_wide_corridor_swarm():
+    """광폭 통로: 적이 1열 종대가 아니라 좌우로 파진 상태로 몰려온다."""
+    g = new_game()
+    p = start(g)
+    p.minerals = 0
+    g.cmd(p, {"t": "start"})
+    for _ in range(100):
+        g.tick(0.05)
+    assert len(p.monsters) >= 8, len(p.monsters)
+    # 모듬이 모두 적 통로 위에 있어야 한다
+    for m in p.monsters:
+        assert sim.is_walkable(int(m.x), int(m.y)), (m.x, m.y)
+    # 같은 진행 구간에서 좌우로 파진 폭
+    top = [m for m in p.monsters if m.x < 18 and m.y < 4.6]
+    spread = max(m.y for m in top) - min(m.y for m in top) if top else 0
+    assert len(top) >= 5 and spread >= 1.4, (len(top), spread)
+    # 스폰도 입구 3칸 폭에 흐어져 나온다
+    gaps = sorted(round(m.x, 2) for m in p.monsters)
+    assert len(set(gaps)) == len(gaps)
+    print("  swarm OK — 동시 %d기 · 진로 횡대 폭 %.2f칸 · 전원 트랙 위" % (len(p.monsters), spread))
+
+
+def test_next_wave_preview():
+    """정비 시간 스냅샷에 다음 스테이지 대표 적/수량(입구 예고) 정보가 내려간다."""
+    g = new_game()
+    p = start(g)
+    snap = g.snapshot(p)
+    nx = snap.get("nx")
+    assert nx, "정비 중에는 다음 웨이브 예고가 있어야 함"
+    assert nx["n"] == 1 and nx["key"] in sim.MONSTERS and nx["ti"] == sim.MIDX[nx["key"]]
+    assert nx["cnt"] >= 1 and nx["total"] >= nx["cnt"] and nx["name"]
+    # 스테이지 9는 공중(뮤탈/스커지) → air 배지, 30은 보스
+    p.stage = 8
+    nx9 = g.snapshot(p)["nx"]
+    assert nx9["n"] == 9 and nx9["air"] == 1, nx9
+    p.stage = 29
+    nx30 = g.snapshot(p)["nx"]
+    assert nx30["n"] == 30 and nx30["boss"] == 1 and nx30["key"] == "hero_archon", nx30
+    # 웨이브 중에는 예고 없음
+    p.stage = 0
+    g.cmd(p, {"t": "start"})
+    g.tick(0.1)
+    assert g.snapshot(p).get("nx") is None, "웨이브 중에는 예고를 빼야 함"
+    print("  next preview OK — STAGE 1 '%s ×%d' · STAGE 9 공중 · STAGE 30 보스 hero_archon" % (nx["name"], nx["cnt"]))
+
+
 def test_thirty_stages_clearable():
     """뽑기·구매·업글로 유닛을 채워 30라운드 최종 보스까지 막아낼 수 있는지(봇)."""
     random.seed(7)
@@ -353,7 +470,7 @@ def test_thirty_stages_clearable():
     p = start(g)
     p.minerals = 100000
     # 중앙 생명 건물 주변 플랫폼에 고티어 유닛을 채우고 업글 최대
-    spots = place_tiles(80, prefer=(14, 12))
+    spots = place_tiles(80, prefer=(22, 12))
     placed = 0
     keys = ["battlecruiser", "kerrigan", "rayner", "reaver", "archon", "guardian", "torrasque", "tank", "hightemplar"]
     for sx, sy in spots:
