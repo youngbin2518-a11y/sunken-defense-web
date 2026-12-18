@@ -78,9 +78,54 @@ const Renderer = (() => {
   function fitZoom() { return Math.min(cw / MAP.ZW, ch / MAP.ZH); }
   function coverZoom() { return Math.max(cw / MAP.ZW, ch / MAP.ZH); }
 
+  // ---- 상단 HUD(라운드 배지·자원 HUD·접속자 바·관전 배지)가 맵 위를 덮지 않도록 여백 확보 ----
+  //  · 데스크톱: 좌상단 stageBadge/onlineBar · 우상단 resHud 가 1섹터(오른쪽 위 5×5 코너)를 가리지 않게
+  //  · 모바일 가로: 탑바 아래 fixed resHud(맵 오른쪽 위) 높이만큼 맵을 아래로 내려 전체 전장이 한눈에 들어온다
+  let padT = 0, padB = 6, padX = 6;
+  function hudTopInset() {
+    const cvEl = document.getElementById('game');
+    if (!cvEl) return 0;
+    let cvL, cvT, cwCss, chCss;
+    if (window.View && View.rotated) {
+      const o = View.layoutOffset(cvEl);
+      cvL = o.x; cvT = o.y; cwCss = cvEl.offsetWidth; chCss = cvEl.offsetHeight;
+    } else {
+      const r = cvEl.getBoundingClientRect();
+      cvL = r.left; cvT = r.top; cwCss = r.width; chCss = r.height;
+    }
+    if (!cwCss || !chCss) return 0;
+    let bottom = 0;
+    for (const id of ['stageBadge', 'resHud', 'onlineBar', 'specBar']) {
+      const el = document.getElementById(id);
+      if (!el || el.classList.contains('hidden')) continue;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      let l, t, w, h;
+      if (window.View && View.rotated) {
+        const o = View.layoutOffset(el); l = o.x; t = o.y; w = el.offsetWidth; h = el.offsetHeight;
+      } else {
+        const r = el.getBoundingClientRect(); l = r.left; t = r.top; w = r.width; h = r.height;
+      }
+      if (w <= 0 || h <= 0) continue;
+      if (l + w <= cvL + 1 || l >= cvL + cwCss - 1) continue;   // 가로로 캔버스 밖
+      if (t + h <= cvT + 1) continue;                            // 탑바 안(캔버스 위) — 맵을 가리지 않음
+      bottom = Math.max(bottom, Math.min(chCss * 0.5, t + h - cvT));
+    }
+    return Math.max(0, bottom + 2);
+  }
+
   function autoZoom() {
-    // PC·모바일 세로 모두 소용돌이 맵 전체가 한눈에 들어오도록 맞춘다 (핀치/휠로 확대)
-    return fitZoom() * 0.985;
+    // 맵 전체가 상단 HUD 아래 가용 영역에 한눈에 들어오도록 맞춘다 (핀치/휠로 확대)
+    padT = hudTopInset();
+    const availW = Math.max(120, cw - padX * 2);
+    const availH = Math.max(100, ch - padT - padB);
+    return Math.min(availW / MAP.ZW, availH / MAP.ZH) * 0.985;
+  }
+
+  /** 맵을 상단 HUD 아래 가용 영역의 세로 중앙에 놓는 카메라 y */
+  function autoCenterY() {
+    const targetY = (padT + (ch - padB)) / 2;
+    return MAP.ZH / 2 - (targetY - ch / 2) / zoomF;
   }
 
   function resize() {
@@ -111,7 +156,7 @@ const Renderer = (() => {
     const vw = cw / zoomF, vh = ch / zoomF;
     if (vw >= MAP.ZW) camX = MAP.ZW / 2;
     else camX = Math.max(vw / 2, Math.min(MAP.ZW - vw / 2, camX));
-    if (vh >= MAP.ZH) camY = MAP.ZH / 2;
+    if (vh >= MAP.ZH) camY = autoCenterY();
     else camY = Math.max(vh / 2, Math.min(MAP.ZH - vh / 2, camY));
   }
 
@@ -688,6 +733,7 @@ const Renderer = (() => {
   return {
     init, resize, draw, pan, zoomAt, focusCenter, screenToWorld, worldToScreen, adaptQuality,
     addFx, burst, putHover, clearHover, drawMinimap,
+    get padTop() { return padT; },
     get hover() { return hover; },
     get camX() { return camX; }, set camX(v) { camX = v; clampCam(); },
     get camY() { return camY; }, set camY(v) { camY = v; clampCam(); },

@@ -8,59 +8,77 @@
    ========================================================================= */
 'use strict';
 
-/* 회색 애쉬월드 오픈 전장 — sim.py LAYOUT 과 같은 배치 (24×15) 사각 소용돌이 통로.
+/* 회색 애쉬월드 오픈 전장 — sim.py LAYOUT 과 같은 배치 (38×24) 사각 소용돌이 5칸 통로.
    '#'=회색 절벽 벽면(이동·배치 불가), '.'=회색 자갈 전장 바닥(적 행군로),
    'S'=왼쪽 위 끝 입구(스폰), 'E'=중앙 안쪽 코어(생명 건물)
-   통로는 그대로, 아군 유닛 배치·이동은 4개 코너 정사각형 섹터(3×3)에만 가능 */
+   통로는 5칸 폭, 아군 유닛 배치·이동은 4개 코너 정사각형 섹터(5×5)에만 가능 */
 const MAP_LAYOUT = [
-  'S' + '.'.repeat(23),
-  '.'.repeat(24),
-  '.'.repeat(24),
-  '#'.repeat(21) + '.'.repeat(3),
-  '#'.repeat(21) + '.'.repeat(3),
-  '.'.repeat(14) + '#'.repeat(7) + '.'.repeat(3),
-  '.'.repeat(12) + 'E' + '.' + '#'.repeat(7) + '.'.repeat(3),
-  '.'.repeat(14) + '#'.repeat(7) + '.'.repeat(3),
-  '.'.repeat(3) + '#'.repeat(18) + '.'.repeat(3),
-  '.'.repeat(3) + '#'.repeat(18) + '.'.repeat(3),
-  '.'.repeat(3) + '#'.repeat(18) + '.'.repeat(3),
-  '.'.repeat(24),
-  '.'.repeat(24),
-  '.'.repeat(24),
-  '#'.repeat(24),
+  'S' + '.'.repeat(37),
+  '.'.repeat(38),
+  '.'.repeat(38),
+  '.'.repeat(38),
+  '.'.repeat(38),
+  '#'.repeat(33) + '.'.repeat(5),
+  '#'.repeat(33) + '.'.repeat(5),
+  '#'.repeat(33) + '.'.repeat(5),
+  '#'.repeat(33) + '.'.repeat(5),
+  '.'.repeat(22) + '#'.repeat(11) + '.'.repeat(5),
+  '.'.repeat(22) + '#'.repeat(11) + '.'.repeat(5),
+  '.'.repeat(20) + 'E' + '.' + '#'.repeat(11) + '.'.repeat(5),
+  '.'.repeat(22) + '#'.repeat(11) + '.'.repeat(5),
+  '.'.repeat(22) + '#'.repeat(11) + '.'.repeat(5),
+  '.'.repeat(5) + '#'.repeat(28) + '.'.repeat(5),
+  '.'.repeat(5) + '#'.repeat(28) + '.'.repeat(5),
+  '.'.repeat(5) + '#'.repeat(28) + '.'.repeat(5),
+  '.'.repeat(5) + '#'.repeat(28) + '.'.repeat(5),
+  '.'.repeat(38),
+  '.'.repeat(38),
+  '.'.repeat(38),
+  '.'.repeat(38),
+  '.'.repeat(38),
+  '#'.repeat(38),
 ];
 
-/* 섹터 1/2/3/4 — sim.py SECTOR_ROWS 와 동일. 코너 정사각형(3×3) 4곳만 1~4, 나머지 통로·벽=0 */
+/* 섹터 1/2/3/4 — sim.py SECTOR_ROWS 와 동일. 코너 정사각형(5×5) 4곳만 1~4, 나머지 통로·벽=0 */
 const MAP_SECTOR_ROWS = [
-  '0'.repeat(21) + '1'.repeat(3),
-  '0'.repeat(21) + '1'.repeat(3),
-  '0'.repeat(21) + '1'.repeat(3),
-  '0'.repeat(24),
-  '0'.repeat(24),
-  '3'.repeat(3) + '0'.repeat(5) + '4'.repeat(3) + '0'.repeat(13),
-  '3'.repeat(3) + '0'.repeat(5) + '4'.repeat(3) + '0'.repeat(13),
-  '3'.repeat(3) + '0'.repeat(5) + '4'.repeat(3) + '0'.repeat(13),
-  '0'.repeat(24),
-  '0'.repeat(24),
-  '0'.repeat(24),
-  '2'.repeat(3) + '0'.repeat(21),
-  '2'.repeat(3) + '0'.repeat(21),
-  '2'.repeat(3) + '0'.repeat(21),
-  '0'.repeat(24),
+  '0'.repeat(33) + '1'.repeat(5),
+  '0'.repeat(33) + '1'.repeat(5),
+  '0'.repeat(33) + '1'.repeat(5),
+  '0'.repeat(33) + '1'.repeat(5),
+  '0'.repeat(33) + '1'.repeat(5),
+  '0'.repeat(38),
+  '0'.repeat(38),
+  '0'.repeat(38),
+  '0'.repeat(38),
+  '3'.repeat(5) + '0'.repeat(9) + '4'.repeat(5) + '0'.repeat(19),
+  '3'.repeat(5) + '0'.repeat(9) + '4'.repeat(5) + '0'.repeat(19),
+  '3'.repeat(5) + '0'.repeat(9) + '4'.repeat(5) + '0'.repeat(19),
+  '3'.repeat(5) + '0'.repeat(9) + '4'.repeat(5) + '0'.repeat(19),
+  '3'.repeat(5) + '0'.repeat(9) + '4'.repeat(5) + '0'.repeat(19),
+  '0'.repeat(38),
+  '0'.repeat(38),
+  '0'.repeat(38),
+  '0'.repeat(38),
+  '2'.repeat(5) + '0'.repeat(33),
+  '2'.repeat(5) + '0'.repeat(33),
+  '2'.repeat(5) + '0'.repeat(33),
+  '2'.repeat(5) + '0'.repeat(33),
+  '2'.repeat(5) + '0'.repeat(33),
+  '0'.repeat(38),
 ];
 const MAP_SECTOR = MAP_SECTOR_ROWS.map(r => r.split('').map(Number));
 
-/* 코너 정사각형 패드 번호·표식 앵커 (월드 px) — 각 3×3 정사각형의 중심 */
+/* 코너 정사각형 패드 번호·표식 앵커 (월드 px) — 각 5×5 정사각형의 중심 */
 const MAP_SECTOR_LABELS = [
-  { n: 1, num: '1', text: 'SECTOR 1', x: 22.5 * 32, y: 1.5 * 32, rot: 0 },
-  { n: 2, num: '2', text: 'SECTOR 2', x: 1.5 * 32, y: 12.5 * 32, rot: 0 },
-  { n: 3, num: '3', text: 'SECTOR 3', x: 1.5 * 32, y: 6.5 * 32, rot: 0 },
-  { n: 4, num: '4', text: 'SECTOR 4', x: 9.5 * 32, y: 6.5 * 32, rot: 0 },
+  { n: 1, num: '1', text: 'SECTOR 1', x: 35.5 * 32, y: 2.5 * 32, rot: 0 },
+  { n: 2, num: '2', text: 'SECTOR 2', x: 2.5 * 32, y: 20.5 * 32, rot: 0 },
+  { n: 3, num: '3', text: 'SECTOR 3', x: 2.5 * 32, y: 11.5 * 32, rot: 0 },
+  { n: 4, num: '4', text: 'SECTOR 4', x: 16.5 * 32, y: 11.5 * 32, rot: 0 },
 ];
 
 const MAP = (() => {
-  const TILE = 32, GX = 24, GY = 15, ZW = GX * TILE, ZH = GY * TILE;
-  const SPAWN = [0, 0], EXIT = [12, 6];
+  const TILE = 32, GX = 38, GY = 24, ZW = GX * TILE, ZH = GY * TILE;
+  const SPAWN = [0, 0], EXIT = [20, 11];
   return { TILE, GX, GY, ZW, ZH, SPAWN, EXIT, LAYOUT: MAP_LAYOUT, SECTOR: MAP_SECTOR, SECTOR_LABELS: MAP_SECTOR_LABELS };
 })();
 
@@ -661,7 +679,7 @@ const ART = (() => {
   const SPAWN_TILE = MAP.SPAWN;
   const EXIT_TILE = MAP.EXIT;
   const TILE = 32;
-  const GX = 24, GY = 15;
+  const GX = MAP.GX, GY = MAP.GY;
 
   function layoutChar(lay, x, y) {
     if (y < 0 || y >= MAP.GY || x < 0 || x >= MAP.GX) return '#';
@@ -817,12 +835,12 @@ const ART = (() => {
     g.strokeStyle = 'rgba(232,200,119,0.22)'; g.lineWidth = 1;
     g.strokeRect(6.5, 6.5, MAP.ZW - 13, MAP.ZH - 13);
 
-    // ---- 3.5) 코너 정사각형 4섹터(1~4) — 어두운 올리브그린 패드 + 깔끔한 코너 테두리 + 1~4 번호 ----
-    //   소용돌이 통로의 4개 코너에 3×3 정사각형 패드를 깔고, 큰 번호와 SECTOR N 을 스탬프처럼 그린다.
+    // ---- 3.5) 코너 정사각형 4섹터(1~4) — 어두운 올리브그린 5×5 패드 + 깔끔한 코너 테두리 + 1~4 번호 ----
+    //   소용돌이 통로의 4개 코너에 5×5 정사각형 패드를 깔고, 큰 번호와 SECTOR N 을 스탬프처럼 그린다.
     (() => {
       const T = MAP.TILE;
       const secAt = (x, y) => (x >= 0 && y >= 0 && x < MAP.GX && y < MAP.GY) ? MAP_SECTOR[y][x] : 0;
-      // 1) 섹터별 3×3 정사각형 영역 계산
+      // 1) 섹터별 5×5 정사각형 영역 계산
       const boxes = {};
       for (let y = 0; y < MAP.GY; y++) for (let x = 0; x < MAP.GX; x++) {
         const s = secAt(x, y);
@@ -839,7 +857,7 @@ const ART = (() => {
         const pg = g.createLinearGradient(x0, y0, x0 + w, y0 + h);
         pg.addColorStop(0, '#3c4c2b'); pg.addColorStop(0.48, '#2f3d23'); pg.addColorStop(1, '#212b18');
         g.fillStyle = pg; g.fillRect(x0 + 1, y0 + 1, w - 2, h - 2);
-        // 3×3 타일별 미세 음영·이음매 — 정사각형 칸이 또렷하게
+        // 5×5 타일별 미세 음영·이음매 — 정사각형 칸이 또렷하게
         for (let ty = b.y0; ty <= b.y1; ty++) for (let tx = b.x0; tx <= b.x1; tx++) {
           const px = tx * T, py = ty * T;
           const shade = ((tx + ty) % 2 === 0) ? 'rgba(190,220,140,0.055)' : 'rgba(0,0,0,0.10)';
@@ -860,7 +878,7 @@ const ART = (() => {
         g.shadowColor = 'rgba(156,207,106,0.85)'; g.shadowBlur = 8;
         g.strokeRect(x0 + 3.5, y0 + 3.5, w - 7, h - 7);
         g.shadowBlur = 0;
-        const bl = 16;
+        const bl = 22;
         g.strokeStyle = 'rgba(224,246,178,0.95)'; g.lineWidth = 3.2; g.lineCap = 'square';
         for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
           const cx = x0 + (dx > 0 ? 5 : w - 5), cy = y0 + (dy > 0 ? 5 : h - 5);
@@ -874,19 +892,19 @@ const ART = (() => {
         if (L.rot) g.rotate(L.rot);
         g.textAlign = 'center'; g.textBaseline = 'middle';
         g.lineJoin = 'round';
-        // 큰 번호
-        g.font = "900 44px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
-        g.strokeStyle = 'rgba(8,12,6,0.92)'; g.lineWidth = 8;
-        g.strokeText(L.num, 0, -6);
+        // 큰 번호 (5×5 패드에 맞춰 크게)
+        g.font = "900 66px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
+        g.strokeStyle = 'rgba(8,12,6,0.92)'; g.lineWidth = 10;
+        g.strokeText(L.num, 0, -10);
         g.fillStyle = 'rgba(220,242,176,0.96)';
-        g.fillText(L.num, 0, -6);
+        g.fillText(L.num, 0, -10);
         // 작은 SECTOR N 라벨
-        g.font = "800 11px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
-        try { g.letterSpacing = '1px'; } catch (e) { }
-        g.strokeStyle = 'rgba(8,12,6,0.88)'; g.lineWidth = 4;
-        g.strokeText(L.text, 0, 27);
+        g.font = "800 14px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
+        try { g.letterSpacing = '1.5px'; } catch (e) { }
+        g.strokeStyle = 'rgba(8,12,6,0.88)'; g.lineWidth = 5;
+        g.strokeText(L.text, 0, 42);
         g.fillStyle = 'rgba(206,232,160,0.92)';
-        g.fillText(L.text, 0, 27);
+        g.fillText(L.text, 0, 42);
         g.restore();
       }
       g.restore();
@@ -968,8 +986,8 @@ const ART = (() => {
       ctx.beginPath(); ctx.moveTo(P[0][0], P[0][1]);
       for (let i = 1; i < P.length; i++) ctx.lineTo(P[i][0], P[i][1]);
     };
-    // 1) 다져진 길 자국 (아주 옅은 먼지색)
-    ctx.strokeStyle = 'rgba(52,54,56,0.16)'; ctx.lineWidth = 20; trace(); ctx.stroke();
+    // 1) 다져진 길 자국 (아주 옅은 먼지색 — 5칸 통로 폭에 맞춰 넓게)
+    ctx.strokeStyle = 'rgba(52,54,56,0.16)'; ctx.lineWidth = 30; trace(); ctx.stroke();
     // 2) 행군 방향 안내 점선
     ctx.setLineDash([5, 13]);
     ctx.lineDashOffset = -((time * 30) % 18);
