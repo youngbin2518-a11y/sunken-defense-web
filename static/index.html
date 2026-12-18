@@ -34,35 +34,10 @@
         <span id="stageName">저글링 물량</span>
       </div>
 
-      <!-- 상단 HUD: 라운드 · 남은 적/웨이브 · 킬 · 미네랄 · 인구수 · 생명 · 배속 -->
-      <div id="resHud" class="panel">
-        <div class="res-row thRow">
-          <div class="res"><span class="wlabel">킬</span><b id="hudKills">0</b></div>
-          <div class="res"><i class="ico-min"></i><b id="topMin">0</b></div>
-          <div class="res sup"><span class="supIco">⬢</span><span class="wlabel">인구</span><b id="topSup">0/17</b></div>
-          <div class="res life"><span class="heart">❤</span><b id="topLife">HP 1000</b></div>
-        </div>
-        <div class="res-row small">
-          <div id="hudTimer"><span class="wlabel">남은 적</span> <b id="hudRem">0</b> · 정비 시간 — 준비되면 [▶ 시작]</div>
-        </div>
-        <div class="res-row small">
-          <div id="hudBlock">길막 교전 <b id="hudBlk">0</b> · 배속 <b id="hudSpeed">1x</b></div>
-        </div>
-        <div class="res-row small">
-          <div id="hudUpg">공격 <b id="hudWp">Lv.0</b> · 방어 <b id="hudAr">Lv.0</b> · 공속 <b id="hudAd">Lv.0</b> · 인구 <b id="hudSupLv">Lv.0</b></div>
-        </div>
-      </div>
-
       <!-- 실시간 관전 배너 (상대 닉네임 탭/클릭 시) -->
       <div id="specBar" class="hidden">
         <span id="specText">👁 관전 중</span>
         <button id="specBack" type="button">내 구역으로 돌아가기</button>
-      </div>
-
-      <!-- 컴팩트 미니맵 (데스크톱 우측 하단 · 보고 있는 구역 실시간 표시) -->
-      <div id="miniWrap" title="전장 미니맵 — 보고 있는 구역의 아군(청록)·적(빨강)·코어(파랑)">
-        <div id="miniHead"><span>전장</span><b id="miniZone">내 구역</b></div>
-        <canvas id="minimap" width="216" height="135"></canvas>
       </div>
 
       <!-- 모바일 터치용 전체 선택 / 선택 해제 -->
@@ -90,22 +65,52 @@
         <span class="nwBadges"></span>
       </div>
       <button id="btnStart" class="hidden">▶ <b id="startNum">ROUND 1</b> 시작</button>
-      <button id="btnAuto" class="hidden">자동진행 OFF</button>
       <div id="toasts"></div>
       <div id="buildHint"></div>
       <div id="debugPanel" class="hidden"></div>
     </main>
 
-    <aside id="rankPanel">
-      <div class="rankHead">
-        <span class="rhTitle">TOP 10</span>
-        <span class="rhLive"><i></i>LIVE</span>
-        <button id="rankClose" class="rankClose" title="닫기">✕</button>
+    <!-- PC 우측 사이드바: 큰 상태창 + TOP 10/돌파 소식 + 큰 미니맵 + 자동진행 토글 -->
+    <aside id="sideCol">
+      <!-- 상단 상태창: 킬 · 미네랄 · 인구수 · 생명 · 남은 적/웨이브 · 길막 교전/배속 · 업글 -->
+      <div id="resHud" class="panel">
+        <div class="res-row thRow">
+          <div class="res"><span class="wlabel">킬</span><b id="hudKills">0</b></div>
+          <div class="res"><i class="ico-min"></i><b id="topMin">0</b></div>
+          <div class="res sup"><span class="supIco">⬢</span><span class="wlabel">인구</span><b id="topSup">0/17</b></div>
+          <div class="res life"><span class="heart">❤</span><b id="topLife">HP 1000</b></div>
+        </div>
+        <div class="res-row small">
+          <div id="hudTimer"><span class="wlabel">남은 적</span> <b id="hudRem">0</b> · 정비 시간 — 준비되면 [▶ 시작]</div>
+        </div>
+        <div class="res-row small">
+          <div id="hudBlock">길막 교전 <b id="hudBlk">0</b> · 배속 <b id="hudSpeed">1x</b></div>
+        </div>
+        <div class="res-row small">
+          <div id="hudUpg">공격 <b id="hudWp">Lv.0</b> · 방어 <b id="hudAr">Lv.0</b> · 공속 <b id="hudAd">Lv.0</b> · 인구 <b id="hudSupLv">Lv.0</b></div>
+        </div>
       </div>
-      <ol id="rankList"></ol>
-      <div id="rankMe"></div>
-      <div class="annHead">돌파 소식</div>
-      <div id="annList"></div>
+
+      <aside id="rankPanel">
+        <div class="rankHead">
+          <span class="rhTitle">TOP 10</span>
+          <span class="rhLive"><i></i>LIVE</span>
+          <button id="rankClose" class="rankClose" title="닫기">✕</button>
+        </div>
+        <ol id="rankList"></ol>
+        <div id="rankMe"></div>
+        <div class="annHead">돌파 소식</div>
+        <div id="annList"><div class="annEmpty">돌파 소식이 여기에 표시됩니다</div></div>
+      </aside>
+
+      <!-- 큰 미니맵 (우측 하단 · 보고 있는 구역 실시간 표시) -->
+      <div id="miniWrap" title="전장 미니맵 — 보고 있는 구역의 아군(청록)·적(빨강)·코어(파랑)">
+        <div id="miniHead"><span>전장</span><b id="miniZone">내 구역</b></div>
+        <canvas id="minimap" width="380" height="240"></canvas>
+      </div>
+
+      <!-- 자동진행 토글 (미니맵 하단) -->
+      <button id="btnAuto" class="hidden">자동진행 OFF</button>
     </aside>
   </div>
 

@@ -58,10 +58,21 @@ button{font-family:inherit;color:inherit;cursor:pointer}
   border:2px solid var(--line);border-radius:3px;
   box-shadow:inset 0 0 0 1px #070b10,inset 0 1px 0 #5b7590,0 3px 10px rgba(0,0,0,.5)}
 
-#resHud{position:absolute;top:8px;right:8px;padding:4px 8px;min-width:160px;max-width:min(400px,72%);z-index:9;
-  display:flex;flex-direction:column;gap:1px;font-size:11.5px}
-#resHud .thRow{gap:9px;justify-content:space-between;flex-wrap:nowrap}
+/* ---------------- PC 우측 사이드바: 큰 상태창 + TOP 10/돌파 소식 + 큰 미니맵 + 자동진행 ---------------- */
+#sideCol{position:relative;flex:0 0 310px;width:310px;min-height:0;display:flex;flex-direction:column;gap:5px;
+  padding:5px 4px;background:linear-gradient(#0e1721,#060a10 70%);
+  border-left:2px solid #22303d;box-shadow:inset 1px 0 0 #3a4c60;z-index:20;overflow:hidden}
+#resHud{flex:0 0 auto;padding:8px 9px 7px;display:flex;flex-direction:column;gap:5px;font-size:12px}
+#resHud .thRow{display:grid;grid-template-columns:1fr 1fr;gap:5px 6px}
 #resHud .res{white-space:nowrap}
+#resHud .thRow .res{min-width:0;padding:4px 7px;border:1px solid #26394d;border-radius:2px;gap:5px;
+  background:linear-gradient(#16222f,#0a1119);font-size:11.5px}
+#resHud .thRow .res b{margin-left:auto;font-size:17px;line-height:1.15}
+#resHud .thRow .res.life b{font-size:15px}
+#resHud .res .wlabel{font-size:10px;letter-spacing:1px}
+#resHud .res .heart{font-size:14px}
+#resHud .res .supIco{font-size:12px}
+#resHud .thRow .res .ico-min{width:14px;height:16px;flex:0 0 auto}
 #resHud .res.sup b{color:#a8ffd8}
 #resHud .supIco,.rbSup .supIco{color:#7fe6c0;font-size:10px;filter:drop-shadow(0 0 4px rgba(90,230,180,.5))}
 #resHud .res.life b{color:#ffd7da}
@@ -77,6 +88,12 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 .wlabel{font-size:9px;letter-spacing:1.5px;color:#7f97ac}
 #hudTimer{color:#9fd7ff}
 #hudUpg b{color:var(--teal)}
+#resHud .res-row.small{justify-content:flex-start;width:100%;padding-top:5px;border-top:1px solid #1d2c3b;
+  font-size:12px;line-height:1.4;color:#a9bccf;text-align:left;white-space:normal}
+#resHud #hudTimer{color:#9fd7ff;font-size:12.5px;font-weight:700}
+#resHud #hudBlock{font-size:11.5px;color:#93a9bd}
+#resHud #hudUpg{font-size:11.5px;color:#93a9bd;flex-wrap:wrap;justify-content:flex-start}
+#resHud #hudUpg b{font-size:12px;color:var(--teal)}
 
 #banner{position:absolute;left:50%;top:22%;transform:translate(-50%,-50%);pointer-events:none;
   font-size:32px;font-weight:900;letter-spacing:3px;color:#ffe9b0;text-align:center;
@@ -110,40 +127,40 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 #buildHint.on{display:block}
 #buildHint.bad{border-color:#a83c34;color:#ffb9b2}
 
-/* ---------------- TOP10 상황판 ---------------- */
-#rankPanel{flex:0 0 208px;width:208px;display:flex;flex-direction:column;min-height:0;
-  background:linear-gradient(#141d28,#080d13 60%);border-left:2px solid #22303d;
-  box-shadow:inset 1px 0 0 #3a4c60;z-index:20}
-.rankHead{display:flex;align-items:center;gap:8px;padding:8px 10px 6px;
+/* ---------------- TOP10 상황판 (PC 우측 사이드바 상단 카드) ---------------- */
+#rankPanel{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden;
+  background:linear-gradient(#141d28,#080d13 60%);border:2px solid var(--line);border-radius:3px;
+  box-shadow:inset 0 0 0 1px #070b10,inset 0 1px 0 #5b7590}
+.rankHead{display:flex;align-items:center;gap:8px;padding:8px 11px 6px;
   border-bottom:1px solid #22303d;background:linear-gradient(#1b2634,#0d141c)}
-.rhTitle{font-size:12px;font-weight:800;letter-spacing:2px;color:#ffe9b0;
+.rhTitle{font-size:15px;font-weight:900;letter-spacing:2.5px;color:#ffe9b0;
   text-shadow:0 0 10px rgba(232,200,119,.35)}
-.rhLive{font-size:9px;letter-spacing:1.4px;color:#57e08a;display:flex;align-items:center;gap:4px}
-.rhLive i{width:6px;height:6px;border-radius:50%;background:#57e08a;box-shadow:0 0 8px #57e08a;
+.rhLive{font-size:10px;letter-spacing:1.4px;color:#57e08a;display:flex;align-items:center;gap:4px}
+.rhLive i{width:7px;height:7px;border-radius:50%;background:#57e08a;box-shadow:0 0 8px #57e08a;
   animation:livePulse 1.4s infinite}
 @keyframes livePulse{0%,100%{opacity:.35}50%{opacity:1}}
 .rankClose{margin-left:auto;background:none;border:none;color:#6d8296;font-size:12px;display:none}
 
-#rankList{list-style:none;margin:0;padding:6px;overflow-y:auto;flex:1 1 auto;min-height:0;
-  display:flex;flex-direction:column;gap:3px;scrollbar-width:thin}
-.rankRow{display:flex;align-items:center;gap:7px;padding:4px 7px;border-radius:2px;
-  background:linear-gradient(#141e29,#0b1219);border:1px solid #223243;font-size:12px}
-.rankRow .rk{width:20px;text-align:center;font-weight:900;color:#8fa3b7;font-size:11px}
+#rankList{list-style:none;margin:0;padding:7px;overflow-y:auto;flex:1 1 auto;min-height:0;
+  display:flex;flex-direction:column;gap:4px;scrollbar-width:thin}
+.rankRow{display:flex;align-items:center;gap:8px;padding:6px 9px;border-radius:2px;
+  background:linear-gradient(#141e29,#0b1219);border:1px solid #223243;font-size:13.5px}
+.rankRow .rk{width:22px;text-align:center;font-weight:900;color:#8fa3b7;font-size:13px}
 .rankRow .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#cfdeeb;font-weight:700}
 .rankRow .sc{display:flex;align-items:baseline;gap:2px;color:#8fa3b7}
-.rankRow .sc b{font-size:15px;color:#ffe9b0;font-weight:900}
-.rankRow .sc i{font-size:9px;font-style:normal;color:#7f93a6}
+.rankRow .sc b{font-size:18px;color:#ffe9b0;font-weight:900}
+.rankRow .sc i{font-size:10px;font-style:normal;color:#7f93a6}
 .rankRow.me{border-color:var(--gold);background:linear-gradient(#2b2a1c,#141308);
   box-shadow:0 0 12px rgba(232,200,119,.18)}
 .rankRow.me .nm{color:#fff2cf}
 .rankRow.live .rk{color:#57e08a}
 .rankRow:first-child{border-color:#8a6d24}
-.rankEmpty{font-size:11px;color:#6d8296;padding:10px 8px;line-height:1.5;text-align:center}
-#rankMe{padding:5px 10px;font-size:11px;color:#9fb4c7;border-top:1px solid #22303d;background:rgba(8,12,18,.6)}
+.rankEmpty{font-size:12px;color:#6d8296;padding:12px 8px;line-height:1.55;text-align:center}
+#rankMe{padding:6px 11px;font-size:11.5px;color:#9fb4c7;border-top:1px solid #22303d;background:rgba(8,12,18,.6)}
 #rankMe b{color:#ffe9b0}
-.annHead{padding:6px 10px 3px;font-size:10px;letter-spacing:1.6px;color:#7f93a6;border-top:1px solid #22303d}
-#annList{height:96px;overflow-y:auto;padding:2px 8px 8px;font-size:10px;color:#c3d3e2;line-height:1.45;
-  scrollbar-width:thin}
+.annHead{padding:7px 11px 4px;font-size:11px;letter-spacing:1.6px;color:#8fa8be;border-top:1px solid #22303d}
+#annList{flex:0 0 28%;min-height:54px;max-height:120px;overflow-y:auto;padding:2px 10px 8px;
+  font-size:11.5px;color:#c3d3e2;line-height:1.45;scrollbar-width:thin}
 .annRow{padding:3px 0;border-bottom:1px dotted #1d2a36;color:#c3d3e2}
 .annRow.final{color:#ffe9b0;font-weight:700}
 .annEmpty{color:#5f7385;padding:6px 0}
@@ -320,13 +337,10 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 /* ---------------- 반응형 ---------------- */
 @media (max-width:1180px){
   #console{grid-template-columns:168px minmax(0,1fr) 236px;height:164px}
-  #rankPanel{flex-basis:190px;width:190px}
   #wire{width:84px;height:63px}
 }
 @media (max-width:980px){
   #console{grid-template-columns:142px minmax(0,1fr) 212px;height:154px}
-  #rankPanel{flex-basis:174px;width:174px}
-  #rankList{font-size:11px}
 }
 
 /* ---------- 모바일 / 좁은 화면: 랭킹은 슬라이드 패널 ---------- */
@@ -337,18 +351,31 @@ button{font-family:inherit;color:inherit;cursor:pointer}
   #annTicker{font-size:9.5px;padding:2px 6px}
   .tbtn{width:26px;height:22px;font-size:11px}
   .tbtn.wide{font-size:9px;padding:0 5px}
+  #sideCol{display:contents}
   #rankPanel{position:fixed;top:34px;right:0;bottom:var(--console-h,190px);width:min(300px,88vw);
-    transform:translateX(103%);transition:transform .24s ease;border-left:2px solid #4a6076;
+    transform:translateX(103%);transition:transform .24s ease;border:0;border-left:2px solid #4a6076;border-radius:0;
     box-shadow:-8px 0 26px rgba(0,0,0,.55);z-index:40}
   #rankPanel.open{transform:none}
   .rankClose{display:block}
-  #annList{height:104px}
+  #annList{flex:0 0 auto;height:104px;max-height:none}
   #stageBadge{top:6px;left:6px;padding:3px 7px;font-size:10px}
   #stageBadge b{font-size:15px}
   #stageName{display:none}
   #onlineBar{top:34px;left:6px;height:22px;padding:0 6px;font-size:9px;gap:4px;max-width:calc(100% - 12px)}
-  #resHud{min-width:112px;font-size:10.5px;padding:3px 6px;top:6px;right:6px;gap:1px}
-  #resHud .res-row.small{font-size:9px}
+  #resHud{position:fixed;top:40px;right:6px;min-width:112px;max-width:calc(100% - 12px);font-size:10.5px;padding:3px 6px;gap:1px}
+  #resHud .thRow{display:flex;gap:8px;justify-content:space-between;flex-wrap:nowrap}
+  #resHud .thRow .res{padding:0;border:none;background:none;font-size:10.5px;gap:4px;min-width:0}
+  #resHud .thRow .res b{margin-left:0;font-size:11.5px;line-height:1.2}
+  #resHud .thRow .res.life b{font-size:10.5px}
+  #resHud .res .wlabel{font-size:8px;letter-spacing:.5px}
+  #resHud .res .heart{font-size:10px}
+  #resHud .res .supIco{font-size:9px}
+  #resHud .thRow .res .ico-min{width:9px;height:11px}
+  #resHud .res-row.small{padding-top:0;border-top:none;justify-content:center;font-size:9px;line-height:1.3}
+  #resHud #hudTimer{font-size:9px}
+  #resHud #hudBlock{font-size:8.5px}
+  #resHud #hudUpg{font-size:8.5px;justify-content:center}
+  #resHud #hudUpg b{font-size:8.5px}
   #resBar{height:26px;font-size:12px;padding:1px 5px;gap:3px;border-width:1.5px}
   #resBar .rb{gap:3px}
   #resBar .ico-min{width:9px;height:11px}
@@ -374,7 +401,7 @@ button{font-family:inherit;color:inherit;cursor:pointer}
   .selGrid .ll{display:none}
   .selGrid .ls{display:inline}
   .selHint{display:none}
-  #btnAuto{right:6px;bottom:9px;font-size:9px;padding:2px 7px}
+  #btnAuto{position:fixed;right:6px;bottom:calc(var(--console-h,190px) + 9px);width:auto;font-size:9px;padding:2px 7px}
   .cmdBtn .lb{font-size:8px}
   .cmdBtn .key,.cmdBtn .cost{font-size:8px}
   .seatGrid{grid-template-columns:1fr}
@@ -432,9 +459,8 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 @keyframes startPulse{0%,100%{box-shadow:0 0 14px rgba(80,240,150,.45),inset 0 1px 0 #effff5,0 3px 0 #0c5330}
   50%{box-shadow:0 0 32px rgba(80,240,150,.9),inset 0 1px 0 #effff5,0 3px 0 #0c5330}}
 #btnStart:active{transform:translateX(-50%) translateY(2px)}
-#btnAuto{position:absolute;right:10px;bottom:10px;left:auto;transform:none;z-index:15;
-  padding:3px 12px;font-size:10.5px;border-radius:2px;border:1px solid #3b5069;
-  background:rgba(10,16,22,.88);color:#9fb4c7;white-space:nowrap}
+#btnAuto{flex:0 0 auto;width:100%;padding:6px 12px;font-size:13px;font-weight:800;letter-spacing:.5px;border-radius:3px;
+  border:1px solid #3b5069;background:linear-gradient(#1a2634,#0b1219);color:#9fb4c7;white-space:nowrap}
 #btnAuto.on{border-color:#57e08a;color:#b8ffd0;box-shadow:0 0 8px rgba(87,224,138,.3)}
 
 /* ---------------- 유닛 상점 스크롤 그리드 ---------------- */
@@ -448,7 +474,7 @@ button{font-family:inherit;color:inherit;cursor:pointer}
   #onlineList{gap:4px}
   .obChip{font-size:9.5px;padding:0 6px}
   #btnStart{font-size:13.5px;padding:8px 18px;bottom:40px}
-  #btnAuto{right:6px;bottom:9px;font-size:9px;padding:2px 7px}
+  #btnAuto{position:fixed;right:6px;bottom:calc(var(--console-h,190px) + 9px);width:auto;font-weight:600;background:rgba(10,16,22,.88);font-size:9px;padding:2px 7px}
   #cmdTabs .ctab{font-size:9px;letter-spacing:0;padding:2px 0}
   #cmdCard.scroll{grid-auto-rows:minmax(44px,1fr)}
 }
@@ -508,8 +534,10 @@ body.mobile-land #cmdCard{flex:1 1 auto;min-height:0;gap:3px;padding:3px;
 body.mobile-land #cmdCard.scroll{grid-template-rows:none;grid-auto-rows:minmax(44px,1fr)}
 body.mobile-land .cmdBtn .lb{font-size:9.5px}
 body.mobile-land .cmdBtn .key,body.mobile-land .cmdBtn .cost{font-size:9px}
+body.mobile-land #sideCol{display:contents}
 body.mobile-land #btnStart{bottom:12px;font-size:14px;padding:9px 20px}
-body.mobile-land #btnAuto{right:8px;bottom:8px;font-size:9px;padding:2px 8px}
+body.mobile-land #btnAuto{position:fixed;right:calc(var(--rail-w) + 8px);bottom:8px;width:auto;z-index:15;
+  font-size:9px;font-weight:600;padding:2px 8px;letter-spacing:0;background:rgba(10,16,22,.88)}
 body.mobile-land #buildHint{left:8px;right:8px;bottom:8px;transform:none;max-width:none;text-align:center;font-size:10px}
 body.mobile-land #toasts{bottom:46px}
 body.mobile-land .toast{font-size:10.5px}
@@ -527,12 +555,12 @@ body.mobile-land #onlineBar{position:fixed;top:3px;left:318px;z-index:32;height:
   font-size:9px;max-width:calc(100% - 612px);gap:4px;background:rgba(8,14,20,.9);overflow:hidden}
 body.mobile-land .obChip{font-size:9px;padding:0 6px}
 body.mobile-land #resHud{top:5px;right:5px;min-width:104px;font-size:9.5px;padding:3px 6px;gap:1px}
-body.mobile-land #resHud .res-row.small{font-size:8.5px}
 body.mobile-land #nextWave{font-size:10px;padding:2px 7px;gap:4px}
 body.mobile-land #nextWave .nwName{font-size:10.5px}
 body.mobile-land #rankPanel{position:fixed;top:0;right:0;bottom:0;left:auto;
-  width:min(300px,86vw);transform:translateX(103%);border-left:2px solid #4a6076;z-index:45}
+  width:min(300px,86vw);transform:translateX(103%);border:0;border-left:2px solid #4a6076;border-radius:0;z-index:45}
 body.mobile-land #rankPanel.open{transform:none}
+body.mobile-land #annList{flex:0 0 auto;height:104px;max-height:none}
 body.mobile-land .rankClose{display:block}
 body.mobile-land .helpGrid{grid-template-columns:1fr 1fr;gap:10px;font-size:11px}
 body.mobile-land .bigPanel{max-height:96%;padding:10px 14px;gap:8px}
@@ -588,17 +616,14 @@ body.mobile-land #stageBadge{max-width:130px;overflow:hidden;white-space:nowrap}
 .obChip.watchable:hover,.spOnRow.watchable:hover{border-color:#7fe6c0;box-shadow:0 0 8px rgba(90,230,180,.28)}
 .spOnRow.watchable:hover{background:linear-gradient(#17303a,#0a161c)}
 
-/* ---- 컴팩트 미니맵 (데스크톱 우측 하단 — 좌측 하단 2섹터 코너 패드를 가리지 않는다) ---- */
-#miniWrap{position:absolute;right:8px;bottom:8px;z-index:11;padding:3px 4px 4px;
+/* ---- 큰 미니맵 (PC 우측 사이드바 하단 — 약 288×182 · 자동진행 토글은 그 아래) ---- */
+#miniWrap{flex:0 0 auto;width:100%;padding:4px 4px 5px;pointer-events:none;line-height:0;
   background:linear-gradient(#18222d,#0a1017);border:2px solid var(--line);border-radius:3px;
-  box-shadow:inset 0 0 0 1px #000,inset 0 1px 0 #4c657e,0 3px 10px rgba(0,0,0,.55);
-  pointer-events:none;line-height:0}
-#miniHead{display:flex;align-items:center;justify-content:space-between;gap:6px;height:14px;
-  font-size:8.5px;letter-spacing:.6px;color:#8fa8be;line-height:14px;margin-bottom:2px;white-space:nowrap}
-#miniHead b{color:#a8ffd8;font-weight:700;letter-spacing:0}
-#minimap{display:block;width:190px;height:120px;border:1px solid #33495e;border-radius:2px;background:#0a0e12}
-@media (max-width:1180px){ #minimap{width:164px;height:103.5px} }
-@media (max-width:980px){ #minimap{width:142px;height:89.7px} }
+  box-shadow:inset 0 0 0 1px #000,inset 0 1px 0 #4c657e,0 3px 10px rgba(0,0,0,.55)}
+#miniHead{display:flex;align-items:center;justify-content:space-between;gap:6px;height:18px;
+  font-size:11px;letter-spacing:.8px;color:#9fb6cb;line-height:18px;margin-bottom:3px;white-space:nowrap}
+#miniHead b{color:#a8ffd8;font-weight:800;font-size:11.5px;letter-spacing:0}
+#minimap{display:block;width:100%;height:auto;aspect-ratio:38/24;border:1px solid #33495e;border-radius:2px;background:#0a0e12}
 @media (max-width:760px){ #miniWrap{display:none} }
 body.mobile-land #miniWrap{display:none}
 
@@ -626,8 +651,16 @@ body.mobile-land #btnSelectAll:disabled{opacity:.45}
 /* ---- 모바일 가로: 상단 HUD 컴팩트 ---- */
 body.mobile-land #resHud{position:fixed;top:29px;right:calc(var(--rail-w) + 5px);min-width:0;max-width:calc(100% - var(--rail-w) - 10px);
   padding:2px 6px;font-size:9px;gap:0}
-body.mobile-land #resHud .thRow{gap:6px}
-body.mobile-land #resHud .res-row.small{font-size:8px}
+body.mobile-land #resHud .thRow{display:flex;gap:6px;justify-content:space-between;flex-wrap:nowrap}
+body.mobile-land #resHud .thRow .res{padding:0;border:none;background:none;font-size:9px;gap:4px;min-width:0}
+body.mobile-land #resHud .thRow .res b{margin-left:0;font-size:9px;line-height:1.1}
+body.mobile-land #resHud .thRow .res.life b{font-size:9px}
+body.mobile-land #resHud .res .wlabel{font-size:7.5px;letter-spacing:.5px}
+body.mobile-land #resHud .res .heart{font-size:9px}
+body.mobile-land #resHud .res .supIco{font-size:8px}
+body.mobile-land #resHud .thRow .res .ico-min{width:8px;height:10px}
+body.mobile-land #resHud .res-row.small{padding-top:0;border-top:none;justify-content:center;font-size:8px;line-height:1.25}
+body.mobile-land #resHud #hudTimer{font-size:8px}
 body.mobile-land #resHud .res-row.small:nth-child(3),
 body.mobile-land #resHud .res-row.small:nth-child(4){display:none}
 body.mobile-land #specBar{position:fixed;top:29px;left:50%;transform:translateX(-50%);font-size:10px;max-width:calc(100% - var(--rail-w) - 16px);overflow:hidden;z-index:36}
