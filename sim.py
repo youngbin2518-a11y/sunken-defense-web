@@ -16,81 +16,55 @@ import uuid
 from collections import deque
 
 # ----------------------------------------------------------------------------
-# 맵 — 소용돌이(달팽이 껍질) 절벽 미로 — 28×24
-#   입구(왼쪽 위) → 바깥 통로를 큰 한 바퀴 → 안쪽 통로로 꺾여 한 바퀴 더 → 중앙 코어(넥서스)
-#   고정 절벽 벽(#)과 통로/플랫폼 바닥(.)으로 구성된다.
+# 맵 — 광폭(3칸) 3단 스위치백 통로 — 24×15
+#   입구(왼쪽 위) → 위 통로를 오른쪽 끝까지 → 오른쪽 연결로로 아래 통로
+#   → 왼쪽 끝까지 → 왼쪽 연결로로 아래 통로 → 오른쪽 끝 코어(생명 건물)
+#   '.'=적 이동 통로(트랙·폭 3칸, 적만 지나간다) / 'p'=아군 배치 플랫폼 / '#'=절벽 벽
+#   통로를 3칸으로 넓혀 적이 1열 종대가 아니라 횡대로 떼거지로 몰려오게 한다.
 # ----------------------------------------------------------------------------
 TILE = 32
-GX, GY = 28, 24
+GX, GY = 24, 15
 SPAWN = (0, 2)
-EXIT = (14, 12)
-LANE_W = 2          # 통로 폭(칸)
-WALL_W = 2          # 절벽 벽 두께(칸)
-MIN_CORE = (6, 4)   # 중앙 코어 최소 크기 — 더 조이면 링을 만들지 않는다
+EXIT = (22, 12)
+LANE_W = 3          # 적 통로 폭(칸) — 3칸 광폭 통로
+
+# 통로(트랙) 사각형 (x0, y0, x1, y1)
+TRACK_RECTS = [
+    (1, 1, 22, 3),      # 위 통로 (왼→오)
+    (20, 1, 22, 8),     # 오른쪽 연결로 (위→아래)
+    (1, 6, 22, 8),      # 가운데 통로 (오→왼)
+    (1, 6, 3, 13),      # 왼쪽 연결로 (위→아래)
+    (1, 11, 22, 13),    # 아래 통로 (왼→오) → 코어
+]
+# 아군 배치 플랫폼 사각형 — 통로 사이 2줄 난간 (양쪽 통로에 사거리가 닿는다)
+PLAT_RECTS = [
+    (0, 4, 19, 5),      # 위·가운데 통로 사이 2줄 난간
+    (4, 9, 22, 10),     # 가운데·아래 통로 사이 2줄 난간
+]
 
 
-def _spiral_rows():
-    """소용돌이 미로 타일 배치를 만든다. '#'=절벽 벽, '.'=통로/플랫폼 바닥."""
-    g = [[1] * GX for _ in range(GY)]
-
-    def carve(x0, x1, y0, y1, v=0):
-        for y in range(max(0, y0), min(GY - 1, y1) + 1):
-            for x in range(max(0, x0), min(GX - 1, x1) + 1):
-                g[y][x] = v
-
-    # 1) 동심 사각 링을 바깥에서 안쪽으로 배치
-    rings, off = [], 1
-    while True:
-        x0, y0, x1, y1 = off, off, GX - 1 - off, GY - 1 - off
-        inner_w = (x1 - x0 + 1) - 2 * (LANE_W + WALL_W)
-        inner_h = (y1 - y0 + 1) - 2 * (LANE_W + WALL_W)
-        if inner_w < MIN_CORE[0] or inner_h < MIN_CORE[1]:
-            break
-        rings.append((off, x0, y0, x1, y1))
-        off += LANE_W + WALL_W
-
-    # 2) 각 링의 통로(폭 LANE_W)를 파고, 안쪽 코어 광장을 판다
-    for o, x0, y0, x1, y1 in rings:
-        carve(x0, x0 + LANE_W - 1, y0, y1)
-        carve(x1 - LANE_W + 1, x1, y0, y1)
-        carve(x0, x1, y0, y0 + LANE_W - 1)
-        carve(x0, x1, y1 - LANE_W + 1, y1)
-    lo = rings[-1][0] + LANE_W + WALL_W
-    carve(lo, GX - 1 - lo, lo, GY - 1 - lo)
-
-    # 3) 링→안쪽 연결구(왼쪽 위)와, 그 바로 위 통로를 막는 마개(소용돌이가 한 줄로 이어지게)
-    for o, x0, y0, x1, y1 in rings:
-        inner0 = o + LANE_W + WALL_W
-        carve(o + LANE_W, inner0 - 1, inner0, inner0 + LANE_W - 1)      # 안쪽으로 통하는 문
-        carve(o, o + LANE_W - 1, o + LANE_W, o + LANE_W + WALL_W - 1, 1)  # 소용돌이 마개
-
-    # 4) 각 링의 안쪽 모서리 벽을 깎아 4×4 건설 플랫폼 광장을 만든다
-    for o, x0, y0, x1, y1 in rings:
-        carve(x1 - LANE_W - WALL_W + 1, x1 - LANE_W, y0 + LANE_W, y0 + LANE_W + WALL_W - 1)
-        carve(x1 - LANE_W - WALL_W + 1, x1 - LANE_W, y1 - LANE_W - WALL_W + 1, y1 - LANE_W)
-        carve(x0 + LANE_W, x0 + LANE_W + WALL_W - 1, y1 - LANE_W - WALL_W + 1, y1 - LANE_W)
-
-    g[SPAWN[1]][SPAWN[0]] = 0
-    rows = []
-    for y in range(GY):
-        row = []
-        for x in range(GX):
-            if (x, y) == SPAWN:
-                row.append('S')
-            elif (x, y) == EXIT:
-                row.append('E')
-            elif g[y][x] == 0:
-                row.append('.')
-            else:
-                row.append('#')
-        rows.append(''.join(row))
-    return rows
+def _build_layout():
+    """광폭 통로 맵 타일 배치. '#'=절벽 벽, '.'=적 통로, 'p'=배치 플랫폼, S/E=입구·코어."""
+    g = [['#'] * GX for _ in range(GY)]
+    for (x0, y0, x1, y1) in TRACK_RECTS:
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                g[y][x] = '.'
+    for (x0, y0, x1, y1) in PLAT_RECTS:
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                if g[y][x] == '#':
+                    g[y][x] = 'p'
+    g[SPAWN[1]][SPAWN[0]] = 'S'
+    g[EXIT[1]][EXIT[0]] = 'E'
+    return [''.join(r) for r in g]
 
 
-LAYOUT = _spiral_rows()
-WALK_MASK = [[1 if ch != '#' else 0 for ch in row] for row in LAYOUT]
+LAYOUT = _build_layout()
+WALK_MASK = [[1 if ch in '.SE' else 0 for ch in row] for row in LAYOUT]
 WALK_STR = "/".join("".join(str(v) for v in WALK_MASK[y]) for y in range(GY))
 LAYOUT_STR = "/".join(LAYOUT)
+TRACK_STR = "/".join("".join('1' if ch in '.SE' else '0' for ch in row) for row in LAYOUT)
 
 
 def in_bounds(gx, gy):
@@ -98,7 +72,7 @@ def in_bounds(gx, gy):
 
 
 def is_walkable(gx, gy):
-    """플랫폼 바닥(통로·플랫폼·입구·출구)만 이동 가능 — 절벽 벽은 못 지나간다."""
+    """적 통로(트랙)·입구·출구만 이동 가능 — 배치 플랫폼과 절벽 벽은 못 지나간다."""
     return 0 <= gx < GX and 0 <= gy < GY and WALK_MASK[gy][gx] == 1
 
 
@@ -196,11 +170,8 @@ PLACEABLE = {}
 for _y in range(GY):
     _row = []
     for _x in range(GX):
-        ok = WALK_MASK[_y][_x] == 1 and (_x, _y) not in PATH_SET
-        if abs(_x - SPAWN[0]) <= 1 and abs(_y - SPAWN[1]) <= 1:
-            ok = False
-        if abs(_x - EXIT[0]) <= 1 and abs(_y - EXIT[1]) <= 1:
-            ok = False
+        # 배치 플랫폼('p')만 아군을 놓을 수 있다 — 적 통로(트랙)와는 완전히 분리
+        ok = LAYOUT[_y][_x] == 'p'
         _row.append(1 if ok else 0)
     PLACEABLE[_y] = _row
 
@@ -222,6 +193,55 @@ def is_unitable(gx, gy):
 
 def is_path_tile(gx, gy):
     return (gx, gy) in PATH_SET
+
+
+# ---------------------------------------------------------------------------
+# 적 이동 유도장(flow field) — 출구까지의 거리장 + 다음 타일 방향
+#   통로가 3칸 폭이므로 적마다 좌우 위치가 달라도 같은 거리장을 따라 흐르고,
+#   개인별 좌우 바이어스와 분리력으로 횡대(무리)를 이룬다.
+# ---------------------------------------------------------------------------
+def _build_flow():
+    dist = {EXIT: 0}
+    q = deque([EXIT])
+    while q:
+        x, y = q.popleft()
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            nx, ny = x + dx, y + dy
+            if is_walkable(nx, ny) and (nx, ny) not in dist:
+                dist[(nx, ny)] = dist[(x, y)] + 1
+                q.append((nx, ny))
+    flow = {}
+    for (x, y), d0 in dist.items():
+        best, bd = None, float(d0)
+        # 4방향만 사용 — 통로 안에서 방향이 축에 맞아 적이 한쪽 벽으로 쏠리지 않는다
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            nd = dist.get((x + dx, y + dy))
+            if nd is None:
+                continue
+            if nd < bd - 1e-9:
+                bd, best = nd, (dx, dy)
+        flow[(x, y)] = best
+    return dist, flow
+
+
+DIST, FLOW = _build_flow()
+MAX_DIST = max(DIST.values()) if DIST else 0
+# 입구 통로 폭 전체(3칸) × 깊이 3칸 — 여기서 골고루 흘러 나와 첫부터 횡대를 이룬다
+ENTRY_TILES = [k for k, v in DIST.items() if v >= MAX_DIST - 3]
+
+
+def _flow_dir(x, y):
+    """월드 좌표 → 다음 타일 중심 방향(단위벡터). 통로 밖이면 None."""
+    gx, gy = int(math.floor(x)), int(math.floor(y))
+    step = FLOW.get((gx, gy))
+    if not step:
+        return None
+    tx, ty = gx + step[0] + 0.5, gy + step[1] + 0.5
+    vx, vy = tx - x, ty - y
+    L = math.hypot(vx, vy)
+    if L < 1e-6:
+        return (float(step[0]), float(step[1]))
+    return (vx / L, vy / L)
 
 
 # ---------------------------------------------------------------------------
@@ -261,24 +281,24 @@ MIDX = {k: i for i, k in enumerate(MTYPES)}
 # 유닛 상점 (미네랄/가스로 구매 → 자유롭게 배치). style: single / splash / line / storm / scarab
 # tier 1~3 = 일반, 4 = 영웅(뽑기 대박)
 SHOP = [
-    dict(key="zergling",    name="저글링",       cost=35,   dmg=9,   cd=0.65, range=2.0, air=False, splash=0.0, style="single", tier=1, desc="값싼 근접 요원 · 빠른 연타"),
+    dict(key="zergling",    name="저글링",       cost=35,   dmg=10,   cd=0.65, range=2.6, air=False, splash=0.0, style="single", tier=1, desc="값싼 근접 요원 · 빠른 연타"),
     dict(key="marine",      name="마린",         cost=45,   dmg=11,  cd=0.55, range=4.4, air=True,  splash=0.0, style="single", tier=1, desc="지상/공중 사격 · 가성비 기본병"),
-    dict(key="zealot",      name="질럿",         cost=70,   dmg=22,  cd=0.85, range=2.2, air=False, splash=0.0, style="single", tier=1, desc="근접 쌍수 사이오닉 블레이드"),
-    dict(key="firebat",     name="파이어뱃",     cost=105,  dmg=20,  cd=0.85, range=2.4, air=False, splash=1.1, style="splash", tier=1, desc="근접 화염 스플래시"),
+    dict(key="zealot",      name="질럿",         cost=70,   dmg=22,  cd=0.85, range=2.8, air=False, splash=0.0, style="single", tier=1, desc="근접 쌍수 사이오닉 블레이드"),
+    dict(key="firebat",     name="파이어뱃",     cost=105,  dmg=20,  cd=0.85, range=3.0, air=False, splash=1.1, style="splash", tier=1, desc="근접 화염 스플래시"),
     dict(key="vulture",     name="벌쳐",         cost=110,  dmg=18,  cd=0.50, range=4.0, air=False, splash=0.0, style="single", tier=2, desc="초고속 연사 레이서"),
     dict(key="hydralisk",   name="히드라리스크", cost=140,  dmg=20,  cd=0.90, range=4.6, air=True,  splash=0.0, style="single", tier=2, desc="지상/공중 모두 사격"),
     dict(key="dragoon",     name="드라군",       cost=170, dmg=34,  cd=1.10, range=5.0, air=True,  splash=0.0, style="single", tier=2, desc="사거리 긴 플라즈마 포"),
     dict(key="goliath",     name="골리앗",       cost=180, dmg=24,  cd=0.60, range=4.6, air=True,  splash=0.0, style="single", tier=2, desc="공중 대응 기계 병기"),
     dict(key="ghost",       name="고스트",       cost=205, dmg=48,  cd=1.25, range=6.2, air=True,  splash=0.0, style="single", tier=2, desc="초장거리 저격"),
     dict(key="mutalisk",    name="뮤탈리스크",   cost=220, dmg=18,  cd=0.70, range=4.0, air=True,  splash=0.8, style="splash", tier=2, desc="공중 연쇄 스플래시"),
-    dict(key="darktemplar", name="다크 템플러",  cost=230, dmg=60,  cd=0.80, range=2.4, air=False, splash=1.0, style="splash", tier=2, desc="근접 베기 · 소형 스플래시"),
+    dict(key="darktemplar", name="다크 템플러",  cost=230, dmg=60,  cd=0.80, range=3.0, air=False, splash=1.0, style="splash", tier=2, desc="근접 베기 · 소형 스플래시"),
     dict(key="hightemplar", name="하이 템플러",  cost=270, dmg=42,  cd=1.80, range=6.0, air=True,  splash=2.3, style="storm", tier=2, desc="사이오닉 스톰 — 넓은 범위 마법"),
     dict(key="tank",        name="시즈 탱크",    cost=290, dmg=68,  cd=2.00, range=7.0, air=False, splash=1.5, style="splash", tier=3, desc="초장거리 광역 포격"),
     dict(key="lurker",      name="러커",         cost=255, dmg=40,  cd=1.30, range=4.6, air=False, splash=0.0, style="line", tier=3, desc="직선 관통 가시"),
     dict(key="reaver",      name="리버",         cost=340, dmg=90,  cd=2.10, range=6.5, air=False, splash=2.0, style="scarab", tier=3, desc="스캐럽 강력 스플래시"),
-    dict(key="archon",      name="아콘",         cost=350, dmg=52,  cd=0.90, range=3.6, air=True,  splash=1.1, style="splash", tier=3, desc="플라즈마 광역"),
+    dict(key="archon",      name="아콘",         cost=350, dmg=52,  cd=0.90, range=4.0, air=True,  splash=1.1, style="splash", tier=3, desc="플라즈마 광역"),
     dict(key="guardian",    name="가디언",       cost=400, dmg=75,  cd=2.00, range=8.0, air=True,  splash=1.6, style="splash", tier=3, desc="초장거리 폭격"),
-    dict(key="torrasque",   name="토라스크",     cost=420, dmg=85,  cd=1.20, range=3.2, air=False, splash=1.4, style="splash", tier=3, desc="거대 울트라 — 근접 학살"),
+    dict(key="torrasque",   name="토라스크",     cost=420, dmg=85,  cd=1.20, range=3.6, air=False, splash=1.4, style="splash", tier=3, desc="거대 울트라 — 근접 학살"),
     dict(key="rayner",      name="짐 레이너",    cost=560, dmg=70,  cd=0.45, range=6.0, air=True,  splash=0.0, style="single", tier=4, desc="테란 영웅 — 초고속 저격"),
     dict(key="kerrigan",    name="케리건",       cost=660, dmg=110, cd=0.70, range=5.0, air=True, splash=1.0, style="splash", tier=4, desc="저그 여왕 — 광역 사이오닉"),
     dict(key="battlecruiser", name="배틀크루저", cost=790, dmg=120, cd=1.40, range=8.0, air=True, splash=1.8, style="splash", tier=4, desc="테란 제독함 — 대함 폭격"),
@@ -287,10 +307,10 @@ SIDX = {s["key"]: i for i, s in enumerate(SHOP)}
 SHOP_TIERS = {t: [i for i, s in enumerate(SHOP) if s["tier"] == t] for t in (1, 2, 3, 4)}
 
 BASE_HP = 1000.0         # 중앙 생명 건물(본진) 체력 — 0이 되면 패배
-START_MIN = 360
+START_MIN = 400
 START_CIV = 2            # 일꾼(라운드·킬 보상 + 패시브 수입 보조)
 GAS_TO_MIN = 3          # 구(가스) 재화 → 미네랄 단일 재화 환산율 (기존 밸런스 유지)
-PASSIVE_INCOME = 5.2    # 4.0 + 가스 0.4×3 — 미네랄 단일 패시브 수입/초
+PASSIVE_INCOME = 7.6    # 4.0 + 가스 0.4×3 — 미네랄 단일 패시브 수입/초
 CIV_INCOME = 0.30        # 일꾼 1명당 추가 미네랄/초 (웨이브 중)
 PREP_FIRST = 25.0
 PREP_NEXT = 16.0
@@ -298,7 +318,7 @@ WAVE_MAX = 30
 TICK = 0.05
 SAVE_VERSION = 3         # v3: 성큰·포탑 제거 — 순수 개인 물량막기(유닛 배치 + 생명 건물 HP)
 # 소용돌이 맵 경로(145칸)에 맞춘 이동속도·스폰 간격 배율 (render.js MSPEED_SCALE 과 맞춤)
-SPEED_SCALE = 2.0
+SPEED_SCALE = 1.6
 SPAWN_INT_EARLY = 0.45
 SPAWN_INT_LATE = 0.32
 CIV_PER_KILLS = 10
@@ -356,14 +376,38 @@ def stage_info(n):
 def _wave_def(n):
     st = STAGES.get(n)
     if st:
-        return list(st["comp"])
+        mul = horde_mul(n)
+        return [(k, max(1, int(round(c * mul)))) for k, c in st["comp"]]
     over = n - WAVE_MAX
-    return [("ultralisk", 4 + over), ("archon", 6 + over), ("hydralisk", 16 + over * 2), ("mutalisk", 8 + over)]
+    mul = horde_mul(n)
+    return [("ultralisk", max(1, int(round((4 + over) * mul)))),
+            ("archon", max(1, int(round((6 + over) * mul)))),
+            ("hydralisk", max(1, int(round((16 + over * 2) * mul)))),
+            ("mutalisk", max(1, int(round((8 + over) * mul))))]
+
+
+def horde_mul(n):
+    """스테이지별 물량 배율 — 후반으로 갈수록 떼거지(광폭 통로를 가득 메우는 무리)."""
+    if n <= 2:
+        return 0.50
+    if n <= 4:
+        return 0.60
+    if n <= 6:
+        return 0.68
+    if n <= 10:
+        return 0.75
+    if n <= 14:
+        return 0.95
+    if n <= 18:
+        return 1.30
+    if n <= 24:
+        return 1.70
+    return 2.10
 
 
 def wave_scale(n):
-    late = 0.085 * max(0, n - 20) ** 1.6 if n > 20 else 0.0
-    return 1.0 + 0.74 * (n - 1) + late + 0.006 * max(0, n - 30) ** 2
+    late = 0.075 * max(0, n - 20) ** 1.6 if n > 20 else 0.0
+    return 1.0 + 0.55 * (n - 1) + late + 0.004 * max(0, n - 30) ** 2
 
 
 def stage_hp(n):
@@ -510,9 +554,10 @@ class Ally:
 
 
 class Monster:
-    __slots__ = ("id", "ti", "d", "hp", "maxhp", "shield", "maxshield", "speed", "x", "y", "dx", "dy", "atk")
+    __slots__ = ("id", "ti", "hp", "maxhp", "shield", "maxshield", "speed",
+                 "x", "y", "dirx", "diry", "lane", "dmg", "att")
 
-    def __init__(self, mid, ti, wave, d=None):
+    def __init__(self, mid, ti, wave, pos=None):
         self.id = mid
         self.ti = ti
         spec = MONSTERS[MTYPES[ti]]
@@ -524,11 +569,17 @@ class Monster:
         self.hp = self.maxhp
         self.maxshield = spec.get("shield", 0) * sc
         self.shield = self.maxshield
-        self.d = -random.uniform(0.0, 0.8) if d is None else d
-        self.speed = spec["speed"] * SPEED_SCALE * random.uniform(0.94, 1.06)
+        self.speed = spec["speed"] * SPEED_SCALE * random.uniform(0.92, 1.08)
         # 생명 건물 공격력(초당): leak 등급 + 웨이브 스테이지 계수
-        self.atk = (1.0 + 2.5 * spec["leak"]) * (1.0 + SURGE_DMG * max(0, wave - 1))
-        self.x, self.y, self.dx, self.dy = SPAWN[0] + 0.5, SPAWN[1] + 0.5, 1.0, 0.0
+        self.dmg = (1.0 + 2.5 * spec["leak"]) * (1.0 + SURGE_DMG * max(0, wave - 1))
+        # 입구 통로 폭 전체에 흩어져 스폰 — 1열 종대가 아닌 횡대(무리)
+        if pos is None:
+            ex, ey = random.choice(ENTRY_TILES)
+            pos = (ex + random.uniform(0.12, 0.88), ey + random.uniform(0.12, 0.88))
+        self.x, self.y = pos
+        self.dirx, self.diry = 1.0, 0.0
+        self.lane = random.uniform(-1.0, 1.0)     # 개인 좌우 바이어스
+        self.att = 0                              # 생명 건물 공격 중 표시
 
 
 # ----------------------------------------------------------------------------
@@ -609,6 +660,29 @@ class Session:
         self.prep = PREP_NEXT
         self.next_stage()
         return None
+
+    def next_wave_info(self):
+        """정비 시간에 입구에 미리 보여줄 다음 스테이지 정보(대표 적·수량·배지)."""
+        n = max(1, min(WAVE_MAX, (self.stage + 1) if self.started else 1))
+        comp = _wave_def(n)
+        total = sum(c for _k, c in comp)
+        # 대표 적: 보스 > 가장 많이 나오는 적 > 첫 번째
+        rep_key, rep_cnt = comp[0]
+        for k, c in comp:
+            if MONSTERS[k].get("boss"):
+                rep_key, rep_cnt = k, c
+                break
+        else:
+            rep_key, rep_cnt = max(comp, key=lambda q: q[1])
+        spec = MONSTERS[rep_key]
+        info = stage_info(n)
+        return {
+            "n": n, "key": rep_key, "ti": MIDX[rep_key], "name": spec["name"],
+            "cnt": int(rep_cnt), "total": int(total),
+            "boss": 1 if spec.get("boss") else 0, "air": 1 if spec.get("air") else 0,
+            "mini": 1 if info["mini"] else 0, "sname": info["name"],
+            "comp": [f"{MONSTERS[k]['name']} x{c}" for k, c in comp],
+        }
 
     def emit(self, ev):
         self.ev_seq += 1
@@ -695,21 +769,38 @@ class Session:
         return [(gx, gy) for _d, gx, gy in out[:limit]]
 
     def spawn_unit_random(self, key):
-        """뽑기로 얻은 유닛을 적 트랙 근처 빈 플랫폼 타일에 자동 배치."""
+        """뽑기로 얻은 유닛을 적 트랙 근처 빈 플랫폼 타일에 자동 배치.
+
+        이미 놓인 유닛과 가장 멀리 떨어지는 쪽을 골라 트랙 전체에 고루 퍼지게 한다.
+        """
         if not self.path:
             return None
-        px, py = random.choice(self.path)
-        tiles = self.free_unit_tiles((px, py), 16)
-        if not tiles:
-            return None
-        gx, gy = random.choice(tiles[:6])
+        taken = [(u.x, u.y) for u in self.units.values()]
+        best = None
+        for _ in range(10):
+            px, py = random.choice(self.path)
+            tiles = self.free_unit_tiles((px, py), 4)
+            if not tiles:
+                continue
+            gx, gy = tiles[0]
+            cx, cy = gx + 0.5, gy + 0.5
+            dmin = min([(cx - tx) ** 2 + (cy - ty) ** 2 for tx, ty in taken] or [999.0])
+            if best is None or dmin > best[0] + 1e-9:
+                best = (dmin, gx, gy)
+        if best is None:
+            tiles = self.free_unit_tiles(None, 8)
+            if not tiles:
+                return None
+            gx, gy = random.choice(tiles)
+        else:
+            gx, gy = best[1], best[2]
         u = Ally(self.next_unit_id(), key, gx + 0.5, gy + 0.5)
         self.units[u.id] = u
         self.tower_ver += 1
         return u
 
     def gacha(self, kind="unit"):
-        """유닛 랜덤 뽑기(메인) — 일반(90) / 고급(160) / 영웅(250). 다수·영웅 대박."""
+        """유닛 랜덤 뽑기(메인) — 일반(90) / 고급(160) / 영웅(250). 1회 = 무조건 1마리."""
         if kind not in GACHA_COST:
             kind = "unit"
         cm = GACHA_COST[kind]
@@ -717,67 +808,24 @@ class Session:
         if not self.can_pay(cm):
             return "미네랄이 부족합니다 (%s 뽑기 %d)" % (label, cm)
         self.pay(cm)
-        cost_txt = f"미네랄 {cm}"
         r = random.random()
-        picks = []
+        # 1번 뽑기 = 항상 유닛 1마리. 등급(티어) 확률만 뽑기 종류별로 다르다.
         if kind == "hero":
-            if r < 0.34:
-                picks = [random.choice(SHOP_TIERS[2])]
-            elif r < 0.60:
-                picks = [random.choice(SHOP_TIERS[3])]
-            elif r < 0.80:
-                picks = [random.choice(SHOP_TIERS[2]), random.choice(SHOP_TIERS[2])]
-            elif r < 0.92:
-                picks = [random.choice(SHOP_TIERS[3]), random.choice(SHOP_TIERS[3])]
-            else:
-                picks = [random.choice(SHOP_TIERS[4]), random.choice(SHOP_TIERS[4])]
+            tier = 3 if r < 0.30 else 4 if r < 0.58 else 2
         elif kind == "adv":
-            if r < 0.22:
-                picks = [random.choice(SHOP_TIERS[1]), random.choice(SHOP_TIERS[1])]
-            elif r < 0.52:
-                picks = [random.choice(SHOP_TIERS[2])]
-            elif r < 0.74:
-                picks = [random.choice(SHOP_TIERS[2]), random.choice(SHOP_TIERS[2])]
-            elif r < 0.88:
-                picks = [random.choice(SHOP_TIERS[3])]
-            elif r < 0.96:
-                picks = [random.choice(SHOP_TIERS[3]), random.choice(SHOP_TIERS[3])]
-            elif r < 0.985:
-                picks = [random.choice(SHOP_TIERS[2]), random.choice(SHOP_TIERS[3])]
-            else:
-                picks = [random.choice(SHOP_TIERS[4])]
+            tier = 1 if r < 0.12 else 2 if r < 0.62 else 3 if r < 0.97 else 4
         else:
-            if r < 0.40:
-                picks = [random.choice(SHOP_TIERS[1])]
-            elif r < 0.60:
-                picks = [random.choice(SHOP_TIERS[1]), random.choice(SHOP_TIERS[1])]
-            elif r < 0.76:
-                picks = [random.choice(SHOP_TIERS[2])]
-            elif r < 0.88:
-                picks = [random.choice(SHOP_TIERS[2]), random.choice(SHOP_TIERS[2])]
-            elif r < 0.95:
-                picks = [random.choice(SHOP_TIERS[3])]
-            elif r < 0.975:
-                picks = [random.choice(SHOP_TIERS[1]), random.choice(SHOP_TIERS[2]), random.choice(SHOP_TIERS[3])]
-            elif r < 0.995:
-                picks = [random.choice(SHOP_TIERS[4])]
-            else:
-                picks = [random.choice(SHOP_TIERS[4]), random.choice(SHOP_TIERS[4])]
-        got = []
-        for si in picks:
-            u = self.spawn_unit_random(SHOP[si]["key"])
-            if u is not None:
-                got.append((u, si))
-        if not got:
+            tier = 1 if r < 0.58 else 2 if r < 0.88 else 3 if r < 0.985 else 4
+        si = random.choice(SHOP_TIERS[tier])
+        u = self.spawn_unit_random(SHOP[si]["key"])
+        if u is None:
             self.minerals += cm
             return "배치할 빈 타일이 없습니다"
-        names = [SHOP[si]["name"] for _u, si in got]
-        hero = any(SHOP[si]["tier"] == 4 for _u, si in got)
-        res = dict(kind="hero" if hero else ("jackpot" if len(got) >= 2 else "unit"),
-                   text=f"{cost_txt} → {' + '.join(names)}!", units=names, n=len(got))
+        name = SHOP[si]["name"]
+        res = dict(kind="hero" if tier == 4 else ("rare" if tier == 3 else "unit"),
+                   text=f"미네랄 {cm} → {name}!", units=[name], n=1, tier=tier)
         self.emit({"k": "gacha", "res": res})
-        for u, si in got:
-            self.emit({"k": "summon", "x": round(u.x, 2), "y": round(u.y, 2), "uk": si})
+        self.emit({"k": "summon", "x": round(u.x, 2), "y": round(u.y, 2), "uk": si})
         return None
 
     def remove_unit(self, uid):
@@ -897,8 +945,9 @@ class Session:
             "ov": 1 if self.over else 0, "vic": 1 if self.victory else 0,
             "au": 1 if self.auto_start else 0, "rdy": 1 if self.ready and not self.wave_active else 0,
             "un": [[u.id, SIDX[u.key], round(u.x, 2), round(u.y, 2), u.kills] for u in self.units.values()],
-            "mo": [[m.id, m.ti, round(m.d, 2),
-                    round(max(0.0, m.hp + m.shield) / (m.maxhp + m.maxshield), 3)] for m in self.monsters],
+            "mo": [[m.id, m.ti, round(m.x, 2), round(m.y, 2),
+                    round(max(0.0, m.hp + m.shield) / (m.maxhp + m.maxshield), 3), m.att]
+                   for m in self.monsters],
         }
 
     # -- 진행 -----------------------------------------------------------
@@ -950,18 +999,68 @@ class Session:
                 self.char_seq += 1
                 self.monsters.append(m)
         plen = path_len(self.path)
-        stop_d = plen - 1.2          # 생명 건물 앞 정지 지점 (트랙 끝)
         base_mul = self.base_damage_mult()
+        # ---- 적 이동: 거리장(flow field)을 따라 흐르며 좌우로 퍼진다 ----
+        buckets = {}
+        for m in self.monsters:
+            buckets.setdefault((int(m.x * 2), int(m.y * 2)), []).append(m)
         for m in list(self.monsters):
-            m.d += m.speed * dt
-            if m.d >= stop_d:
-                m.d = stop_d
-            m.x, m.y, m.dx, m.dy = pos_on(self.path, m.d)
-            if m.d >= stop_d - 0.001:
-                # 생명 건물 공격 (초당 지속 피해)
-                inc = m.atk * base_mul * dt
+            gx, gy = int(math.floor(m.x)), int(math.floor(m.y))
+            if DIST.get((gx, gy), 999) <= 1:
+                # 생명 건물 앞에 도달 — 제자리에서 지속 공격
+                m.att = 1
+                inc = m.dmg * base_mul * dt
                 self.lives = max(0.0, self.lives - inc)
                 self.hit_acc += inc
+                continue
+            m.att = 0
+            fdir = _flow_dir(m.x, m.y)
+            if fdir:
+                k = min(1.0, dt * 7.0)
+                m.dirx += (fdir[0] - m.dirx) * k
+                m.diry += (fdir[1] - m.diry) * k
+                L = math.hypot(m.dirx, m.diry) or 1.0
+                m.dirx /= L
+                m.diry /= L
+            spd = m.speed
+            vx = m.dirx * spd
+            vy = m.diry * spd
+            # 개인 좌우 바이어스 — 통로 폭(3칸)만큼 횡대로 퍼지는 무리 연출
+            lat = m.lane * spd * 0.52
+            vx += -m.diry * lat
+            vy += m.dirx * lat
+            # 가까운 동료와 살짝 밀어내 겹침(종대) 대신 어깨를 나란히
+            cb = (int(m.x * 2), int(m.y * 2))
+            for ox in (-1, 0, 1):
+                for oy in (-1, 0, 1):
+                    for nb in buckets.get((cb[0] + ox, cb[1] + oy), ()):
+                        if nb is m:
+                            continue
+                        dx = m.x - nb.x
+                        dy = m.y - nb.y
+                        d2 = dx * dx + dy * dy
+                        if 0.0025 < d2 < 0.42:
+                            d = math.sqrt(d2)
+                            w = (0.65 - d) * spd * 0.9
+                            vx += dx / d * w
+                            vy += dy / d * w
+            nx, ny = m.x + vx * dt, m.y + vy * dt
+            if is_walkable(int(math.floor(nx)), int(math.floor(ny))):
+                m.x, m.y = nx, ny
+            else:
+                # 막히면 다음 타일 중심으로 확실하게 이동(끼임 방지)
+                step = FLOW.get((gx, gy))
+                if step:
+                    tx, ty = gx + step[0] + 0.5, gy + step[1] + 0.5
+                    dx, dy = tx - m.x, ty - m.y
+                    L = math.hypot(dx, dy) or 1.0
+                    mv = min(spd * dt, L)
+                    m.x += dx / L * mv
+                    m.y += dy / L * mv
+                    m.dirx, m.diry = dx / L, dy / L
+                else:
+                    m.x += (gx + 0.5 - m.x) * min(1.0, dt * 8.0)
+                    m.y += (gy + 0.5 - m.y) * min(1.0, dt * 8.0)
         if self.hit_acc > 0:
             self.hit_emit_t -= dt
             if self.hit_emit_t <= 0:
@@ -1030,7 +1129,7 @@ class Session:
 
     # -- 전투 -----------------------------------------------------------
     def pick_target(self, x, y, rng, air):
-        best, bestd = None, -1
+        best, bestd = None, 1e9
         for m in self.monsters:
             if m.hp <= 0:
                 continue
@@ -1038,8 +1137,10 @@ class Session:
             if ms["air"] and not air:
                 continue
             if (m.x - x) ** 2 + (m.y - y) ** 2 <= rng * rng:
-                if m.d > bestd:
-                    bestd = m.d
+                # 생명 건물에 가장 가까운(거리장 값이 작은) 적을 먼저 저격
+                d = DIST.get((int(math.floor(m.x)), int(math.floor(m.y))), 999)
+                if d < bestd:
+                    bestd = d
                     best = m
         return best
 
@@ -1368,6 +1469,8 @@ class Game:
                 "boss": 1 if info["boss"] else 0,
                 "path": [[round(x, 2), round(y, 2)] for x, y in s.path],
                 "pathv": s.path_ver,
+                "trk": TRACK_STR,
+                "nx": (s.next_wave_info() if (s.started and not s.over and not s.wave_active) else None),
                 "ev": s.events[-90:],
                 "evs": s.ev_seq,
                 "ann": self.ann[-8:],
