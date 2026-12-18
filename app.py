@@ -50,6 +50,34 @@ class Conn:
 
 GAME.conns = {}
 
+_pump_lock = threading.Lock()
+_pump_last = time.time()
+
+
+def pump(max_dt=0.5):
+    """벽시계 기준으로 시뮬레이션을 진행시킨다.
+
+    요청 처리 스레드(/api/sync · /ws)에서도 호출하므로, 백그라운드 스레드가 돌지 않는
+    호스팅 환경(Render 등)에서도 게임이 정상적으로 흐른다.
+    """
+    global _pump_last
+    with _pump_lock:
+        now = time.time()
+        dt = now - _pump_last
+        if dt < 0.010:
+            return
+        _pump_last = now
+        try:
+            GAME.compact_tick(min(dt, max_dt))
+        except Exception:
+            traceback.print_exc()
+
+
+def sim_loop():
+    while GAME.running:
+        pump()
+        time.sleep(1.0 / 30)
+
 
 def broadcast_loop():
     """스냅샷을 모든 연결에 뿌린다."""
@@ -65,7 +93,7 @@ def broadcast_loop():
             with GAME.lock:
                 for c in conns:
                     s = c.session
-                    if s is None:
+                    if s is None or getattr(c, "stall", False):
                         continue
                     snap = GAME.snapshot(s)
                     # 랭킹은 3초에 한 번만 무겁게 계산해도 충분하지만 항상 최신으로 보낸다
@@ -87,7 +115,8 @@ def _join_conn(c, msg):
     s, how = GAME.join(nick, race, color, token, c.id, resume=resume, best=best)
     c.session = s
     out = {"t": "joined", "pid": s.id, "token": s.token, "how": how,
-           "nick": s.nick, "stage": max(1, s.stage), "best": max(s.best_stage, s.cleared)}
+           "nick": s.nick, "stage": max(1, s.stage), "best": max(s.best_stage, s.cleared),
+           "started": 1 if s.started else 0}
     if resume:
         norm = sim.normalize_save(resume)
         if norm:
@@ -107,6 +136,7 @@ def healthz():
 
 @app.route("/api/state")
 def api_state():
+    pump()
     with GAME.lock:
         return jsonify({
             "sessions": [{
@@ -122,6 +152,7 @@ def api_state():
 
 @app.route("/api/leaderboard")
 def api_leaderboard():
+    pump()
     with GAME.lock:
         return jsonify({"t": "lb", "lb": GAME.leaderboard(10), "ann": GAME.ann[-8:]})
 
@@ -157,6 +188,7 @@ def api_sync():
     data = request.get_json(silent=True) or {}
     token = str(data.get("token", ""))[:40]
     conn_id = "poll-" + (token or uuid.uuid4().hex)
+    pump()
     with GAME.lock:
         s = GAME.session_of(token)
         if s is None:
@@ -201,9 +233,14 @@ def api_gc():
 def ws(conn):
     c = Conn(uuid.uuid4().hex[:10])
     GAME.conns[c.id] = c
+    last_push = 0.0
+    # 테스트용: joined 이후 WS가 조용해지는 환경(Render 프록시 등)을 재현하는 스위치
+    stall = os.environ.get("SUNKEN_TEST_WS_STALL") == "1"
+    c.stall = stall
     try:
         while c.alive:
-            raw = conn.receive(timeout=0.05)
+            pump()
+            raw = conn.receive(timeout=0.02) if (not stall or c.session is None) else None
             if raw:
                 try:
                     msg = json.loads(raw)
@@ -218,7 +255,7 @@ def ws(conn):
                                 c.push(json.dumps({"t": "needjoin"}))
                         else:
                             if msg.get("t") == "ping":
-                                pass
+                                c.push(json.dumps({"t": "pong"}))
                             elif msg.get("t") == "leave":
                                 c.session = None
                                 c.push(json.dumps({"t": "left"}))
@@ -229,8 +266,18 @@ def ws(conn):
                     except Exception as e:
                         traceback.print_exc()
                         c.push(json.dumps({"t": "err", "m": "명령 오류: %s" % e}, ensure_ascii=False))
+            # 이 연결의 스냅샷을 직접 밀어준다 (broadcast_loop 스레드에 의존하지 않음)
+            if c.session is not None and not stall:
+                now = time.time()
+                if now - last_push >= 1.0 / SNAPSHOT_HZ:
+                    last_push = now
+                    try:
+                        snap = json.dumps(GAME.snapshot(c.session), separators=(",", ":"), ensure_ascii=False)
+                        c.push(snap)
+                    except Exception:
+                        traceback.print_exc()
             drained = 0
-            while drained < 12:
+            while drained < 16:
                 try:
                     data = c.q.get_nowait()
                 except queue.Empty:
@@ -258,9 +305,13 @@ def cleanup_loop():
                     GAME.conns.pop(cid, None)
 
 
-sim.start_thread()
-threading.Thread(target=broadcast_loop, daemon=True).start()
-threading.Thread(target=cleanup_loop, daemon=True).start()
+sim.GAME.running = True
+try:
+    threading.Thread(target=sim_loop, daemon=True).start()
+    threading.Thread(target=broadcast_loop, daemon=True).start()
+    threading.Thread(target=cleanup_loop, daemon=True).start()
+except Exception:  # pragma: no cover
+    traceback.print_exc()
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8000))
