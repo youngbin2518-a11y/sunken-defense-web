@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0a0d12">
 <meta name="description" content="스타크래프트1 애쉬월드 감성 개인 물량막기 — 회색 전장에 유닛을 배치·길막·일점사하며 Round 1 ~ Final 15 적 물량을 막아라! 실시간 TOP10·관전">
-<title>개인 물량막기 · MASS DEFENSE</title>
+<title>개인 물량막기 5.0 · 3구역 MASS DEFENSE</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -13,9 +13,10 @@
 
   <header id="topbar">
     <div class="brand">
-      <span class="b1">개인 물량막기</span>
-      <span class="b2">MASS DEFENSE</span>
+      <span class="b1">개인 물량막기 <em class="v5">5.0</em></span>
+      <span class="b2">MASS DEFENSE · 3 ZONES</span>
     </div>
+    <div id="zoneBadge" class="zoneBadge" title="현재 보고 있는 구역 — 미니맵 패널 또는 사이드 구역 버튼으로 전환"><span id="zoneNow">⚔️ 방어 전장</span></div>
     <div id="annTicker" class="hidden"></div>
     <div class="topbtns">
       <button id="btnRank" class="tbtn wide" title="TOP 10 랭킹">TOP10</button>
@@ -83,13 +84,13 @@
           <div class="res life"><span class="heart">❤</span><b id="topLife">HP 1000</b></div>
         </div>
         <div class="res-row small">
-          <div id="hudTimer"><span class="wlabel">남은 적</span> <b id="hudRem">0</b> · 정비 시간 — 준비되면 [▶ 시작]</div>
+          <div id="hudTimer"><span class="wlabel">남은 적</span> <b id="hudRem">0</b> · <span id="hudTimerTxt">정비 시간 — 준비되면 [▶ 시작]</span></div>
         </div>
         <div class="res-row small">
           <div id="hudBlock">길막 교전 <b id="hudBlk">0</b> · 배속 <b id="hudSpeed">1x</b></div>
         </div>
         <div class="res-row small">
-          <div id="hudUpg">공격 <b id="hudWp">Lv.0</b> · 방어 <b id="hudAr">Lv.0</b> · 공속 <b id="hudAd">Lv.0</b> · 인구 <b id="hudSupLv">Lv.0</b></div>
+          <div id="hudUpg" title="업그레이드 건물 구역(🏛️)에서 올리는 8종 스탯">공격 <b id="hudWp">Lv.0</b> · 방어 <b id="hudAr">Lv.0</b> · 특수 <b id="hudSpc">Lv.0</b> · 체력 <b id="hudVit">Lv.0</b> · 공속 <b id="hudAd">Lv.0</b> · 화력 <b id="hudCrit">Lv.0</b> · 인구 <b id="hudSupLv">Lv.0</b> · 보급 <b id="hudBuf">Lv.0</b></div>
         </div>
       </div>
 
@@ -105,10 +106,10 @@
         <div id="annList"><div class="annEmpty">돌파 소식이 여기에 표시됩니다</div></div>
       </aside>
 
-      <!-- 큰 미니맵 (우측 하단 · 보고 있는 구역 실시간 표시) -->
-      <div id="miniWrap" title="전장 미니맵 — 보고 있는 구역의 아군(청록)·적(빨강)·코어(파랑)">
-        <div id="miniHead"><span>전장</span><b id="miniZone">내 구역</b></div>
-        <canvas id="minimap" width="380" height="240"></canvas>
+      <!-- 3구역 미니맵 (우측 하단 · ⚔️ 방어 전장 / 💠 유닛 선택 1|2·3|4 / 🏛️ 업그레이드 건물 — 패널 클릭으로 구역 전환) -->
+      <div id="miniWrap" title="3구역 지도 — ⚔️ 방어 전장(아군 청록·적 빨강·코어 파랑) / 💠 유닛 선택 / 🏛️ 업그레이드 건물. 패널을 클릭하면 그 구역으로 즉시 전환">
+        <div id="miniHead"><span>3구역 지도</span><b id="miniZone">내 구역</b></div>
+        <canvas id="minimap" width="380" height="250"></canvas>
       </div>
 
       <!-- 자동진행 토글 (미니맵 하단) -->
@@ -143,7 +144,7 @@
           <div><span id="lbl3"><span class="ll">공속 업글</span><span class="ls">공속</span></span><b id="selKills">-</b></div>
           <div><span id="lbl4"><span class="ll">클리어</span><span class="ls">클리어</span></span><b id="selUp">-</b></div>
         </div>
-        <div class="selHint" id="selHint">유닛을 탭해 선택 → 빈 전장 탭 이동 · 적 탭 일점사 (PC: 드래그 박스 선택 · 우클릭 이동/일점사)</div>
+        <div class="selHint" id="selHint">유닛을 탭해 선택 → 빈 칸 탭 이동 · 적 탭 일점사 (PC: 드래그 박스 선택 · 우클릭 이동/일점사)</div>
       </div>
       <!-- 실시간 채팅 (PC: 선택정보 오른쪽 / 모바일: 상단 💬 버튼으로 여는 드로어) -->
       <div id="chatPanel" aria-label="실시간 채팅">
@@ -164,22 +165,22 @@
       <!-- 보유 자원 바 — 하단 커맨드 카드 바로 위 (미네랄 · 일꾼 · 인구수 · 생명 건물 HP) -->
       <div id="resBar" class="panel" title="보유 자원">
         <div class="rb rbMin"><i class="ico-min"></i><b id="hudMin">0</b></div>
-        <div class="rb rbCiv"><span class="civico">👷</span><b id="hudCiv">0</b></div>
+        <div class="rb rbCiv" title="1~4구역 비콘 편성 (총 4회)"><span class="civico">💠</span><b id="hudForm">0/4</b></div>
         <div class="rb rbSup"><span class="supIco">⬢</span><b id="resSup">0/17</b></div>
         <div class="rb rbLife"><span class="heart">❤</span><b id="hudLife">1000</b></div>
       </div>
-      <!-- 섹터 1/2/3/4 선택 바 — 커맨드 카드(뽑기/유닛 탭) 위. 선택한 섹터로 유닛을 뽑고, 그 섹터에 배치 -->
-      <div id="secBar" title="섹터 선택 — 원하는 섹터를 고른 뒤 뽑기/유닛 구매로 그 섹터에 배치 (섹터별 최대 인원 제한)">
-        <button class="secBtn on" id="sec1" data-sec="1" type="button"><b>1섹터</b><i>0/5</i></button>
-        <button class="secBtn" id="sec2" data-sec="2" type="button"><b>2섹터</b><i>0/5</i></button>
-        <button class="secBtn" id="sec3" data-sec="3" type="button"><b>3섹터</b><i>0/5</i></button>
-        <button class="secBtn" id="sec4" data-sec="4" type="button"><b>4섹터</b><i>0/5</i></button>
+      <!-- 1~4구역 편성 현황 — 1→2→3구역→4구역 순서로 비콘(유닛 세트)을 1개씩 선택 (클릭 = 유닛 선택 구역으로 이동) -->
+      <div id="formBar" title="1~4구역 편성 현황 — 💠 유닛 선택 구역에서 1→2구역→3구역→4구역 순서로 비콘을 1개씩 고르세요 (총 4회)">
+        <button class="fchip" id="fm1" data-zone="select" type="button"><b>1구역</b><i>미선택</i></button>
+        <button class="fchip" id="fm2" data-zone="select" type="button"><b>2구역</b><i>미선택</i></button>
+        <button class="fchip" id="fm3" data-zone="select" type="button"><b>3구역</b><i>미선택</i></button>
+        <button class="fchip" id="fm4" data-zone="select" type="button"><b>4구역</b><i>미선택</i></button>
       </div>
-      <div id="cmdTabs">
-        <button class="ctab on" data-tab="gacha">뽑기</button>
-        <button class="ctab" data-tab="shop">유닛</button>
-        <button class="ctab" data-tab="upg">업글</button>
-        <button class="ctab" data-tab="manage">관리</button>
+      <!-- 5.0 구역 전환 탭: ⚔️ 방어 전장 / 💠 유닛 선택 / 🏛️ 업그레이드 (미니맵 패널 클릭·1/2/3 키로도 전환) -->
+      <div id="cmdTabs" class="zoneTabs">
+        <button class="ctab ztab on" data-zone="battle">⚔️ 방어 전장</button>
+        <button class="ctab ztab" data-zone="select">💠 유닛 선택</button>
+        <button class="ctab ztab" data-zone="upgrade">🏛️ 업그레이드</button>
       </div>
       <div id="cmdCard"></div>
     </div>
@@ -191,7 +192,7 @@
   <div class="panel bigPanel">
     <div class="logo">
       <div class="logoTitle">개인 물량막기</div>
-      <div class="logoSub">15 ROUND MASS DEFENSE · 사각 소용돌이 4섹터 · 실시간 TOP10</div>
+      <div class="logoSub">5.0 · 3구역 MASS DEFENSE — ⚔️ 방어 전장 · 💠 유닛 선택 비콘 · 🏛️ 업그레이드 건물 · 15 ROUND · 실시간 TOP10</div>
     </div>
     <div class="lobbyBody">
       <div class="field">
@@ -204,19 +205,16 @@
       </div>
       <button id="joinBtn" class="bigBtn">게임 입장</button>
       <button id="lobbyRankBtn" class="helpLink">TOP 10 랭킹 보기</button>
-      <div class="lobbyInfo" id="lobbyInfo">회색 전장에 유닛을 배치해 5칸 통로를 막고, Round 1 ~ Final 15 적 물량을 막아 생명 건물을 지키세요!</div>
+      <div class="lobbyInfo" id="lobbyInfo">1구역→2구역→3구역→4구역 비콘으로 유닛 세트를 4회 편성하고, 전투 보상으로 업그레이드 건물을 올려 Round 1 ~ Final 15 적 물량을 막아 생명 건물을 지키세요!</div>
       <div class="lobbyHelp">
-        <p>· <b>뽑기</b>가 핵심! 일반 / 고급 / 영웅 뽑기를 <b>1회당 유닛 1기</b>(등급 차이만)로 뽑으며, 뽑은 유닛은 <b>선택한 섹터(현재 ▣ 섹터 버튼)의 전장 타일에 바로 자동 배치</b>됩니다. 고른 섹터가 가득 차면 빈 섹터를 자동으로 골라 뽑습니다.</p>
-        <p>· 총 <b>Round 1 ~ Final 15</b> (15라운드) — 1라운드부터 <b>60기</b> 단일 물량, 후반엔 <b>100기+</b>가 쏟아집니다. 5·10·15라운드는 <b>보스 + 물량</b>, Final 15는 <b>영웅 아콘 최종 보스</b>입니다.</p>
-        <p>· <b>사각 소용돌이 4섹터</b> — 적은 입구(왼쪽 위 끝)에서 코어(안쪽 중앙)까지 5칸 폭 소용돌이 통로를 따라 행군합니다. 아군 유닛을 배치·이동할 수 있는 곳은 <b>4개 코너의 정사각형 섹터(5×5 = 25칸씩)</b>뿐 — 1섹터(오른쪽 위 코너) · 2섹터(왼쪽 아래 코너) · 3섹터(왼쪽 안쪽 코너) · 4섹터(코어 앞 코너). 바닥의 <b>어두운 녹색 정사각형 패드와 1·2·3·4</b> 표식이 각 구역을 보여줍니다.</p>
-        <p>· <b>섹터별 배치 한도</b>: 커맨드 카드 위 <b>[1섹터][2섹터][3섹터][4섹터]</b> 버튼으로 섹터를 고르면 그 섹터에 뽑기·구매 유닛이 배치됩니다. 섹터마다 <b>최대 인원(기본 5기, 인구수 확장 시 최대 10기)</b>이 있어 한 곳에 몰아 넣을 수 없습니다 — 4개 코너를 나눠 막으세요!</p>
-        <p>· <b>코너 정사각형(녹색 패드)에만 배치·이동 가능</b>, 나머지 회색 직선 통로는 적 행군로 전용! 코너에 탱커를 세워 <b>길을 막고(개물막)</b>, 뒤에서 원거리·광역으로 코너 전후 통로까지 받아치세요.</p>
-        <p>· <b>인구수 제한</b>이 있습니다(시작 17, 업글 탭 <b>인구수 확장</b> +5씩 최대 40). 유닛은 1기당 인구 1.</p>
-        <p>· <b>RTS 유닛 조작</b> — PC: 유닛 클릭/좌드래그 박스 선택 → <b>우클릭</b> 빈 전장으로 이동, 적을 우클릭하면 <b>일점사</b>. 모바일: 유닛 <b>탭</b> 선택 → 빈 칸 <b>탭</b> 이동, 적 <b>탭</b> 일점사, <b>전체 선택</b> 버튼 지원.</p>
-        <p>· <b>방어력 업글</b>은 아군이 받는 피해를 깎고 자동 수리를 키웁니다. <b>하이 템플러 스톰은 방어력을 무시</b> — 고방어 보스(★영웅 아콘)의 정답입니다.</p>
-        <p>· 상단 접속자/상황판에서 <b>다른 플레이어 닉네임을 클릭·탭</b>하면 그 플레이어 구역을 <b>실시간 관전</b>할 수 있습니다 (관전 중 내 구역은 일시 대기).</p>
+        <p>· <b>5.0 「3구역 개편」</b> — 화면·미니맵이 <b>⚔️ 방어 전장</b> · <b>💠 유닛 선택</b> · <b>🏛️ 업그레이드 건물</b> 세 구역으로 나뉩니다. 사이드 탭(<b>1/2/3</b> 키)·미니맵 패널 클릭으로 즉시 이동하세요.</p>
+        <p>· <b>① 편성 (총 4회)</b> — <b>💠 유닛 선택 구역</b>의 <b>1|2 / 3|4 비콘 패드</b>에서 <b>1구역 → 2구역 → 3구역 → 4구역</b> 순서로 파란 비콘(유닛 세트)을 1개씩 고릅니다. 고르는 즉시 그 세트 5기가 해당 코너 섹터에 자동 배치됩니다. (무한 뽑기·상점 소환 없음!)</p>
+        <p>· <b>② 방어</b> — 완성된 병력이 <b>⚔️ 방어 전장</b>의 4개 코너 섹터에 배치되고, 라운드별 적 물량이 5칸 소용돌이 통로를 따라 몰려옵니다. 4세트 편성을 마쳐야 <b>[▶ ROUND 시작]</b>이 열립니다.</p>
+        <p>· <b>③ 성장</b> — 자원은 <b>전투 보상(킬·라운드 돌파)으로만</b> 얻습니다. <b>🏛️ 업그레이드 건물 구역</b>은 소용돌이 좌측 상단 스폰 바로 아래쪽 별도 공간에 있으며, 건물을 클릭하면 커맨드 카드에 업그레이드 버튼이 뜹니다 — <b>테란 아머리</b>(공격력·화력) · <b>저그 에볼루션 챔버</b>(방어력·체력) · <b>프로토스 사이버네틱스 코어</b>(공속·특수) · <b>서플라이/파일런</b>(인구수 확장·보급 버프).</p>
+        <p>· <b>④ 승패</b> — <b>Round 1 ~ Final 15</b> 15라운드까지 버티면 승리, 중앙 생명 건물 HP가 0이 되면 패배. 전사한 병력은 라운드를 돌파하면 복귀합니다.</p>
+        <p>· <b>RTS 조작</b> — PC: 유닛 클릭/좌드래그 박스 선택 → <b>우클릭</b> 빈 섹터 타일 이동, 적 우클릭 <b>일점사</b>. 모바일: 유닛 <b>탭</b> 선택 → 빈 칸 탭 이동 · 적 탭 일점사 · <b>전체 선택</b> 버튼. <b>[1x/2x/3x]</b> 배속.</p>
+        <p>· <b>실시간 기능</b> — 상단·상황판 접속자 <b>닉네임 클릭 = 실시간 관전</b>(복귀 가능) · <b>TOP 10 랭킹</b>과 돌파 공지 · 하단 <b>실시간 채팅</b>(모바일은 상단 <b>💬</b> 드로어) · <b>🎵</b> 스타1 감성 BGM · <b>🔊</b> 음소거.</p>
         <p>· 정비가 끝나면 <b>[▶ ROUND 시작]</b>으로 출발하세요 (자동진행 토글 가능). 앱을 꺼도 진행이 저장됩니다.</p>
-        <p>· <b>실시간 채팅</b> — 같은 서버에 접속한 친구들과 하단 채팅창(모바일은 상단 <b>💬</b> 버튼)으로 대화하세요. 상단 <b>🎵</b> 버튼으로 스타1 감성 루프 <b>BGM</b>을 켜고 끌 수 있고, <b>🔊</b> 버튼은 전체 음소거입니다.</p>
       </div>
     </div>
   </div>
@@ -244,30 +242,25 @@
     <div class="helpGrid">
       <div>
         <h4>PC</h4>
-        <p>클릭 — 유닛 선택 · 배치/이동 위치 지정</p>
-        <p>드래그 — 화면 이동 · 휠 — 확대/축소</p>
-        <p>Q 일반뽑기(90) · W 고급뽑기(160) · E 영웅뽑기(250)</p>
-        <p>1~9 — 유닛 상점 빠른 구매</p>
-        <p>Z 공격력 · X 방어력 · C 공속 · V 치명타 · B 뽑기확률 · G 인구수 확장</p>
-        <p>상단 <b>1x / 2x / 3x</b> — 배속 · 관리 탭 <b>강제정리</b> — 뭉친 적 펼치기</p>
-        <p>S 판매 · M 재배치 · A 전체 선택 · Tab 탭 전환</p>
-        <p>좌클릭 — 유닛 선택 · <b>좌드래그 — 박스 선택</b> · <b>우클릭 — 빈 전장 이동 / 적 일점사</b> · 우드래그 — 화면 이동</p>
-        <p>Space / Enter — 정비 후 라운드 시작 · T — TOP10</p>
+        <p><b>1 / 2 / 3</b> (또는 Tab) — ⚔️ 방어 전장 · 💠 유닛 선택 · 🏛️ 업그레이드 구역 전환 · 미니맵 패널 클릭도 동일</p>
+        <p>💠 유닛 선택 — 파란 <b>비콘 클릭</b> 또는 커맨드 카드의 <b>세트 카드</b>로 1→2→3→4 순서 편성</p>
+        <p>🏛️ 업그레이드 — 건물 클릭 → 커맨드 카드의 업그레이드 버튼 (Z 공격 · X 방어 · C 공속 · V 화력 · B 특수 · H 체력 · G 인구 · N 보급)</p>
+        <p>좌클릭 — 유닛 선택 · <b>좌드래그 — 박스 선택</b> · <b>우클릭 — 빈 섹터 이동 / 적 일점사</b> · 우드래그 — 화면 이동 · 휠 — 확대/축소</p>
+        <p>M 재배치 · A 전체 선택 · P 강제정리 · Space / Enter — 라운드 시작 · T — TOP10</p>
         <p>채팅 입력칸에서 <b>Enter</b> — 메시지 전송 (입력 중에는 게임 단축키가 동작하지 않습니다)</p>
       </div>
       <div>
         <h4>모바일 (가로 플레이)</h4>
         <p>입장하면 자동으로 <b>가로 화면</b>으로 전환됩니다 (폰을 가로로 돌리거나 90도 회전)</p>
-        <p>왼쪽 큰 맵 · 오른쪽 커맨드 레일(뽑기 / 유닛 / 업글 / 관리)</p>
+        <p>왼쪽 큰 맵 · 오른쪽 레일(구역 탭 ⚔️/💠/🏛️ · 커맨드 카드)</p>
         <p>탭 — 유닛 선택 → 빈 칸 탭 <b>이동</b> · 적 탭 <b>일점사</b> · <b>전체 선택</b> 버튼</p>
+        <p>💠 유닛 선택 구역 — 비콘 <b>탭</b> 또는 레일의 세트 카드 탭 · 🏛️ 건물 탭 → 업그레이드 카드 탭</p>
         <p>한 손가락 드래그 — 화면 이동 · 두 손가락 — 확대/축소</p>
-        <p>정비 중 입구 위 <b>다음 웨이브 예고</b>로 나올 적을 미리 확인</p>
         <p>오른쪽 위 <b>가로</b> 버튼 — 가로 고정 / 세로 플레이 전환 · 닉네임 탭 = <b>관전</b></p>
-        <p>상단 <b>💬</b> 버튼 — 실시간 채팅 오버레이 열기/닫기 (새 메시지는 빨간 배지로 표시) · <b>🎵</b> BGM 토글</p>
+        <p>상단 <b>💬</b> 버튼 — 실시간 채팅 드로어 · <b>🎵</b> BGM 토글</p>
         <h4>팁</h4>
-        <p>사각 소용돌이 4섹터 — 통로는 5칸 폭, 4개 코너의 <b>어두운 녹색 정사각형 패드(1·2·3·4, 5×5)</b>에만 유닛을 세울 수 있습니다. 5칸 통로는 1기로는 다 막히지 않으니 5×5 섹터에 2~3기를 가로로 세워 길을 막으세요. 섹터당 최대 인원(기본 5기 · 최대 10기)을 지켜 4개 코너를 나눠 막읅시오.</p>
-        <p>앞줄 탱커(울트라·토라스크·질럿) + 뒷줄 광역(시즈탱크·리버·하이템플러·아콘·러커) 조합이 정석.</p>
-        <p>방어력 업글 = 피해 경감 + 자동 수리. 고방어 보스(★)는 하이 템플러 스톰(방어 무시)으로 녹이세요.</p>
+        <p>1→2→3→4 세트 조합이 승부처! 4구역(코어 앞)에는 하이 템플러 스톰(방어 무시)·영웅·대형 유닛을, 1구역에는 단단한 앞줄을 배치하세요.</p>
+        <p>Final 15 영웅 아콘은 방어력이 매우 높으므로 <b>특수 업글</b>(방어력 관통·스톰 강화)이 정답입니다.</p>
       </div>
     </div>
     <button id="helpClose" class="bigBtn">닫기</button>

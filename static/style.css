@@ -252,8 +252,12 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 .res.civ b{color:#ffe9b0}
 .res.civ .wlabel{font-size:8px}
 #cmdCard{flex:1 1 auto;min-height:0;border:2px solid var(--line);border-radius:3px;padding:3px;display:grid;
-  grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:3px;
+  grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr);gap:3px;
   background:linear-gradient(#131c26,#080d13);box-shadow:inset 0 0 0 1px #000,inset 0 1px 0 #4c657e}
+#cmdCard.n1{grid-template-columns:1fr;grid-template-rows:1fr}
+#cmdCard.n2{grid-template-columns:repeat(2,1fr);grid-template-rows:1fr}
+#cmdCard.n3{grid-template-columns:repeat(3,1fr);grid-template-rows:1fr}
+#cmdCard.n4{grid-template-columns:repeat(4,1fr);grid-template-rows:1fr}
 .cmdBtn{position:relative;border:1px solid #3e566e;border-radius:2px;overflow:hidden;
   background:radial-gradient(circle at 50% 30%,#20303f,#0a1017 75%);padding:0;min-height:0;
   display:block;transition:border-color .1s,box-shadow .1s}
@@ -525,6 +529,7 @@ body.mobile-land .selHint{display:none}
 body.mobile-land #cmdWrap{order:2;flex:0 0 auto;min-height:0;height:auto}
 body.mobile-land #console.shop-open #cmdWrap{flex:1 1 auto;min-height:0}
 body.mobile-land #cmdCard:not(.scroll){flex:0 0 auto;height:74px;grid-template-rows:1fr}
+body.mobile-land #cmdCard.n4{grid-template-columns:repeat(4,1fr);grid-template-rows:1fr;height:74px}
 body.mobile-land #cmdCard.scroll{flex:1 1 auto;min-height:0}
 body.mobile-land #resBar{order:0;flex:0 0 auto;height:24px;font-size:12px;padding:1px 6px;gap:4px}
 body.mobile-land #cmdTabs{order:1;flex:0 0 auto}
@@ -623,7 +628,7 @@ body.mobile-land #stageBadge{max-width:130px;overflow:hidden;white-space:nowrap}
 #miniHead{display:flex;align-items:center;justify-content:space-between;gap:6px;height:18px;
   font-size:11px;letter-spacing:.8px;color:#9fb6cb;line-height:18px;margin-bottom:3px;white-space:nowrap}
 #miniHead b{color:#a8ffd8;font-weight:800;font-size:11.5px;letter-spacing:0}
-#minimap{display:block;width:100%;height:auto;aspect-ratio:38/24;border:1px solid #33495e;border-radius:2px;background:#0a0e12}
+#minimap{display:block;width:100%;height:auto;aspect-ratio:380/250;border:1px solid #33495e;border-radius:2px;background:#0a0e12;pointer-events:auto;cursor:pointer}
 @media (max-width:760px){ #miniWrap{display:none} }
 body.mobile-land #miniWrap{display:none}
 
@@ -679,24 +684,35 @@ body.mobile-land #btnSelectAll{right:6px;left:auto;bottom:34px;font-size:10px;pa
 
 
 /* =========================================================================
-   섹터 1/2/3/4 선택 바 — 커맨드 카드(탭) 위 · 배치 한도 표시
+   5.0 3구역 — ⚔️ 방어 전장 / 💠 유닛 선택 / 🏛️ 업그레이드
    ========================================================================= */
-#secBar{display:flex;gap:3px;flex:0 0 auto}
-.secBtn{flex:1 1 0;display:flex;align-items:center;justify-content:center;gap:4px;padding:3px 4px;
-  font-size:11px;font-weight:800;color:#c9d8e6;background:linear-gradient(#1b2735,#0d151e);
-  border:1px solid #35506a;border-radius:2px;cursor:pointer;white-space:nowrap;line-height:1.15}
-.secBtn b{font-weight:900;color:#ffe2a6;letter-spacing:-.2px}
-.secBtn i{font-style:normal;font-size:10px;color:#9fb4c7;font-variant-numeric:tabular-nums}
-.secBtn:hover{border-color:#6f93b3}
-.secBtn.on{border-color:#ffd27a;color:#fff0cf;background:linear-gradient(#3d3320,#1e180c);
-  box-shadow:0 0 10px rgba(255,200,110,.35),inset 0 1px 0 rgba(255,240,200,.25)}
-.secBtn.on i{color:#ffe9b8}
-.secBtn.full{border-color:#a25a5a;color:#e0b4b4}
-.secBtn.full i{color:#ff9a9a}
-.secBtn.full.on{border-color:#ffb36b}
-body.mobile-land .secBtn{font-size:9.5px;padding:2px 3px;gap:2px}
-body.mobile-land .secBtn i{font-size:8.5px}
-@media (max-width:760px){ .secBtn{font-size:9.5px;padding:2px 3px} }
+.brand .v5{font-style:normal;font-size:10px;font-weight:900;color:#0a0e12;background:linear-gradient(#ffe9a3,#d6a83c);
+  border-radius:3px;padding:0 4px;margin-left:3px;vertical-align:middle;letter-spacing:0}
+.zoneBadge{font-size:11px;font-weight:800;color:#ffe9b0;border:1px solid #6a5a2a;border-radius:2px;
+  padding:2px 8px;background:linear-gradient(#2c2a1c,#14130a);white-space:nowrap;
+  text-shadow:0 0 8px rgba(255,220,120,.35)}
+/* 1~4구역 편성 현황 바 — 커맨드 카드(구역 탭) 위 */
+#formBar{display:flex;gap:3px;flex:0 0 auto}
+.fchip{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;gap:3px;padding:2px 3px;
+  font-size:10px;font-weight:800;color:#c9d8e6;background:linear-gradient(#1b2735,#0d151e);
+  border:1px solid #35506a;border-radius:2px;cursor:pointer;white-space:nowrap;line-height:1.15;overflow:hidden}
+.fchip b{font-weight:900;color:#ffe2a6;letter-spacing:-.2px;flex:0 0 auto}
+.fchip i{font-style:normal;font-size:9px;color:#9fb4c7;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.fchip:hover{border-color:#6f93b3}
+.fchip.on{border-color:#ffd27a;color:#fff0cf;background:linear-gradient(#3d3320,#1e180c);
+  box-shadow:0 0 10px rgba(255,200,110,.35);animation:fchipPulse 1.2s infinite alternate}
+.fchip.on i{color:#ffe9b8}
+.fchip.done{border-color:#4fae6e;background:linear-gradient(#16301f,#0b1a11)}
+.fchip.done b{color:#b6ffd0}
+.fchip.done i{color:#8cffc0}
+.fchip.locked{opacity:.6}
+@keyframes fchipPulse{from{box-shadow:0 0 4px rgba(255,200,110,.2)}to{box-shadow:0 0 12px rgba(255,200,110,.55)}}
+#cmdTabs.zoneTabs .ctab{font-size:9.5px;letter-spacing:-.2px;padding:3px 0;font-weight:800}
+body.mobile-land .fchip{font-size:9px;padding:2px 2px;gap:2px}
+body.mobile-land .fchip i{font-size:8px}
+body.mobile-land #cmdTabs.zoneTabs .ctab{font-size:9.5px;padding:3px 0}
+body.mobile-land .zoneBadge{display:none}
+@media (max-width:760px){ #zoneBadge{display:none} .fchip{font-size:9px;padding:2px 2px} }
 
 /* =========================================================================
    실시간 채팅 (#chatPanel) — PC 하단 콘솔 선택정보 오른쪽 / 모바일 가로·좁은 화면 드로어
