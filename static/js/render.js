@@ -13,6 +13,7 @@ const EXIT_PT = [MAP.EXIT[0] + 0.5, MAP.EXIT[1] + 0.5];
 
 const Renderer = (() => {
   let cv = null, ctx = null, cw = 0, ch = 0, dpr = 1;
+  let dprCap = 2, qChanged = 0, qSlow = 0, qFast = 0;   // 적응형 해상도
   let camX = MAP.ZW / 2, camY = MAP.ZH / 2, zoomF = 1;
   let fx = [], texts = [], parts = [];
   let hover = { x: -1, y: -1, ok: false };
@@ -28,6 +29,36 @@ const Renderer = (() => {
     resize();
     window.addEventListener('resize', resize);
     window.addEventListener('orientationchange', () => setTimeout(resize, 220));
+  }
+
+  let bgPattern = null, bgCache = null, bgKey = '';
+  function drawSpaceBg(camXv, camYv) {
+    const key = Math.round(camXv * 0.2) + ':' + Math.round(camYv * 0.2) + ':' + cw + ':' + ch;
+    if (!bgCache) { bgCache = document.createElement('canvas'); }
+    if (bgCache.width !== Math.round(cw * dpr) || bgCache.height !== Math.round(ch * dpr)) {
+      bgCache.width = Math.round(cw * dpr); bgCache.height = Math.round(ch * dpr);
+      bgKey = '';
+    }
+    if (key === bgKey) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(bgCache, 0, 0);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return;
+    }
+    const g = bgCache.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, cw, ch);
+    if (!bgPattern && backdrop) bgPattern = g.createPattern(backdrop, 'repeat');
+    if (bgPattern) {
+      g.save();
+      g.translate((-camXv * 0.2) % 256, (-camYv * 0.2) % 256);
+      g.fillStyle = bgPattern; g.fillRect(-256, -256, cw + 512, ch + 512);
+      g.restore();
+    } else { g.fillStyle = '#04060c'; g.fillRect(0, 0, cw, ch); }
+    bgKey = key;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(bgCache, 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
   function buildBackdrop() {
@@ -54,13 +85,26 @@ const Renderer = (() => {
 
   function resize() {
     // offsetWidth/offsetHeight = 레이아웃 크기 (body 회전(가로 강제) 변환에 영향받지 않는다)
-    dpr = Math.min(2, window.devicePixelRatio || 1);
+    dpr = Math.min(dprCap, window.devicePixelRatio || 1);
     cw = Math.max(280, cv.offsetWidth || window.innerWidth);
     ch = Math.max(200, cv.offsetHeight || window.innerHeight);
     cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     if (!userZoomed) { zoomF = autoZoom(); clampCam(); }
+  }
+
+  /** 적응형 해상도 — 수백 기 물량에서 프레임이 떨어지면 백킹 스토어를 낮춰 60fps 를 지킨다 */
+  function adaptQuality(fps, mobs) {
+    const now = performance.now();
+    if (now - qChanged < 2200) return;
+    if ((mobs > 90 || fps < 44) && fps > 0 && fps < 50 && dprCap > 1) {
+      qSlow++;
+      if (qSlow >= 2) { dprCap = 1; qSlow = 0; qFast = 0; qChanged = now; resize(); }
+    } else if (fps > 56 && dprCap < 2) {
+      qFast++;
+      if (qFast >= 6) { dprCap = 1.6; qFast = 0; qSlow = 0; qChanged = now; resize(); }
+    } else { qSlow = 0; qFast = 0; }
   }
 
   function clampCam() {
@@ -92,7 +136,27 @@ const Renderer = (() => {
   function worldToScreen(wx, wy) { return { x: (wx - camX) * zoomF + cw / 2, y: (wy - camY) * zoomF + ch / 2, z: zoomF }; }
 
   // ---------------------------------------------------------------- fx
+  const FX_MAX = 220, PART_MAX = 420, TEXT_MAX = 90;
+  function capPush(arr, max) { if (arr.length > max) arr.splice(0, arr.length - max); }
+
   function addFx(e) {
+    if (e.k === 'afall') {
+      // 길막 유닛이 부서졌다 — 사망 모션 + 파편
+      fx.push({ k: 'adeath', x: e.x * 32, y: e.y * 32, t: 0, dur: 0.6, uk: e.uk });
+      burst(e.x * 32, e.y * 32 - 8, '#7fd8ff', 14);
+      burst(e.x * 32, e.y * 32 - 8, '#ffffff', 6);
+      SFX.play('die', { v: 0.8 });
+      capPush(fx, FX_MAX);
+      return;
+    }
+    if (e.k === 'push') {
+      fx.push({ k: 'scan', t: 0, dur: 0.9 });
+      shake = Math.max(shake, 0.24);
+      SFX.play('scan');
+      return;
+    }
+    if (e.k === 'dedupe') return;
+    if (e.k === 'speed') return;
     if (e.k === 'sh') {
       const x0 = e.x * 32, y0 = e.y * 32, x1 = e.tx * 32, y1 = e.ty2 * 32;
       const w = e.w;
@@ -103,10 +167,15 @@ const Renderer = (() => {
       else if (w === 'unit' || w === 'cannon') fx.push({ k: 'bolt', x0, y0: y0 - 10, x1, y1: y1 - 8, t: 0, dur: 0.1 });
       else fx.push({ k: 'spark', x: x1, y: y1, t: 0, dur: 0.24, col: '#ffb347' });
     } else if (e.k === 'hit') {
-      texts.push({ k: 'dmg', x: e.x * 32, y: e.y * 32 - 16, txt: String(e.d), t: 0, dur: 0.5, col: e.sh ? '#9fe4ff' : '#ffe9a8' });
+      // 피해 숫자는 화면이 복잡해지므로 일부만 (수백 기 전투에서도 60fps)
+      if (texts.length < TEXT_MAX && (e.c || e.ia || Math.random() < 0.45)) {
+        texts.push({ k: 'dmg', x: e.x * 32, y: e.y * 32 - 16, txt: String(e.d), t: 0, dur: 0.5,
+          col: e.c ? '#ffd24a' : e.ia ? '#9fe4ff' : e.sh ? '#9fe4ff' : '#ffe9a8', big: e.c ? 1 : 0 });
+      }
       fx.push({ k: 'spark', x: e.x * 32, y: e.y * 32, t: 0, dur: 0.16, col: e.sh ? '#b8ecff' : '#ffd27a' });
-      if (Math.random() < 0.55) burst(e.x * 32, e.y * 32 - 6, '#ff8a2c', 3);
+      if (Math.random() < 0.3) burst(e.x * 32, e.y * 32 - 6, '#ff8a2c', 2);
     } else if (e.k === 'boom') {
+      capPush(fx, FX_MAX);
       const storm = e.st === 'storm';
       const scarab = e.st === 'scarab';
       fx.push({ k: 'boom', x: e.x * 32, y: e.y * 32, r: e.r * 32 * (scarab ? 1.15 : 1), t: 0, dur: storm ? 0.55 : 0.4,
@@ -147,28 +216,22 @@ const Renderer = (() => {
   }
 
   function burst(x, y, col, n) {
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < n && parts.length < PART_MAX; i++) {
       const a = Math.random() * Math.PI * 2, sp = 40 + Math.random() * 130;
       parts.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30, t: 0, life: 0.35 + Math.random() * 0.35,
         col: i % 4 === 0 ? '#ffdf8a' : col, r: 1 + Math.random() * 2.2 });
     }
-    if (parts.length > 600) parts.splice(0, parts.length - 600);
+    if (parts.length > PART_MAX) parts.splice(0, parts.length - PART_MAX);
   }
 
   // ---------------------------------------------------------------- draw
   function draw(state, now, dt) {
     const t = now;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    const pattern = ctx.createPattern(backdrop, 'repeat');
-    if (pattern) {
-      ctx.save();
-      const px = (-camX * 0.2) % 256, py = (-camY * 0.2) % 256;
-      ctx.translate(px, py);
-      ctx.fillStyle = pattern; ctx.fillRect(-256, -256, cw + 512, ch + 512);
-      ctx.restore();
-    } else { ctx.fillStyle = '#04060c'; ctx.fillRect(0, 0, cw, ch); }
+    const many = (state.me && state.me.monsters ? state.me.monsters.length : 0) > 90;
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = many ? 'low' : 'high';
     clampCam();
+    drawSpaceBg(camX, camY);
 
     const z = zoomF;
     const sx = shake > 0 ? (Math.random() - 0.5) * shake * 10 : 0;
@@ -180,9 +243,14 @@ const Renderer = (() => {
     ctx.scale(z, z);
     ctx.translate(-camX, -camY);
 
+    const PF = window.__prof ? performance.now() : 0;
+    const mark = (k) => { if (window.__prof) { const n = performance.now(); window.__prof[k] = (window.__prof[k] || 0) + (n - (window.__prof.last || n)); window.__prof.last = n; } };
+    if (window.__prof) window.__prof.last = PF;
     const terrain = ART.terrain();
     if (terrain) ctx.drawImage(terrain, 0, 0, MAP.ZW, MAP.ZH);
+    mark('terrain');
     if (state.path) ART.drawPath(ctx, state.path, t);
+    mark('path');
 
     const me = state.me;
     ART.drawEntrance(ctx, SPAWN_PT[0] * 32, SPAWN_PT[1] * 32, t);
@@ -210,29 +278,46 @@ const Renderer = (() => {
       ctx.restore();
     }
 
-    // 아군 유닛 (밝은 플랫폼 위)
+    mark('base');
+    // 화면 밖은 그리지 않는다 — 수백 기 물량에서도 60fps 유지
+    const halfW = cw / 2 / z, halfH = ch / 2 / z;
+    const vL = (camX - halfW) * 32 - 72, vR = (camX + halfW) * 32 + 72;
+    const vT = (camY - halfH) * 32 - 90, vB = (camY + halfH) * 32 + 60;
+    const nowMs = performance.now();
+    // 아군 유닛 (플랫폼 + 통로 위 길막)
     const allies = me ? (me.units || []) : [];
     allies.sort((a, b) => a.y - b.y);
-    const nowMs = performance.now();
     for (const u of allies) {
+      const ux = u.x * 32, uy = u.y * 32;
+      if (ux < vL || ux > vR || uy < vT || uy > vB) continue;
       const rc = u.shotT ? Math.max(0, 1 - (nowMs - u.shotT) / 170) : 0;
       // 발밑의 옅은 청록 링 — 적(붉은 통로)과 아군(플랫폼)을 한눈에 구분
       ctx.save();
-      ctx.strokeStyle = 'rgba(110,240,225,0.55)'; ctx.lineWidth = 1.3;
-      ctx.beginPath(); ctx.ellipse(u.x * 32, u.y * 32 + 3.5, 10.5, 4.6, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = 'rgba(110,240,225,0.5)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.ellipse(ux, uy + 3.5, 10.5, 4.6, 0, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
-      ART.drawAlly(ctx, u.key, u.x * 32, u.y * 32, t, u.aim, rc);
+      ART.drawAlly(ctx, u.key, ux, uy, t, u.aim, rc);
+      // 아군 체력바 — 길막 유닛이 얼마나 버티는지 한눈에
+      if (u.hp != null && u.hp < 0.999) {
+        const bw = 20, by = uy - 24;
+        ctx.fillStyle = 'rgba(0,0,0,0.72)'; ctx.fillRect(ux - bw / 2 - 0.5, by - 0.5, bw + 1, 4);
+        ctx.fillStyle = u.hp > 0.5 ? '#6ff58f' : u.hp > 0.25 ? '#ffd76a' : '#ff7a6a';
+        ctx.fillRect(ux - bw / 2, by, bw * Math.max(0, Math.min(1, u.hp)), 3);
+      }
       if (state.sel && state.sel.kind === 'unit' && state.sel.id === u.id) drawSelection(u, t, 'unit');
     }
-    // 몬스터 — 통로 폭 전체에 퍼진 실제 위치로 그린다
+    mark('allies');
+    // 몬스터 — 통로 폭 전체에 퍼진 실제 위치로 그린다 (보스는 크게)
     const ms = (me && me.monsters ? me.monsters.slice() : []);
     ms.sort((a, b) => (a.dispY || 0) - (b.dispY || 0));
     for (const m of ms) {
       const mwx = (m.dispX != null ? m.dispX : SPAWN_PT[0]) * 32;
       const mwy = (m.dispY != null ? m.dispY : SPAWN_PT[1]) * 32;
+      if (mwx < vL || mwx > vR || mwy < vT || mwy > vB) continue;
       const dirX = (m.faceX || 0) < -0.01 ? -1 : 1;
       const phase = (m.ph || 0) + (m.id || 0) * 0.37;
-      ART.drawMonster(ctx, m.ti, mwx, mwy, t, phase, m.hp, 1, dirX, !!m.att);
+      const barHp = (many && !(m.sc > 1.05)) ? 1 : m.hp;
+      ART.drawMonster(ctx, m.ti, mwx, mwy, t, phase, barHp, m.sc || 1, dirX, m.att === 1 || m.att === 2);
     }
 
     // 정비 시간: 입구에 다음 스테이지 대표 적 미리보기(반투명 예고)
@@ -241,8 +326,10 @@ const Renderer = (() => {
     if (state.buildMode != null) drawBuildGrid(state);
     if (state.buildMode != null && hover.x >= 0) drawGhost(state, t);
 
+    mark('monsters');
     drawFx(t, dt);
     ctx.restore();
+    mark('fx');
 
     if (leakFlash > 0) {
       leakFlash = Math.max(0, leakFlash - dt * 1.6);
@@ -274,7 +361,7 @@ const Renderer = (() => {
     ctx.setLineDash([]);
     // 반투명 대표 적
     ctx.globalAlpha = 0.62 + pulse * 0.22;
-    ART.drawMonster(ctx, nx.ti, bx, by + 2, t, (t * 6) % 8, 1, 1.12, 1, false);
+    ART.drawMonster(ctx, nx.ti, bx, by + 2, t, (t * 6) % 8, 1, nx.boss ? 1.9 : 1.12, 1, false);
     ctx.restore();
   }
 
@@ -288,13 +375,23 @@ const Renderer = (() => {
           if (!mask[y] || !mask[y][x]) continue;
           if (state.myUnitsAt && state.myUnitsAt.has(x + ',' + y)) continue;
           const px = x * 32, py = y * 32;
-          // 배치 전용 플랫폼 타일: 밝은 청록 강조 + 모서리 브래킷 (적 트랙과 확실히 구분)
-          ctx.fillStyle = `rgba(90,235,220,${0.14 * pulse + 0.06})`;
-          ctx.fillRect(px + 1.5, py + 1.5, 29, 29);
-          ctx.strokeStyle = `rgba(130,250,235,${0.55 * pulse + 0.2})`;
-          ctx.lineWidth = 1.1;
-          ctx.strokeRect(px + 2, py + 2, 28, 28);
-          ctx.strokeStyle = 'rgba(200,255,250,0.85)'; ctx.lineWidth = 1.8; ctx.lineCap = 'butt';
+          // 통로 위(길막 자리)는 주황, 플랫폼은 청록 — 어디에 세우면 길을 막는지 바로 보인다
+          const lane = !!(state.walkable && state.walkable[y] && state.walkable[y][x]);
+          if (lane) {
+            ctx.fillStyle = `rgba(255,170,80,${0.13 * pulse + 0.05})`;
+            ctx.fillRect(px + 1.5, py + 1.5, 29, 29);
+            ctx.strokeStyle = `rgba(255,205,130,${0.5 * pulse + 0.18})`;
+            ctx.lineWidth = 1.1;
+            ctx.strokeRect(px + 2, py + 2, 28, 28);
+          } else {
+            ctx.fillStyle = `rgba(90,235,220,${0.14 * pulse + 0.06})`;
+            ctx.fillRect(px + 1.5, py + 1.5, 29, 29);
+            ctx.strokeStyle = `rgba(130,250,235,${0.55 * pulse + 0.2})`;
+            ctx.lineWidth = 1.1;
+            ctx.strokeRect(px + 2, py + 2, 28, 28);
+          }
+          ctx.strokeStyle = lane ? 'rgba(255,235,205,0.85)' : 'rgba(200,255,250,0.85)';
+          ctx.lineWidth = 1.8; ctx.lineCap = 'butt';
           const c = 5;
           for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
             const cx = px + (dx > 0 ? 3.5 : 28.5), cy = py + (dy > 0 ? 3.5 : 28.5);
@@ -414,6 +511,15 @@ const Renderer = (() => {
         ctx.globalAlpha = 1;
       } else if (e.k === 'death') {
         ART.deathDraw(ctx, e.ti, e.x, e.y, k, e.dir || 1);
+      } else if (e.k === 'adeath') {
+        const ti = typeof ART.mtypeIndex === 'function' ? ART.mtypeIndex(e.uk) : -1;
+        if (ti >= 0) ART.deathDraw(ctx, ti, e.x, e.y, k, 1);
+        else {
+          ctx.globalAlpha = (1 - k) * 0.8;
+          ctx.strokeStyle = '#7fd8ff'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(e.x, e.y - 8, 6 + k * 16, 0, 7); ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
       } else if (e.k === 'dust') {
         ctx.globalAlpha = (1 - k) * 0.7;
         ctx.strokeStyle = '#9fb4c6'; ctx.lineWidth = 2;
@@ -458,8 +564,9 @@ const Renderer = (() => {
       if (d.t >= d.dur) { texts.splice(i, 1); continue; }
       const k = d.t / d.dur;
       ctx.globalAlpha = k < 0.15 ? k / 0.15 : 1 - Math.max(0, (k - 0.6) / 0.4);
-      ctx.font = 'bold 12px monospace';
+      ctx.font = d.big ? 'bold 15px monospace' : 'bold 12px monospace';
       ctx.textAlign = 'center';
+      if (d.big) { ctx.fillStyle = '#3a1a00'; ctx.fillText(d.txt + '!', d.x + 1, d.y - k * 22 + 1); ctx.fillStyle = d.col; ctx.fillText(d.txt + '!', d.x, d.y - k * 22); ctx.globalAlpha = 1; continue; }
       ctx.fillStyle = '#000'; ctx.fillText(d.txt, d.x + 1, d.y - k * 22 + 1);
       ctx.fillStyle = d.col; ctx.fillText(d.txt, d.x, d.y - k * 22);
       ctx.globalAlpha = 1;
@@ -474,7 +581,7 @@ const Renderer = (() => {
   function clearHover() { hover.x = -1; hover.y = -1; }
 
   return {
-    init, resize, draw, pan, zoomAt, focusCenter, screenToWorld, worldToScreen,
+    init, resize, draw, pan, zoomAt, focusCenter, screenToWorld, worldToScreen, adaptQuality,
     addFx, burst, putHover, clearHover,
     get hover() { return hover; },
     get camX() { return camX; }, set camX(v) { camX = v; clampCam(); },

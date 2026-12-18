@@ -153,6 +153,9 @@ const ART = (() => {
   }
   function usesSheet(key) { return SHEET[key] === true; }
 
+  /** 아군 유닛 key → MTYPES 인덱스 (사망 모션용, 없으면 -1) */
+  function mtypeIndex(key) { return MTYPES.indexOf(key); }
+
   function hasSprite(key) {
     const im = SPR[key];
     return !!(im && im.complete && im.naturalWidth > 0);
@@ -585,17 +588,30 @@ const ART = (() => {
     g.beginPath(); g.arc(x - r * 0.25, y - r * 0.25, r * 0.38, 0, TAU); g.fill();
   }
 
-  /** 부드러운 바닥 그림자(화면 좌표) */
-  function groundShadow(ctx, x, y, rx, ry, alpha) {
-    ctx.save();
-    const gr = ctx.createRadialGradient(x, y, rx * 0.08, x, y, rx);
+  /** 부드러운 바닥 그림자 — 캐시된 그림자 스프라이트를 늘려 그린다(수백 기 60fps) */
+  const _shadowCache = new Map();
+  function shadowSprite(rx, alpha) {
+    const key = (Math.round(rx) | 0) * 100 + Math.round(alpha * 20);
+    let cv = _shadowCache.get(key);
+    if (cv) return cv;
+    const R = Math.max(4, Math.round(rx));
+    const S = R * 2;
+    const c = document.createElement('canvas');
+    c.width = S; c.height = S;
+    const g = c.getContext('2d');
+    const gr = g.createRadialGradient(R, R, R * 0.08, R, R, R);
     gr.addColorStop(0, `rgba(0,0,0,${alpha})`);
     gr.addColorStop(0.55, `rgba(0,0,0,${alpha * 0.55})`);
     gr.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = gr;
-    ctx.save(); ctx.translate(x, y); ctx.scale(1, ry / rx);
-    ctx.beginPath(); ctx.arc(0, 0, rx, 0, TAU); ctx.fill(); ctx.restore();
-    ctx.restore();
+    g.fillStyle = gr;
+    g.beginPath(); g.arc(R, R, R, 0, TAU); g.fill();
+    _shadowCache.set(key, c);
+    return c;
+  }
+  function groundShadow(ctx, x, y, rx, ry, alpha) {
+    if (rx < 3) return;
+    const cv = shadowSprite(rx, alpha);
+    ctx.drawImage(cv, x - rx, y - ry, rx * 2, ry * 2);
   }
 
   function blit(ctx, cv, x, y, w, h, flip) {
@@ -891,14 +907,11 @@ const ART = (() => {
     // 2) 중앙 흐르는 에너지 점선 (방향 흐름)
     ctx.setLineDash([5, 13]);
     ctx.lineDashOffset = -((time * 34) % 18);
-    ctx.save();
-    ctx.shadowColor = 'rgba(255,190,90,0.7)'; ctx.shadowBlur = 6;
-    ctx.strokeStyle = 'rgba(255,205,130,0.85)'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(255,214,150,0.9)'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
     trace(); ctx.stroke();
-    ctx.restore();
     ctx.setLineDash([]);
     // 3) 방향 화살표
-    for (let i = 2; i < P.length - 1; i += 4) {
+    for (let i = 3; i < P.length - 1; i += 7) {
       const [ax, ay] = P[i], [bx, by] = P[i + 1];
       const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1;
       const ux = dx / L, uy = dy / L;
@@ -986,7 +999,7 @@ const ART = (() => {
   function blitSprite(ctx, img, x, y, w, h, flip, rot, sc) {
     ctx.save();
     ctx.translate(x, y);
-    if (rot) ctx.rotate(rot);
+    if (rot && (rot > 0.013 || rot < -0.013)) ctx.rotate(rot);
     const k = sc || 1;
     if (flip) ctx.scale(-k, k); else ctx.scale(k, k);
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
@@ -1989,10 +2002,8 @@ const ART = (() => {
       const bx = x - bw / 2, by = y - h - 5 + bob;
       ctx.fillStyle = 'rgba(0,0,0,0.78)'; ctx.fillRect(bx - 1, by - 1, bw + 2, 5);
       const r = Math.max(0, Math.min(1, hpRatio));
-      const cg = ctx.createLinearGradient(0, by, 0, by + 3);
-      const col = r > 0.6 ? ['#8dffa4', '#2fb84e'] : r > 0.3 ? ['#ffe27a', '#d69a1e'] : ['#ff8a7a', '#d63a2e'];
-      cg.addColorStop(0, col[0]); cg.addColorStop(1, col[1]);
-      ctx.fillStyle = cg; ctx.fillRect(bx, by, bw * r, 3);
+      ctx.fillStyle = r > 0.6 ? '#59e07b' : r > 0.3 ? '#ffd24a' : '#ff6a58';
+      ctx.fillRect(bx, by, bw * r, 3);
       ctx.strokeStyle = 'rgba(170,230,255,0.3)'; ctx.lineWidth = 1;
       ctx.strokeRect(bx - 0.5, by - 0.5, bw + 1, 4);
     }
@@ -2772,7 +2783,7 @@ const ART = (() => {
     drawEntrance, drawPath, drawAlly, drawCreepPulse,
     drawWire, drawCmdIcon, towerSprite, deathDraw, MSPR, MTYPES, TOWER_NAMES, MCOLOR,
     SPR_KEYS, hasSprite, spritesReady, allySize,
-    sprBaseFace, faceOf, flipFor, animFrames, animIdx, animsReady, ANIM_CFG,
+    sprBaseFace, faceOf, flipFor, animFrames, animIdx, animsReady, ANIM_CFG, mtypeIndex,
     ANIM_SHEET, sheetKeys, sheetReady, usesSheet,
     terrain: () => terrain, terrainMini: () => terrainMini,
     raceOf: (ti) => (MSPR[MTYPES[ti]] ? MSPR[MTYPES[ti]].race : 'zerg'),

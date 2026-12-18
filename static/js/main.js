@@ -42,7 +42,7 @@ const G = {
       if (me.m < s.cost) { HUD.toast('미네랄이 부족합니다', 'warn'); SFX.play('err'); return; }
       G.buildMode = { kind: 'unit', key: c.key, name: s.name, range: s.range, cost: s.cost, desc: s.desc };
       G.sel = null;
-      HUD.hint(`${s.name} (${s.cost} 미네랄) — 밝은 플랫폼 타일을 선택하세요`, false);
+      HUD.hint(`${s.name} (${s.cost} 미네랄) — 통로(주황)에 세우면 길막 · 플랫폼(청록)은 딜러 자리`, false);
       SFX.play('unit', { key: c.key });
       return;
     }
@@ -75,11 +75,29 @@ const G = {
       if (!u) return;
       const s = HUD.SHOP_INFO.find(q => q.key === u.key) || {};
       G.buildMode = { kind: 'move', id: u.id, key: u.key, name: s.name || u.key, range: s.range || 3 };
-      HUD.hint(`${s.name || u.key} 재배치 — 옮길 빈 플랫폼 타일을 선택하세요`, false);
+      HUD.hint(`${s.name || u.key} 재배치 — 옮길 빈 타일(통로 포함)을 선택하세요`, false);
       SFX.play('chat');
       return;
     }
     if (c.k === 'up') { Net.send({ t: 'up', kind: c.kind }); SFX.play('upgrade'); return; }
+    if (c.k === 'speed') {
+      Net.send({ t: 'speed', v: c.v || 1 });
+      Net.send({ t: 'ping' });
+      HUD.toast('배속 ' + (c.v || 1) + 'x', '');
+      return;
+    }
+    if (c.k === 'push') {
+      if (!alive) { HUD.toast('게임 중에만 사용할 수 있습니다', 'warn'); return; }
+      Net.send({ t: 'push' });
+      return;
+    }
+    if (c.k === 'dedupe') {
+      if (!alive) { HUD.toast('게임 중에만 사용할 수 있습니다', 'warn'); return; }
+      // 선택한 유닛이 있으면 그 종류만, 없으면 전체 중복 정리
+      const key = (G.sel && G.sel.kind === 'unit' && (G.me.units || []).find(q => q.id === G.sel.id) || {}).key;
+      Net.send({ t: 'dedupe', key: key || null, keep: 2 });
+      return;
+    }
   },
 };
 
@@ -117,19 +135,20 @@ function applySnapshot(snap) {
     const old = G.me || { units: [], monsters: [] };
     const oldUnits = new Map((old.units || []).map(u => [u.id, u]));
     const units = (np.un || []).map(u => {
-      const [id, si, x, y, kills] = u;
+      const [id, si, x, y, kills, hp] = u;
       const ou = oldUnits.get(id) || {};
-      return { id, key: SHOP_KEYS[si] || 'zergling', x, y, kills, aim: ou.aim != null ? ou.aim : -1.2,
+      return { id, key: SHOP_KEYS[si] || 'zergling', x, y, kills, hp: hp == null ? 1 : hp,
+        aim: ou.aim != null ? ou.aim : -1.2,
         range: (HUD.SHOP_INFO[si] || {}).range || 2 };
     });
     const cur = new Map((old.monsters || []).map(m => [m.id, m]));
     const list = [];
     const nowMs = performance.now();
     for (const mo of (np.mo || [])) {
-      const [id, ti, x, y, hp, att] = mo;
+      const [id, ti, x, y, hp, att, sc] = mo;
       let m = cur.get(id);
       if (!m) {
-        m = { id, ti, x, y, dispX: x, dispY: y, vx: 0, vy: 0, hp, att: att || 0, ph: Math.random() * 6, faceX: 1, st: nowMs };
+        m = { id, ti, x, y, dispX: x, dispY: y, vx: 0, vy: 0, hp, att: att || 0, sc: sc || 1, ph: Math.random() * 6, faceX: 1, st: nowMs };
       } else {
         // 서버 위치 갱신 → 이동 속도 추정(클라이언트 보간·좌우 반전용)
         const dtS = Math.max(0.05, (nowMs - (m.st || nowMs)) / 1000);
@@ -144,6 +163,7 @@ function applySnapshot(snap) {
     G.me = {
       i: np.i, n: np.n, r: np.r, c: np.c, l: np.l, lm: np.lm || 1000, k: np.k, m: np.m, civ: np.civ,
       wv: np.wv, bw: np.bw, al: np.al, st: np.st, wp: np.wp, ar: np.ar || 0, ad: np.ad,
+      cr: np.cr || 0, lk: np.lk || 0, sp: np.sp || 1, blk: np.blk || 0, pc: np.pc || 0,
       tv: np.tv, rem: np.rem, ov: np.ov, vic: np.vic,
       au: np.au || 0, rdy: np.rdy || 0,
       units, monsters: list,
@@ -211,6 +231,25 @@ function handleEvent(ev) {
       break;
     case 'move':
       Renderer.addFx({ k: 'upg', x: ev.x, y: ev.y });
+      break;
+    case 'afall':
+      Renderer.addFx(ev);
+      G._fallN = (G._fallN || 0) + 1;
+      if (performance.now() - (G._fallT || 0) > 2600) {
+        G._fallT = performance.now();
+        HUD.toast(`앞줄 유닛이 부서졌습니다 (${G._fallN}기) — 재배치하세요`, 'warn');
+        G._fallN = 0;
+      }
+      break;
+    case 'push':
+      HUD.toast(`강제 정리 — 적 ${ev.n}기를 통로 위로 펼쳤습니다`, 'good');
+      break;
+    case 'dedupe':
+      HUD.toast(`중복 정리 — ${ev.n}기 판매 (+${ev.m} 미네랄)`, 'good');
+      SFX.play('sell');
+      break;
+    case 'speed':
+      HUD.toast(`배속 ${ev.v}x`, '');
       break;
     case 'leak': {
       Renderer.addFx(ev);
@@ -362,7 +401,7 @@ const Input = (() => {
         if (c) G.doCommand(c);
         e.preventDefault(); return;
       }
-      const single = { z: 'weapon', x: 'armor', c: 'adrenal', s: 'sell', m: 'move' };
+      const single = { z: 'weapon', x: 'armor', c: 'adrenal', v: 'crit', b: 'luck', s: 'sell', m: 'move' };
       if (k in single) {
         const v = single[k];
         if (v === 'sell') G.doCommand({ k: 'sell' });
@@ -371,6 +410,7 @@ const Input = (() => {
         e.preventDefault();
         return;
       }
+      if (k === 'p' && G.phase === 'play') { G.doCommand({ k: 'push' }); e.preventDefault(); return; }
       if ((k === ' ' || k === 'enter') && G.phase === 'play' && !G.waveActive && G.me && G.me.al) {
         G.doCommand({ k: 'start' });
         e.preventDefault();
@@ -434,11 +474,12 @@ const Input = (() => {
     let ok = true, why = '';
     const inb = gx >= 0 && gy >= 0 && gx < MAP_GX && gy < MAP_GY;
     const onPath = inb && G.walkable && G.walkable[gy] && G.walkable[gy][gx] && !(G.buildable && G.buildable[gy] && G.buildable[gy][gx]);
+    const atEntrance = inb && ((gx === MAP.SPAWN[0] && gy === MAP.SPAWN[1]) || (gx === MAP.EXIT[0] && gy === MAP.EXIT[1]));
     if (!inb) { ok = false; why = '맵 밖입니다'; }
     else if (G.buildMode.kind === 'unit' || G.buildMode.kind === 'move') {
       const own = G.buildMode.kind === 'move' ? (G.me && (G.me.units || []).find(u => u.id === G.buildMode.id)) : null;
       const ownKey = own ? Math.floor(own.x) + ',' + Math.floor(own.y) : '';
-      if (onPath) { ok = false; why = '적 이동 통로에는 배치할 수 없습니다 — 밝은 플랫폼 타일을 고르세요'; }
+      if (atEntrance) { ok = false; why = '입구·코어 바로 위에는 세울 수 없습니다'; }
       else if (!G.buildable || !G.buildable[gy] || !G.buildable[gy][gx]) { ok = false; why = '배치할 수 없는 지형입니다'; }
       else if (G.myUnitsAt.has(gx + ',' + gy) && (gx + ',' + gy) !== ownKey) { ok = false; why = '이미 유닛이 있습니다'; }
       else if (G.buildMode.kind === 'unit' && G.me && G.me.m < G.buildMode.cost) { ok = false; why = '미네랄이 부족합니다'; }
@@ -446,7 +487,9 @@ const Input = (() => {
       ok = false; why = '배치할 수 없습니다';
     }
     h.ok = ok;
-    HUD.hint(ok ? `${G.buildMode.name} — 클릭/터치로 배치` : why, !ok);
+    HUD.hint(ok ? (onPath ? `${G.buildMode.name} — 통로 위 배치 · 적을 막습니다 (길막)`
+                            : `${G.buildMode.name} — 클릭/터치로 배치`)
+                 : why, !ok);
   }
 
   function tap(e) {
@@ -475,8 +518,8 @@ const Input = (() => {
         }
         if (found) { tx = found.x; ty = found.y; }
       }
-      const onPath = G.walkable && G.walkable[ty] && G.walkable[ty][tx] && !(G.buildable && G.buildable[ty] && G.buildable[ty][tx]);
-      if (onPath) { HUD.toast('적 이동 통로에는 배치할 수 없습니다 — 밝은 플랫폼 타일!', 'warn'); SFX.play('err'); return; }
+      const atEnt = (tx === MAP.SPAWN[0] && ty === MAP.SPAWN[1]) || (tx === MAP.EXIT[0] && ty === MAP.EXIT[1]);
+      if (atEnt) { HUD.toast('입구·코어 바로 위에는 세울 수 없습니다', 'warn'); SFX.play('err'); return; }
       if (!ok(tx, ty)) { HUD.toast('여기에는 놓을 수 없습니다', 'warn'); SFX.play('err'); return; }
       if (G.buildMode.kind === 'unit') {
         if (G.myUnitsAt.has(tx + ',' + ty)) { HUD.toast('이미 유닛이 있습니다', 'warn'); SFX.play('err'); return; }
@@ -528,6 +571,7 @@ function loop(ts) {
   if (!G._fpsT || t - G._fpsT > 0.5) {
     G._fps = Math.round((G._frames || 0) / (t - (G._fpsT || t - 0.5)));
     G._fpsT = t; G._frames = 0; debugPanel();
+    Renderer.adaptQuality(G._fps, G.me && G.me.monsters ? G.me.monsters.length : 0);
   }
   requestAnimationFrame(loop);
 }

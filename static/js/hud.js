@@ -11,33 +11,33 @@ const HUD = (() => {
   const STYLE_NAME = { single: '단일', splash: '광역', line: '직선 관통', storm: '사이오닉 스톰', scarab: '스캐럽 폭발' };
   // 서버 sim.SHOP 과 같은 순서 · 같은 비용
   const SHOP_INFO = [
-    { key: 'zergling', name: '저글링', cost: 35, dmg: 10, cd: 0.65, range: 2.6, air: false, style: 'single', tier: 1, desc: '값싼 근접 요원 · 빠른 연타' },
-    { key: 'marine', name: '마린', cost: 45, dmg: 11, cd: 0.55, range: 4.4, air: true, style: 'single', tier: 1, desc: '지상/공중 사격 · 가성비 기본병' },
-    { key: 'zealot', name: '질럿', cost: 70, dmg: 22, cd: 0.85, range: 2.8, air: false, style: 'single', tier: 1, desc: '근접 쌍수 사이오닉 블레이드' },
-    { key: 'firebat', name: '파이어뱃', cost: 105, dmg: 20, cd: 0.85, range: 3.0, air: false, style: 'splash', tier: 1, desc: '근접 화염 스플래시' },
-    { key: 'vulture', name: '벌쳐', cost: 110, dmg: 18, cd: 0.50, range: 4.0, air: false, style: 'single', tier: 2, desc: '초고속 연사 레이서' },
-    { key: 'hydralisk', name: '히드라리스크', cost: 140, dmg: 20, cd: 0.90, range: 4.6, air: true, style: 'single', tier: 2, desc: '지상/공중 모두 사격' },
-    { key: 'dragoon', name: '드라군', cost: 170, dmg: 34, cd: 1.10, range: 5.0, air: true, style: 'single', tier: 2, desc: '사거리 긴 플라즈마 포' },
-    { key: 'goliath', name: '골리앗', cost: 180, dmg: 24, cd: 0.60, range: 4.6, air: true, style: 'single', tier: 2, desc: '공중 대응 기계 병기' },
-    { key: 'ghost', name: '고스트', cost: 205, dmg: 48, cd: 1.25, range: 6.2, air: true, style: 'single', tier: 2, desc: '초장거리 저격' },
-    { key: 'mutalisk', name: '뮤탈리스크', cost: 220, dmg: 18, cd: 0.70, range: 4.0, air: true, style: 'splash', tier: 2, desc: '공중 연쇄 스플래시' },
-    { key: 'darktemplar', name: '다크 템플러', cost: 230, dmg: 60, cd: 0.80, range: 3.0, air: false, style: 'splash', tier: 2, desc: '근접 베기 · 소형 스플래시' },
-    { key: 'hightemplar', name: '하이 템플러', cost: 270, dmg: 42, cd: 1.80, range: 6.0, air: true, style: 'storm', tier: 2, desc: '사이오닉 스톰 — 넓은 범위 마법' },
-    { key: 'tank', name: '시즈 탱크', cost: 290, dmg: 68, cd: 2.00, range: 7.0, air: false, style: 'splash', tier: 3, desc: '초장거리 광역 포격' },
-    { key: 'lurker', name: '러커', cost: 255, dmg: 40, cd: 1.30, range: 4.6, air: false, style: 'line', tier: 3, desc: '직선 관통 가시' },
-    { key: 'reaver', name: '리버', cost: 340, dmg: 90, cd: 2.10, range: 6.5, air: false, style: 'scarab', tier: 3, desc: '스캐럽 강력 스플래시' },
-    { key: 'archon', name: '아콘', cost: 350, dmg: 52, cd: 0.90, range: 4.0, air: true, style: 'splash', tier: 3, desc: '플라즈마 광역' },
-    { key: 'guardian', name: '가디언', cost: 400, dmg: 75, cd: 2.00, range: 8.0, air: true, style: 'splash', tier: 3, desc: '초장거리 폭격' },
-    { key: 'torrasque', name: '토라스크', cost: 420, dmg: 85, cd: 1.20, range: 3.6, air: false, style: 'splash', tier: 3, desc: '거대 울트라 — 근접 학살' },
-    { key: 'rayner', name: '짐 레이너', cost: 560, dmg: 70, cd: 0.45, range: 6.0, air: true, style: 'single', tier: 4, desc: '테란 영웅 — 초고속 저격' },
-    { key: 'kerrigan', name: '케리건', cost: 660, dmg: 110, cd: 0.70, range: 5.0, air: true, style: 'splash', tier: 4, desc: '저그 여왕 — 광역 사이오닉' },
-    { key: 'battlecruiser', name: '배틀크루저', cost: 790, dmg: 120, cd: 1.40, range: 8.0, air: true, style: 'splash', tier: 4, desc: '테란 제독함 — 대함 폭격' },
+    { key: 'zergling', name: '저글링', cost: 35, dmg: 10, cd: 0.65, range: 2.6, air: false, style: 'single', hp: 70, armor: 0, tier: 1, desc: '값싼 근접 요원 · 빠른 연타' },
+    { key: 'marine', name: '마린', cost: 45, dmg: 11, cd: 0.55, range: 4.4, air: true, style: 'single', hp: 80, armor: 1, tier: 1, desc: '지상/공중 사격 · 가성비 기본병' },
+    { key: 'zealot', name: '질럿', cost: 70, dmg: 22, cd: 0.85, range: 2.8, air: false, style: 'single', hp: 180, armor: 2, tier: 1, desc: '근접 쌍수 사이오닉 블레이드' },
+    { key: 'firebat', name: '파이어뱃', cost: 105, dmg: 20, cd: 0.85, range: 3.0, air: false, style: 'splash', hp: 120, armor: 1, tier: 1, desc: '근접 화염 스플래시' },
+    { key: 'vulture', name: '벌쳐', cost: 110, dmg: 18, cd: 0.50, range: 4.0, air: false, style: 'single', hp: 90, armor: 1, tier: 2, desc: '초고속 연사 레이서' },
+    { key: 'hydralisk', name: '히드라리스크', cost: 140, dmg: 20, cd: 0.90, range: 4.6, air: true, style: 'single', hp: 110, armor: 1, tier: 2, desc: '지상/공중 모두 사격' },
+    { key: 'dragoon', name: '드라군', cost: 170, dmg: 34, cd: 1.10, range: 5.0, air: true, style: 'single', hp: 200, armor: 2, tier: 2, desc: '사거리 긴 플라즈마 포' },
+    { key: 'goliath', name: '골리앗', cost: 180, dmg: 24, cd: 0.60, range: 4.6, air: true, style: 'single', hp: 260, armor: 3, tier: 2, desc: '공중 대응 기계 병기' },
+    { key: 'ghost', name: '고스트', cost: 205, dmg: 48, cd: 1.25, range: 6.2, air: true, style: 'single', hp: 90, armor: 1, tier: 2, desc: '초장거리 저격' },
+    { key: 'mutalisk', name: '뮤탈리스크', cost: 220, dmg: 18, cd: 0.70, range: 4.0, air: true, style: 'splash', hp: 140, armor: 1, tier: 2, desc: '공중 연쇄 스플래시' },
+    { key: 'darktemplar', name: '다크 템플러', cost: 230, dmg: 60, cd: 0.80, range: 3.0, air: false, style: 'splash', hp: 130, armor: 2, tier: 2, desc: '근접 베기 · 소형 스플래시' },
+    { key: 'hightemplar', name: '하이 템플러', cost: 270, dmg: 42, cd: 1.80, range: 6.0, air: true, style: 'storm', hp: 100, armor: 1, tier: 2, desc: '사이오닉 스톰 — 넓은 범위 마법' },
+    { key: 'tank', name: '시즈 탱크', cost: 290, dmg: 68, cd: 2.00, range: 7.0, air: false, style: 'splash', hp: 320, armor: 4, tier: 3, desc: '초장거리 광역 포격' },
+    { key: 'lurker', name: '러커', cost: 255, dmg: 40, cd: 1.30, range: 4.6, air: false, style: 'line', hp: 160, armor: 2, tier: 3, desc: '직선 관통 가시' },
+    { key: 'reaver', name: '리버', cost: 340, dmg: 90, cd: 2.10, range: 6.5, air: false, style: 'scarab', hp: 260, armor: 3, tier: 3, desc: '스캐럽 강력 스플래시' },
+    { key: 'archon', name: '아콘', cost: 350, dmg: 52, cd: 0.90, range: 4.0, air: true, style: 'splash', hp: 260, armor: 2, tier: 3, desc: '플라즈마 광역' },
+    { key: 'guardian', name: '가디언', cost: 400, dmg: 75, cd: 2.00, range: 8.0, air: true, style: 'splash', hp: 240, armor: 3, tier: 3, desc: '초장거리 폭격' },
+    { key: 'torrasque', name: '토라스크', cost: 420, dmg: 85, cd: 1.20, range: 3.6, air: false, style: 'splash', hp: 600, armor: 5, tier: 3, desc: '거대 울트라 — 근접 학살' },
+    { key: 'rayner', name: '짐 레이너', cost: 560, dmg: 70, cd: 0.45, range: 6.0, air: true, style: 'single', hp: 500, armor: 4, tier: 4, desc: '테란 영웅 — 초고속 저격' },
+    { key: 'kerrigan', name: '케리건', cost: 660, dmg: 110, cd: 0.70, range: 5.0, air: true, style: 'splash', hp: 550, armor: 4, tier: 4, desc: '저그 여왕 — 광역 사이오닉' },
+    { key: 'battlecruiser', name: '배틀크루저', cost: 790, dmg: 120, cd: 1.40, range: 8.0, air: true, style: 'splash', hp: 800, armor: 5, tier: 4, desc: '테란 제독함 — 대함 폭격' },
   ];
   // 서버 sim.GACHA_COST 와 같은 비용
   const GACHA_COST = { unit: 90, adv: 160, hero: 250 };
-  const UPG_MAX = { weapon: 10, armor: 8, adrenal: 8 };
-  const UPG_BASE = { weapon: 100, armor: 110, adrenal: 120 };
-  const UPG_STEP = { weapon: 65, armor: 70, adrenal: 80 };
+  const UPG_MAX = { weapon: 10, armor: 8, adrenal: 8, crit: 8, luck: 6 };
+  const UPG_BASE = { weapon: 100, armor: 110, adrenal: 120, crit: 140, luck: 180 };
+  const UPG_STEP = { weapon: 65, armor: 70, adrenal: 80, crit: 95, luck: 120 };
   const GACHA_SHOW = {
     unit: ['marine', 'zergling', 'zealot', 'hydralisk', 'firebat', 'vulture'],
     adv: ['dragoon', 'mutalisk', 'goliath', 'ghost', 'darktemplar', 'hightemplar', 'marauder'],
@@ -54,10 +54,14 @@ const HUD = (() => {
     { k: 'up', kind: 'weapon', label: '공격력', hot: 'Z', type: -3, icon: 6 },
     { k: 'up', kind: 'armor', label: '방어력', hot: 'X', type: -4, icon: 7 },
     { k: 'up', kind: 'adrenal', label: '공속', hot: 'C', type: -5, icon: 9 },
+    { k: 'up', kind: 'crit', label: '치명타', hot: 'V', type: -15, icon: 10 },
+    { k: 'up', kind: 'luck', label: '뽑기확률', hot: 'B', type: -16, icon: 8 },
   ];
   const MANAGE_TAB = [
     { k: 'sell', label: '판매', hot: 'S', type: -2, icon: 10 },
     { k: 'move', label: '재배치', hot: 'M', type: -6, icon: 7 },
+    { k: 'dedupe', label: '중복정리', hot: '', type: -17, icon: 10 },
+    { k: 'push', label: '강제정리', hot: '', type: -18, icon: 9 },
     { k: 'auto', label: '자동진행', hot: '', type: -14, icon: null },
   ];
   const TABS = { gacha: GACHA_TAB, shop: SHOP_TAB, upg: UPG_TAB, manage: MANAGE_TAB };
@@ -82,7 +86,7 @@ const HUD = (() => {
       'helpOverlay', 'helpClose', 'btnHelp', 'btnRank', 'btnSound',
       'rankPanel', 'rankList', 'rankMe', 'rankClose', 'annList', 'annTicker', 'annBanner',
       'onlineCount', 'onlineList', 'btnStart', 'startNum', 'btnAuto',
-      'nextWave', 'btnLand',
+      'nextWave', 'btnLand', 'speedBar', 'spd1', 'spd2', 'spd3', 'hudSpeed', 'hudBlk',
       'statusPanel', 'spOnlineCount', 'spOnlineList', 'spTopList',
     ].forEach(id => el[id] = $(id));
 
@@ -101,6 +105,10 @@ const HUD = (() => {
     el.lobbyBtn.onclick = () => { if (cb.onLobby) cb.onLobby(); };
     if (el.btnStart) el.btnStart.onclick = () => { if (cb.onCmd) cb.onCmd({ k: 'start' }); };
     if (el.btnAuto) el.btnAuto.onclick = () => { if (cb.onCmd) cb.onCmd({ k: 'auto' }); };
+    [1, 2, 3].forEach((v) => {
+      const b = el['spd' + v];
+      if (b) b.onclick = () => { if (cb.onCmd) cb.onCmd({ k: 'speed', v }); };
+    });
     el.btnHelp.onclick = () => el.helpOverlay.classList.toggle('hidden');
     el.helpClose.onclick = () => el.helpOverlay.classList.add('hidden');
     el.btnSound.onclick = () => {
@@ -250,7 +258,7 @@ const HUD = (() => {
     if (!show) { box.classList.add('hidden'); return; }
     box.classList.remove('hidden');
     box.classList.toggle('boss', !!nx.boss);
-    box.querySelector('.nwName').textContent = nx.name || '';
+    box.querySelector('.nwName').textContent = (nx.boss ? '★' : '') + (nx.name || '');
     box.querySelector('.nwCount').textContent = '×' + (nx.cnt || 0);
     const badges = [];
     if (nx.boss) badges.push('<i class="bd boss">보스</i>');
@@ -300,6 +308,8 @@ const HUD = (() => {
       if (el.btnAuto.textContent !== atxt) el.btnAuto.textContent = atxt;
       el.btnAuto.classList.toggle('on', !!G.auto);
     }
+    renderSpeed(me);
+    if (el.hudBlk) el.hudBlk.textContent = (me && me.blk) || 0;
     updateSelection(G, t);
     updateCmds(G);
     updateNextWave(G);
@@ -308,6 +318,15 @@ const HUD = (() => {
     renderAnn(G);
     if (t - iconTime > 0.22) { iconTime = t; drawIcons(t); }
     if (G.phase === 'over') renderResult(G);
+  }
+
+  function renderSpeed(me) {
+    const sp = (me && me.sp) || 1;
+    [1, 2, 3].forEach((v) => {
+      const b = el['spd' + v];
+      if (b) b.classList.toggle('on', sp === v);
+    });
+    if (el.hudSpeed) el.hudSpeed.textContent = sp + 'x';
   }
 
   function iconBg(g, cv) {
@@ -378,7 +397,8 @@ const HUD = (() => {
         enabled = alive && me.m >= s.cost && nUnits < 80;
         b.title = `${s.name} — 미네랄 ${s.cost} · 공격력 ${s.dmg} · 사거리 ${s.range} · ${STYLE_NAME[s.style] || ''} · ${s.desc}`;
       } else if (c.k === 'up') {
-        const lv = c.kind === 'weapon' ? (me ? me.wp : 0) : c.kind === 'armor' ? (me ? me.ar : 0) : (me ? me.ad : 0);
+        const lv = me ? (c.kind === 'weapon' ? me.wp : c.kind === 'armor' ? me.ar : c.kind === 'adrenal' ? me.ad
+          : c.kind === 'crit' ? (me.cr || 0) : (me.lk || 0)) : 0;
         const mx = UPG_MAX[c.kind];
         const m = upCost(c.kind, lv);
         costTxt = lv >= mx ? 'MAX' : `${m}`;
@@ -386,14 +406,26 @@ const HUD = (() => {
         b.title = c.kind === 'weapon'
           ? `공격력 업그레이드 Lv.${lv} — 모든 아군 유닛 피해 +12% (최대 ${mx})`
           : c.kind === 'armor'
-            ? `방어력 업그레이드 Lv.${lv} — 생명 건물이 받는 피해 -${Math.round(lv * 6)}% (최대 ${mx})`
-            : `공격 속도 업그레이드 Lv.${lv} — 모든 아군 유닛 공격 속도 +7% (최대 ${mx})`;
+            ? `방어력 업그레이드 Lv.${lv} — 아군이 받는 피해 -${(lv * 2.4).toFixed(1)}씩 · 자동 수리 +${(lv * 0.18).toFixed(1)}%/s · 생명 건물 피해 -${Math.round(lv * 6)}% (최대 ${mx})`
+            : c.kind === 'adrenal'
+              ? `공격 속도 업그레이드 Lv.${lv} — 모든 아군 유닛 공격 속도 +7% (최대 ${mx})`
+              : c.kind === 'crit'
+                ? `치명타 확률 업그레이드 Lv.${lv} — 치명타 ${Math.round((0.05 + 0.035 * lv) * 100)}% · 치명타 피해 ×2.2 (최대 ${mx})`
+                : `뽑기 확률 강화 Lv.${lv} — 뽑기에서 상위 등급이 나올 확률 +${(lv * 3)}% (최대 ${mx})`;
+      } else if (c.k === 'dedupe') {
+        costTxt = '60%';
+        enabled = alive && nUnits > 2;
+        b.title = '같은 유닛 중복 정리 — 종류별로 2기만 남기고 나머지를 60% 환급 판매';
+      } else if (c.k === 'push') {
+        costTxt = me && me.pc > 0 ? `${Math.ceil(me.pc)}s` : 'OK';
+        enabled = alive && (!me || !me.pc);
+        b.title = '강제 이동/정리 — 한 지점에 뭉쳐 낀 적을 통로 위로 다시 펼친다';
       } else if (c.k === 'sell') {
         enabled = alive && !!selectedUnit(G);
         b.title = '선택한 유닛 판매 (구매가의 60% 환급)';
       } else if (c.k === 'move') {
         enabled = alive && !!selectedUnit(G);
-        b.title = '선택한 유닛을 다른 빈 플랫폼 타일로 재배치 (M)';
+        b.title = '선택한 유닛을 다른 빈 타일(통로 포함)로 재배치 (M)';
       } else if (c.k === 'auto') {
         costTxt = G.auto ? 'ON' : 'OFF';
         enabled = true;
@@ -427,9 +459,13 @@ const HUD = (() => {
       el.selRng.textContent = (s.range || 1).toFixed(1);
       el.selKills.textContent = un.kills;
       el.selUp.textContent = STYLE_NAME[s.style] || '단일';
-      el.selHint.textContent = (s.desc || '') + (s.air ? ' · 공중 공격 가능' : ' · 지상만') + ' · 판매 60% 환급 · M 재배치';
-      el.selHp.style.width = '100%';
-      el.selHp.style.background = 'linear-gradient(#6ff58f,#1f9b3f)';
+      const hpR = un.hp == null ? 1 : Math.max(0, Math.min(1, un.hp));
+      const hpMax = s.hp || 80;
+      el.selHint.textContent = `${Math.round(hpMax * hpR)} / ${hpMax} HP · 방어력 ${(s.armor || 0)} + 방업 ${(me ? (me.ar || 0) : 0)}`
+        + (s.air ? ' · 공중 공격' : ' · 지상만') + ' · 판매 60% · M 재배치';
+      el.selHp.style.width = Math.round(hpR * 100) + '%';
+      el.selHp.style.background = hpR > 0.55 ? 'linear-gradient(#6ff58f,#1f9b3f)'
+        : hpR > 0.28 ? 'linear-gradient(#ffe27a,#d69a1e)' : 'linear-gradient(#ff8a7a,#d63a2e)';
       wireCtx.clearRect(0, 0, wireCanvas.width, wireCanvas.height);
       const wbox = ART.allySize ? ART.allySize(un.key) : 44;
       const wsc = Math.min(1.6, (wireCanvas.width * 0.9) / wbox, (wireCanvas.height * 0.84) / wbox);
