@@ -23,6 +23,8 @@ const G = {
   buildable: null,       // 배치 가능 전장 타일 마스크 (서버 map)
   walkable: null,
   lay: null,
+  smap: null,            // 타일별 소속 섹터 1~4 (서버 smap, 벽 0)
+  sector: 1,             // [1섹터]~[4섹터] 선택 버튼으로 고른 섹터 — 뽑기·배치 기본 대상
   online: [],
   rdy: 0,
   auto: 0,
@@ -51,16 +53,32 @@ const G = {
       if (!s) return;
       if (me.m < s.cost) { HUD.toast('미네랄이 부족합니다', 'warn'); SFX.play('err'); return; }
       if (me.sup >= me.supm) { HUD.toast(`인구수가 가득 찼습니다 (${me.sup}/${me.supm}) — 업글 탭에서 인구수 확장`, 'warn'); SFX.play('err'); return; }
+      const scNow = secCounts(), capNow = secCap();
+      if (scNow.every(c => c >= capNow)) {
+        HUD.toast(`모든 섹터가 가득 찼습니다 (${capNow}/${capNow}×4) — 판매·인구수 확장으로 자리를 확보하세요`, 'warn');
+        SFX.play('err'); return;
+      }
       G.buildMode = { kind: 'unit', key: c.key, name: s.name, range: s.range, cost: s.cost, desc: s.desc };
       G.sel = null;
-      HUD.hint(`${s.name} (${s.cost} 미네랄) — 회색 전장 어디든 배치해 길을 막으세요 (입구·코어 주변 제외)`, false);
+      refreshSectorHint();
       SFX.play('unit', { key: c.key });
       return;
     }
     if (c.k === 'gacha') {
       if (!alive) { HUD.toast('게임 중에만 뽑을 수 있습니다', 'warn'); return; }
       if (me.sup >= me.supm) { HUD.toast(`인구수가 가득 찼습니다 (${me.sup}/${me.supm}) — 업글 탭에서 인구수 확장`, 'warn'); SFX.play('err'); return; }
-      Net.send({ t: 'gacha', kind: c.kind || 'unit' });
+      if (!(me.sec || [0, 0, 0, 0]).some(x => x < (me.seccap || 5))) {
+        HUD.toast(`모든 섹터가 가득 찼습니다 (${me.seccap || 5}/${me.seccap || 5}×4) — 판매·인구수 확장으로 자리를 확보하세요`, 'warn');
+        SFX.play('err'); return;
+      }
+      // 선택한 섹터가 가득 찼으면 빈 섹터를 자동 선택해서 뽑는다
+      if (secFull(G.sector)) {
+        const alt = freeSectorAfter(G.sector);
+        const oldSec = G.sector;
+        G.sector = alt;
+        HUD.toast(`섹터 ${oldSec}: 가득 찼습니다 (${secCounts()[oldSec - 1]}/${secCap()}) → 섹터 ${alt} 자동 선택`, 'warn');
+      }
+      Net.send({ t: 'gacha', kind: c.kind || 'unit', sector: G.sector });
       SFX.play('gamble');
       return;
     }
@@ -88,8 +106,8 @@ const G = {
       const u = (G.me.units || []).find(q => q.id === ids[0]);
       if (!u) return;
       const s = HUD.SHOP_INFO.find(q => q.key === u.key) || {};
-      G.buildMode = { kind: 'move', ids, key: u.key, name: s.name || u.key, range: s.range || 3 };
-      HUD.hint(`${s.name || u.key}${ids.length > 1 ? ' 외 ' + (ids.length - 1) + '기' : ''} 재배치 — 옮길 빈 전장 타일을 선택하세요`, false);
+      G.buildMode = { kind: 'move', ids, key: u.key, name: (s.name || u.key) + (ids.length > 1 ? ' 외 ' + (ids.length - 1) + '기' : ''), range: s.range || 3 };
+      refreshSectorHint();
       SFX.play('chat');
       return;
     }
@@ -117,6 +135,62 @@ const G = {
 
 function selectedIds() {
   return (G.sel && G.sel.kind === 'unit') ? (G.sel.ids || []) : [];
+}
+
+// ---------------------------------------------------------------------------
+// 섹터 1/2/3/4 — 타일 소속 섹터 · 섹터별 배치 한도
+// ---------------------------------------------------------------------------
+function tileSector(gx, gy) {
+  if (!G.smap || gx < 0 || gy < 0 || gx >= MAP_GX || gy >= MAP_GY) return 0;
+  const row = G.smap[gy];
+  return row ? (row[gx] || 0) : 0;
+}
+function secCounts() { return (G.me && G.me.sec) || [0, 0, 0, 0]; }
+function secCap() { return (G.me && G.me.seccap) || 5; }
+function secFull(sec) { return sec >= 1 && sec <= 4 && (secCounts()[sec - 1] || 0) >= secCap(); }
+function freeSectorAfter(start) {
+  for (let k = 1; k <= 4; k++) {
+    const s = ((start - 1 + k) % 4) + 1;
+    if (!secFull(s)) return s;
+  }
+  return 0;
+}
+function unitSector(u) { return u ? tileSector(Math.floor(u.x), Math.floor(u.y)) : 0; }
+function movingFromOtherSecs(ids, ts) {
+  const units = (G.me && G.me.units) || [];
+  let n = 0;
+  for (const id of ids) {
+    const u = units.find(q => q.id === id);
+    if (u && unitSector(u) !== ts) n++;
+  }
+  return n;
+}
+function setSector(n) {
+  n = parseInt(n, 10) || 1;
+  if (n < 1 || n > 4) return;
+  if (secFull(n)) {
+    const alt = freeSectorAfter(n);
+    if (!alt) {
+      HUD.toast(`모든 섹터가 가득 찼습니다 (${secCap()}/${secCap()}×4) — 판매·인구수 확장으로 자리를 확보하세요`, 'warn');
+      SFX.play('err'); return;
+    }
+    G.sector = alt;
+    HUD.toast(`섹터 ${n}: 가득 찼습니다 (${secCounts()[n - 1]}/${secCap()}) → 섹터 ${alt} 자동 선택`, 'warn');
+  } else {
+    G.sector = n;
+  }
+  SFX.play('chat');
+  refreshSectorHint();
+}
+function refreshSectorHint() {
+  if (!G.buildMode) return;
+  const sc = secCounts(), cap = secCap(), sec = G.sector;
+  const cnt = sc[sec - 1] || 0;
+  if (G.buildMode.kind === 'unit') {
+    HUD.hint(`${G.buildMode.name} (${G.buildMode.cost} 미네랄) — 섹터 ${sec} (${cnt}/${cap}) 타일을 클릭/터치해 배치 · 다른 섹터 타일을 누르면 그 섹터로 배치`, false);
+  } else if (G.buildMode.kind === 'move') {
+    HUD.hint(`${G.buildMode.name} 재배치 — 옮길 섹터 ${sec} (${cnt}/${cap}) 타일을 클릭/터치 (섹터가 가득 차면 이동 불가)`, false);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -159,6 +233,7 @@ function buildZone(np, old) {
     wv: np.wv, bw: np.bw, al: np.al, st: np.st, wp: np.wp, ar: np.ar || 0, ad: np.ad,
     cr: np.cr || 0, lk: np.lk || 0, supl: np.supl || 0,
     sup: np.sup == null ? units.length : np.sup, supm: np.supm || 17,
+    sec: np.sec || [0, 0, 0, 0], seccap: np.seccap || 5,
     sp: np.sp || 1, blk: np.blk || 0, pc: np.pc || 0,
     tv: np.tv, rem: np.rem, ov: np.ov, vic: np.vic,
     au: np.au || 0, rdy: np.rdy || 0,
@@ -179,6 +254,9 @@ function applySnapshot(snap) {
   if (snap.lay && G.lay !== snap.lay) {
     G.lay = snap.lay;
     try { ART.setLayout(snap.lay.split('/')); } catch (e) { }
+  }
+  if (snap.smap && !G.smap) {
+    G.smap = snap.smap.split('/').map(row => row.split('').map(Number));
   }
   const prevPhase = G.phase;
   const prevStage = G.stage;
@@ -611,6 +689,16 @@ const Input = (() => {
   }
 
   function moveUnitsTo(ids, gx, gy) {
+    const ts = tileSector(gx, gy);
+    if (ts >= 1) {
+      const incoming = movingFromOtherSecs(ids, ts);
+      const cnt = secCounts()[ts - 1] || 0;
+      if (incoming > 0 && cnt + incoming > secCap()) {
+        HUD.toast(`섹터 ${ts}: 자리가 부족합니다 (${cnt}/${secCap()}, 이동 ${incoming}기) — 다른 섹터로 이동하거나 판매·인구수 확장으로 자리를 확보하세요`, 'warn');
+        SFX.play('err'); return;
+      }
+      if (ts !== G.sector) G.sector = ts;
+    }
     Net.send({ t: 'move', ids, x: gx, y: gy });
     SFX.play('chat');
   }
@@ -665,11 +753,25 @@ const Input = (() => {
       else if (G.myUnitsAt.has(gx + ',' + gy)) { ok = false; why = '이미 유닛이 있습니다'; }
       else if (G.buildMode.kind === 'unit' && G.me && G.me.m < G.buildMode.cost) { ok = false; why = '미네랄이 부족합니다'; }
       else if (G.buildMode.kind === 'unit' && G.me && G.me.sup >= G.me.supm) { ok = false; why = '인구수가 가득 찼습니다'; }
+      else {
+        const sec = tileSector(gx, gy);
+        if (sec && secFull(sec)) {
+          const cnt = secCounts()[sec - 1] || 0, cap = secCap();
+          if (G.buildMode.kind === 'move' && movingFromOtherSecs(G.buildMode.ids || [], sec) === 0) { /* 같은 섹터 내 이동은 허용 */ }
+          else { ok = false; why = G.buildMode.kind === 'move'
+            ? `섹터 ${sec}: 자리가 부족합니다 (${cnt}/${cap}) — 다른 섹터로 이동하세요`
+            : `섹터 ${sec}: 가득 찼습니다 (${cnt}/${cap}) — 다른 섹터를 선택하세요`; }
+        }
+      }
     } else {
       ok = false; why = '배치할 수 없습니다';
     }
     h.ok = ok;
-    HUD.hint(ok ? `${G.buildMode.name} — 클릭/터치로 전장에 배치 (앞줄일수록 확실한 길막)` : why, !ok);
+    const secH = tileSector(gx, gy);
+    const secMsg = secH ? `섹터 ${secH} (${(secCounts()[secH - 1] || 0)}/${secCap()})` : '';
+    HUD.hint(ok ? (G.buildMode.kind === 'move'
+      ? `${G.buildMode.name} 재배치 — ${secMsg} 타일로 이동`
+      : `${G.buildMode.name} — ${secMsg}에 배치 (클릭/터치) · 앞줄일수록 확실한 길막`) : why, !ok);
   }
 
   function tap(e) {
@@ -704,19 +806,31 @@ const Input = (() => {
       const atEnt = (tx === MAP.SPAWN[0] && ty === MAP.SPAWN[1]) || (tx === MAP.EXIT[0] && ty === MAP.EXIT[1]);
       if (atEnt) { HUD.toast('입구·코어 바로 위에는 세울 수 없습니다', 'warn'); SFX.play('err'); return; }
       if (!ok(tx, ty)) { HUD.toast('회색 절벽 벽에는 놓을 수 없습니다', 'warn'); SFX.play('err'); return; }
+      const tSec = tileSector(tx, ty);
       if (G.buildMode.kind === 'unit') {
         if (G.myUnitsAt.has(tx + ',' + ty)) { HUD.toast('이미 유닛이 있습니다', 'warn'); SFX.play('err'); return; }
+        if (tSec && secFull(tSec)) {
+          HUD.toast(`섹터 ${tSec}: 가득 찼습니다 (${secCounts()[tSec - 1]}/${secCap()}) — 다른 섹터를 선택하세요`, 'warn');
+          SFX.play('err'); return;
+        }
+        if (tSec) G.sector = tSec;
         Net.send({ t: 'summon', k: G.buildMode.key, x: tx, y: ty });
         G.buildMode = null; HUD.hint('');
         return;
       }
       // move
       const own = (G.me && (G.me.units || []).find(u => u.id === (G.buildMode.ids || [])[0]));
-      const ownKey = own ? Math.floor(own.x) + ',' + Math.floor(own.y) : '';
       const selSet = new Set(G.buildMode.ids || []);
       const occupiedByOther = (G.me && (G.me.units || []).some(u => !selSet.has(u.id) && Math.floor(u.x) === tx && Math.floor(u.y) === ty));
       if (occupiedByOther) { HUD.toast('이미 유닛이 있습니다', 'warn'); SFX.play('err'); return; }
-      Net.send({ t: 'move', ids: G.buildMode.ids || [], x: tx, y: ty });
+      const mvIds = G.buildMode.ids || [];
+      const incoming = movingFromOtherSecs(mvIds, tSec);
+      if (incoming > 0 && (secCounts()[tSec - 1] || 0) + incoming > secCap()) {
+        HUD.toast(`섹터 ${tSec}: 자리가 부족합니다 (${secCounts()[tSec - 1] || 0}/${secCap()}, 이동 ${incoming}기) — 다른 섹터로 이동하세요`, 'warn');
+        SFX.play('err'); return;
+      }
+      if (tSec) G.sector = tSec;
+      Net.send({ t: 'move', ids: mvIds, x: tx, y: ty });
       G.buildMode = null; HUD.hint('');
       return;
     }
@@ -837,6 +951,7 @@ window.addEventListener('DOMContentLoaded', () => {
     onWatch: (id, nick) => watchPlayer(id, nick),
     onWatchBack: () => watchBack(),
     onSelectAll: () => selectAllToggle(),
+    onSector: (n) => setSector(n),
     onRetry: () => {
       HUD.el.resultOverlay.classList.add('hidden');
       Net.send({ t: 'new', stage: Math.max(1, G.stage) });
@@ -901,6 +1016,7 @@ window.addEventListener('DOMContentLoaded', () => {
   window.SFX = SFX; window.MAP = MAP; window.ART = ART; window.Save = Save;
   window.SHOP_KEYS = SHOP_KEYS; window.View = View;
   window.__watchPlayer = watchPlayer; window.__watchBack = watchBack;
+  G.setSector = (n) => setSector(n); G.secFull = secFull; G.tileSector = tileSector;
 
   document.addEventListener('visibilitychange', () => { if (!document.hidden) SFX.ensure(); });
 });

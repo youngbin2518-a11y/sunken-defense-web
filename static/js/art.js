@@ -8,31 +8,60 @@
    ========================================================================= */
 'use strict';
 
-/* 발판 없는 단일 오픈 전장 — sim.py LAYOUT 과 같은 배치 (24×15).
+/* 회색 애쉬월드 오픈 전장 — sim.py LAYOUT 과 같은 배치 (24×15) 사각 소용돌이 4섹터.
    '#'=회색 절벽 벽면(이동·배치 불가), '.'=회색 자갈 전장 바닥(적 행군로 + 아군 배치),
-   'S'=상단 입구(스폰), 'E'=하단 중앙 코어(생명 건물) */
+   'S'=왼쪽 위 끝 입구(스폰), 'E'=중앙 안쪽 코어(생명 건물)
+   1섹터 상단 가로 → 2섹터 오른쪽 세로 → 3섹터 하단 가로 → 4섹터 왼쪽 세로 → 안쪽 중앙 코어 */
 const MAP_LAYOUT = [
-  '###########S############',
-  '#......................#',
-  '#......................#',
-  '#......................#',
-  '###################....#',
-  '###################....#',
-  '#......................#',
-  '#......................#',
-  '#......................#',
-  '#....###################',
-  '#....###################',
-  '#......................#',
-  '#...........E..........#',
-  '#......................#',
-  '########################',
+  'S' + '.'.repeat(23),
+  '.'.repeat(24),
+  '.'.repeat(24),
+  '#'.repeat(21) + '.'.repeat(3),
+  '#'.repeat(21) + '.'.repeat(3),
+  '.'.repeat(14) + '#'.repeat(7) + '.'.repeat(3),
+  '.'.repeat(12) + 'E' + '.' + '#'.repeat(7) + '.'.repeat(3),
+  '.'.repeat(14) + '#'.repeat(7) + '.'.repeat(3),
+  '.'.repeat(3) + '#'.repeat(18) + '.'.repeat(3),
+  '.'.repeat(3) + '#'.repeat(18) + '.'.repeat(3),
+  '.'.repeat(3) + '#'.repeat(18) + '.'.repeat(3),
+  '.'.repeat(24),
+  '.'.repeat(24),
+  '.'.repeat(24),
+  '#'.repeat(24),
+];
+
+/* 섹터 1/2/3/4 — sim.py SECTOR_ROWS 와 동일 (벽=0). 경계선·바닥 표식·배치 한도에 쓴다 */
+const MAP_SECTOR_ROWS = [
+  '1'.repeat(21) + '2'.repeat(3),
+  '1'.repeat(21) + '2'.repeat(3),
+  '1'.repeat(21) + '2'.repeat(3),
+  '0'.repeat(21) + '2'.repeat(3),
+  '0'.repeat(21) + '2'.repeat(3),
+  '4'.repeat(14) + '0'.repeat(7) + '2'.repeat(3),
+  '4'.repeat(14) + '0'.repeat(7) + '2'.repeat(3),
+  '4'.repeat(14) + '0'.repeat(7) + '2'.repeat(3),
+  '4'.repeat(3) + '0'.repeat(18) + '2'.repeat(3),
+  '4'.repeat(3) + '0'.repeat(18) + '2'.repeat(3),
+  '4'.repeat(3) + '0'.repeat(18) + '2'.repeat(3),
+  '4'.repeat(3) + '3'.repeat(21),
+  '4'.repeat(3) + '3'.repeat(21),
+  '4'.repeat(3) + '3'.repeat(21),
+  '0'.repeat(24),
+];
+const MAP_SECTOR = MAP_SECTOR_ROWS.map(r => r.split('').map(Number));
+
+/* 바닥 SECTOR 표식 앵커 (월드 px) — rot 은 라디안 회전 */
+const MAP_SECTOR_LABELS = [
+  { n: 1, text: 'SECTOR 1', x: 10.5 * 32, y: 1.5 * 32 + 2, rot: 0 },
+  { n: 2, text: 'SECTOR 2', x: 22.5 * 32, y: 7.0 * 32, rot: Math.PI / 2 },
+  { n: 3, text: 'SECTOR 3', x: 13.5 * 32, y: 12.5 * 32 + 2, rot: 0 },
+  { n: 4, text: 'SECTOR 4', x: 6.5 * 32, y: 6.5 * 32 + 2, rot: 0 },
 ];
 
 const MAP = (() => {
   const TILE = 32, GX = 24, GY = 15, ZW = GX * TILE, ZH = GY * TILE;
-  const SPAWN = [11, 0], EXIT = [12, 12];
-  return { TILE, GX, GY, ZW, ZH, SPAWN, EXIT, LAYOUT: MAP_LAYOUT };
+  const SPAWN = [0, 0], EXIT = [12, 6];
+  return { TILE, GX, GY, ZW, ZH, SPAWN, EXIT, LAYOUT: MAP_LAYOUT, SECTOR: MAP_SECTOR, SECTOR_LABELS: MAP_SECTOR_LABELS };
 })();
 
 /* 유닛 순서는 서버 sim.py 의 MONSTERS 키 순서와 반드시 같아야 한다(ti 인덱스).
@@ -788,19 +817,79 @@ const ART = (() => {
     g.strokeStyle = 'rgba(232,200,119,0.22)'; g.lineWidth = 1;
     g.strokeRect(6.5, 6.5, MAP.ZW - 13, MAP.ZH - 13);
 
-    // ---- 4) 상단 입구(스폰) / 하단 중앙 코어(생명 건물) 바닥 표시 ----
+    // ---- 3.5) 섹터 1/2/3/4 경계선 + SECTOR 1~4 바닥 표식 ----
+    //   바닥 타일 사이에 소속 섹터가 바뀌는 모서리를 따라 뚜렷한 앰버 경계선을 긋고,
+    //   각 섹터 통로 한가운데에 SECTOR N 표식을 바닥에 스탬프처럼 그린다.
+    (() => {
+      const secAt = (x, y) => (x >= 0 && y >= 0 && x < MAP.GX && y < MAP.GY) ? MAP_SECTOR[y][x] : 0;
+      const fl = (x, y) => x >= 0 && y >= 0 && x < MAP.GX && y < MAP.GY && isFloorAt(lay, x, y);
+      const vEdges = [], hEdges = [];
+      for (let y = 0; y < MAP.GY; y++) for (let x = 0; x < MAP.GX; x++) {
+        if (!fl(x, y)) continue;
+        if (fl(x + 1, y) && secAt(x + 1, y) !== secAt(x, y)) vEdges.push([(x + 1) * T, y * T, (y + 1) * T]);
+        if (fl(x, y + 1) && secAt(x, y + 1) !== secAt(x, y)) hEdges.push([(y + 1) * T, x * T, (x + 1) * T]);
+      }
+      g.save();
+      g.lineCap = 'round'; g.lineJoin = 'round';
+      // 1) 어두운 홈(밑판)
+      g.strokeStyle = 'rgba(20,14,7,0.82)'; g.lineWidth = 7;
+      for (const [vx, y0, y1] of vEdges) { g.beginPath(); g.moveTo(vx, y0); g.lineTo(vx, y1); g.stroke(); }
+      for (const [hy, x0, x1] of hEdges) { g.beginPath(); g.moveTo(x0, hy); g.lineTo(x1, hy); g.stroke(); }
+      // 2) 앰버 경계선 + 글로우
+      g.strokeStyle = '#ffd27a'; g.lineWidth = 2.8;
+      g.shadowColor = 'rgba(255,176,64,0.95)'; g.shadowBlur = 7;
+      for (const [vx, y0, y1] of vEdges) { g.beginPath(); g.moveTo(vx, y0); g.lineTo(vx, y1); g.stroke(); }
+      for (const [hy, x0, x1] of hEdges) { g.beginPath(); g.moveTo(x0, hy); g.lineTo(x1, hy); g.stroke(); }
+      g.shadowBlur = 0;
+      // 3) 경계선 위 작은 마름모 표식
+      g.fillStyle = 'rgba(255,236,180,0.95)';
+      for (const [vx, y0, y1] of vEdges) {
+        const my = (y0 + y1) / 2;
+        g.beginPath(); g.moveTo(vx, my - 5); g.lineTo(vx + 5, my); g.lineTo(vx, my + 5); g.lineTo(vx - 5, my); g.closePath(); g.fill();
+      }
+      for (const [hy, x0, x1] of hEdges) {
+        const mx = (x0 + x1) / 2;
+        g.beginPath(); g.moveTo(mx, hy - 5); g.lineTo(mx + 5, hy); g.lineTo(mx, hy + 5); g.lineTo(mx - 5, hy); g.closePath(); g.fill();
+      }
+      // 4) SECTOR N 바닥 스탬프 (스텐실 느낌: 진한 외곽선 + 반투명 앰버 채움)
+      for (const L of MAP_SECTOR_LABELS) {
+        g.save();
+        g.translate(L.x, L.y);
+        if (L.rot) g.rotate(L.rot);
+        g.font = "900 30px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
+        try { g.letterSpacing = '3px'; } catch (e) { }
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.lineJoin = 'round';
+        g.strokeStyle = 'rgba(16,12,6,0.86)'; g.lineWidth = 6;
+        g.strokeText(L.text, 0, 0);
+        g.strokeStyle = 'rgba(60,44,20,0.55)'; g.lineWidth = 2; g.strokeText(L.text, 0, 0);
+        const tg = g.createLinearGradient(0, -16, 0, 16);
+        tg.addColorStop(0, 'rgba(255,240,205,0.92)'); tg.addColorStop(0.55, 'rgba(255,206,122,0.88)'); tg.addColorStop(1, 'rgba(196,138,64,0.85)');
+        g.fillStyle = tg; g.fillText(L.text, 0, 0);
+        // 좌우 장식 눈금
+        const tw = g.measureText(L.text).width;
+        g.fillStyle = 'rgba(255,214,140,0.80)';
+        g.fillRect(-tw / 2 - 22, -2, 14, 4); g.fillRect(tw / 2 + 8, -2, 14, 4);
+        g.restore();
+      }
+      g.restore();
+    })();
+
+    // ---- 4) 왼쪽 위 끝 입구(스폰) / 중앙 안쪽 코어(생명 건물) 바닥 표시 ----
     const sx = (SPAWN_TILE[0] + 0.5) * T, sy = (SPAWN_TILE[1] + 0.5) * T;
-    const rg = g.createRadialGradient(sx, sy + 12, 2, sx, sy + 12, 76);
+    const rg = g.createRadialGradient(sx + 18, sy + 20, 2, sx + 18, sy + 20, 80);
     rg.addColorStop(0, 'rgba(210,60,40,0.34)'); rg.addColorStop(1, 'rgba(120,20,10,0)');
-    g.fillStyle = rg; g.beginPath(); g.arc(sx, sy + 12, 76, 0, TAU); g.fill();
+    g.fillStyle = rg; g.beginPath(); g.arc(sx + 18, sy + 20, 80, 0, TAU); g.fill();
+    // 입구 해저드 바 (왼쪽 위 끝 모서리) — 경계 스트라이프
     for (let i = 0; i < 5; i++) {
-      g.fillStyle = i % 2 ? 'rgba(235,80,50,0.75)' : 'rgba(24,14,10,0.85)';
-      g.fillRect(sx - 30 + i * 12, 1, 12, 6);
+      g.fillStyle = i % 2 ? 'rgba(235,80,50,0.78)' : 'rgba(24,14,10,0.88)';
+      g.fillRect(1, sy + 18 + i * 6, 7, 6);
     }
-    g.strokeStyle = 'rgba(255,150,110,0.55)'; g.lineWidth = 2;
+    // 진행 방향 화살표 (입구 → 동쪽)
+    g.strokeStyle = 'rgba(255,150,110,0.6)'; g.lineWidth = 2;
     for (let i = 0; i < 2; i++) {
-      const ay = sy + 12 + i * 7;
-      g.beginPath(); g.moveTo(sx - 7, ay); g.lineTo(sx, ay + 5); g.lineTo(sx + 7, ay); g.stroke();
+      const ax = sx + 16 + i * 8;
+      g.beginPath(); g.moveTo(ax, sy - 7); g.lineTo(ax + 5, sy); g.lineTo(ax, sy + 7); g.stroke();
     }
     const ex = (EXIT_TILE[0] + 0.5) * T, ey = (EXIT_TILE[1] + 0.5) * T;
     const eg = g.createRadialGradient(ex, ey, 4, ex, ey, 92);
@@ -828,6 +917,17 @@ const ART = (() => {
       if (isFloorAt(lay, x, y) && y > 0 && !isFloorAt(lay, x, y - 1)) {
         gg2.fillStyle = 'rgba(210,218,226,0.55)';
         gg2.fillRect(x * mw, y * mh, Math.ceil(mw), 1);
+      }
+    }
+    // 미니맵에도 섹터 1/2/3/4 경계선
+    gg2.strokeStyle = 'rgba(255,214,150,0.95)'; gg2.lineWidth = 1;
+    for (let y = 0; y < MAP.GY; y++) for (let x = 0; x < MAP.GX; x++) {
+      if (!isFloorAt(lay, x, y)) continue;
+      if (x + 1 < MAP.GX && isFloorAt(lay, x + 1, y) && MAP_SECTOR[y][x + 1] !== MAP_SECTOR[y][x]) {
+        gg2.beginPath(); gg2.moveTo((x + 1) * mw + 0.5, y * mh); gg2.lineTo((x + 1) * mw + 0.5, (y + 1) * mh); gg2.stroke();
+      }
+      if (y + 1 < MAP.GY && isFloorAt(lay, x, y + 1) && MAP_SECTOR[y + 1][x] !== MAP_SECTOR[y][x]) {
+        gg2.beginPath(); gg2.moveTo(x * mw, (y + 1) * mh + 0.5); gg2.lineTo((x + 1) * mw, (y + 1) * mh + 0.5); gg2.stroke();
       }
     }
     gg2.fillStyle = '#ff5a3c';

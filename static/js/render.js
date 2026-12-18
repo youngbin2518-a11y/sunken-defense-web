@@ -409,25 +409,62 @@ const Renderer = (() => {
   function drawBuildGrid(state) {
     ctx.save();
     const mask = state.buildable;
+    const smap = state.smap || null;
     const pulse = 0.78 + Math.sin(performance.now() / 260) * 0.22;
+    const selSec = state.sector || 0;                    // [1섹터]~[4섹터] 선택 버튼으로 고른 섹터
+    const secCnt = (state.me && state.me.sec) || [0, 0, 0, 0];
+    const secCap = (state.me && state.me.seccap) || 5;
+    const kind = state.buildMode ? state.buildMode.kind : 'unit';
+    // move 모드: 옮기려는 유닛들이 원래 있던 섹터는 가득 차 있어도 같은 섹터 내 이동 가능
+    const fromSecs = new Set();
+    if (kind === 'move' && state.me) {
+      const ids = new Set(state.buildMode.ids || []);
+      for (const u of (state.me.units || [])) {
+        if (ids.has(u.id) && smap) fromSecs.add(smap[Math.floor(u.y)][Math.floor(u.x)]);
+      }
+    }
     if (mask) {
       for (let y = 0; y < MAP.GY; y++) {
         for (let x = 0; x < MAP.GX; x++) {
           if (!mask[y] || !mask[y][x]) continue;
           if (state.myUnitsAt && state.myUnitsAt.has(x + ',' + y)) continue;
           const px = x * 32, py = y * 32;
-          // 발판/통로 구분 없는 단일 전장 배치 그리드 (따뜻한 모래빛)
-          ctx.fillStyle = `rgba(255,236,190,${0.07 * pulse + 0.035})`;
+          const sec = smap ? smap[y][x] : 0;
+          const full = sec > 0 && secCnt[sec - 1] >= secCap && !(kind === 'move' && fromSecs.has(sec));
+          const sel = sec === selSec;
+          // 단일 전장 배치 그리드 (따뜻한 모래빛) — 선택한 섹터는 밝게, 다른 섹터는 은은하게, 가득 찬 섹터는 붉게
+          if (full) {
+            ctx.fillStyle = `rgba(255,70,80,${0.10 + 0.05 * pulse})`;
+            ctx.fillRect(px + 1.5, py + 1.5, 29, 29);
+            ctx.strokeStyle = 'rgba(255,110,110,0.50)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(px + 2, py + 2, 28, 28);
+            // 가득 참 표시 — 엑스
+            ctx.strokeStyle = 'rgba(255,120,120,0.55)'; ctx.lineWidth = 1.4;
+            ctx.beginPath(); ctx.moveTo(px + 10, py + 10); ctx.lineTo(px + 22, py + 22);
+            ctx.moveTo(px + 22, py + 10); ctx.lineTo(px + 10, py + 22); ctx.stroke();
+            continue;
+          }
+          ctx.fillStyle = sel ? `rgba(255,226,150,${0.17 * pulse + 0.07})` : `rgba(255,236,190,${0.06 * pulse + 0.03})`;
           ctx.fillRect(px + 1.5, py + 1.5, 29, 29);
-          ctx.strokeStyle = `rgba(255,240,205,${0.34 * pulse + 0.16})`;
-          ctx.lineWidth = 1;
+          ctx.strokeStyle = sel ? `rgba(255,228,150,${0.66 * pulse + 0.24})` : `rgba(255,240,205,${0.30 * pulse + 0.13})`;
+          ctx.lineWidth = sel ? 1.4 : 1;
           ctx.strokeRect(px + 2, py + 2, 28, 28);
-          ctx.strokeStyle = 'rgba(255,248,225,0.72)';
-          ctx.lineWidth = 1.6; ctx.lineCap = 'butt';
+          ctx.strokeStyle = sel ? 'rgba(255,244,205,0.95)' : 'rgba(255,248,225,0.55)';
+          ctx.lineWidth = sel ? 1.8 : 1.4; ctx.lineCap = 'butt';
           const c = 5;
           for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
             const cx = px + (dx > 0 ? 3.5 : 28.5), cy = py + (dy > 0 ? 3.5 : 28.5);
             ctx.beginPath(); ctx.moveTo(cx + dx * c, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy + dy * c); ctx.stroke();
+          }
+          // 선택 섹터 타일에는 섹터 번호를 옅게 표시
+          if (sel && sec > 0) {
+            ctx.save();
+            ctx.fillStyle = 'rgba(255,236,180,0.50)';
+            ctx.font = "800 15px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText(String(sec), px + 16, py + 16);
+            ctx.restore();
           }
         }
       }

@@ -91,6 +91,7 @@ const HUD = (() => {
       'nextWave', 'btnLand', 'speedBar', 'spd1', 'spd2', 'spd3', 'hudSpeed', 'hudBlk',
       'statusPanel', 'spOnlineCount', 'spOnlineList', 'spTopList', 'spRound', 'spRoundMax',
       'minimap', 'miniWrap', 'miniZone', 'specBar', 'specText', 'specBack', 'btnSelectAll',
+      'secBar', 'sec1', 'sec2', 'sec3', 'sec4',
     ].forEach(id => el[id] = $(id));
 
     const saved = JSON.parse(localStorage.getItem('sd_profile') || 'null');
@@ -136,6 +137,12 @@ const HUD = (() => {
     if (el.spOnlineList) el.spOnlineList.addEventListener('click', watchClick);
     if (el.specBack) el.specBack.onclick = () => { if (cb.onWatchBack) cb.onWatchBack(); };
     if (el.btnSelectAll) el.btnSelectAll.onclick = () => { if (cb.onSelectAll) cb.onSelectAll(); };
+    // 섹터 1/2/3/4 선택 버튼
+    if (el.secBar) {
+      el.secBar.querySelectorAll('.secBtn').forEach(b => {
+        b.onclick = () => { const n = parseInt(b.getAttribute('data-sec'), 10) || 1; if (cb.onSector) cb.onSector(n); };
+      });
+    }
     buildCommandCard();
     if (!el.console) el.console = $('console');
     wireCanvas = el.wire; wireCtx = wireCanvas.getContext('2d');
@@ -318,6 +325,21 @@ const HUD = (() => {
     if (el.spRound) el.spRound.textContent = isFinal ? `FINAL ${G.roundMax || 15}` : `Round ${Math.max(1, G.stage || 1)}`;
     if (el.spRoundMax) el.spRoundMax.textContent = isFinal ? '' : `/ Final ${G.roundMax || 15}`;
     if (el.miniZone) el.miniZone.textContent = G.watch ? `👁 ${G.watch.n}` : '내 구역';
+    // 섹터 선택 바 — 선택한 섹터 강조 · 섹터별 현재/최대 인원 표시
+    if (el.secBar && me) {
+      const sc = me.sec || [0, 0, 0, 0], scap = me.seccap || 5;
+      for (let i = 1; i <= 4; i++) {
+        const b = el['sec' + i]; if (!b) continue;
+        const cnt = sc[i - 1] || 0;
+        const q = b.querySelector('i');
+        const txt = `${cnt}/${scap}`;
+        if (q && q.textContent !== txt) q.textContent = txt;
+        b.classList.toggle('on', (G.sector || 1) === i);
+        b.classList.toggle('full', cnt >= scap);
+        const tt = `섹터 ${i} — ${cnt}/${scap}기 · ${i === 1 ? '상단 가로(입구→오른쪽 위)' : i === 2 ? '오른쪽 세로' : i === 3 ? '하단 가로' : '왼쪽 세로→중앙 코어'}`;
+        if (b.title !== tt) b.title = tt;
+      }
+    }
     if (G.phase === 'play') {
       const rem = me ? (me.rem || 0) : 0;
       if (G.watch) {
@@ -439,13 +461,19 @@ const HUD = (() => {
     const nUnits = me ? (G.me.units || []).length : 0;
     const supMax = me ? (me.supm || 17) : 17;
     const selN = (G.sel && G.sel.kind === 'unit') ? (G.sel.ids || []).length : 0;
+    const secCnt = me ? (me.sec || [0, 0, 0, 0]) : [0, 0, 0, 0];
+    const secCap = me ? (me.seccap || 5) : 5;
+    const hasFreeSec = secCnt.some(c => c < secCap);
+    const secNow = Math.max(1, Math.min(4, G.sector || 1));
     btnEls.forEach(({ b, c, cost }) => {
       let enabled = false, costTxt = '';
       if (c.k === 'gacha') {
         const m = GACHA_COST[c.kind] || 90;
         costTxt = `${m}`;
-        enabled = alive && me.m >= m && nUnits < supMax;
+        enabled = alive && me.m >= m && nUnits < supMax && hasFreeSec;
         b.title = (nUnits >= supMax ? `인구수 가득 참 (${nUnits}/${supMax}) — 업글 탭 인구수 확장 · ` : '')
+          + (!hasFreeSec ? `모든 섹터 가득 참 (${secCap}/${secCap}×4) — 판매·인구수 확장 · ` : '')
+          + `현재 섹터 ${secNow} (${secCnt[secNow - 1] || 0}/${secCap})에 배치 · `
           + (c.kind === 'hero'
             ? '영웅 뽑기 — 250 미네랄 · 1회 1기! 고급(티어3)·영웅(티어4) 확률 대박'
             : c.kind === 'adv'
@@ -454,8 +482,10 @@ const HUD = (() => {
       } else if (c.k === 'summon') {
         const s = SHOP_INFO[c.shop];
         costTxt = s ? `${s.cost}` : '';
-        enabled = alive && me.m >= s.cost && nUnits < supMax;
+        enabled = alive && me.m >= s.cost && nUnits < supMax && hasFreeSec;
         b.title = (nUnits >= supMax ? `인구수 가득 참 (${nUnits}/${supMax}) — 업글 탭 인구수 확장 · ` : '')
+          + (!hasFreeSec ? `모든 섹터 가득 참 (${secCap}/${secCap}×4) — 판매·인구수 확장 · ` : '')
+          + `선택한 섹터(${secNow}: ${secCnt[secNow - 1] || 0}/${secCap}) 타일에 배치 · `
           + `${s.name} — 미네랄 ${s.cost} · 공격력 ${s.dmg} · 사거리 ${s.range} · ${STYLE_NAME[s.style] || ''} · ${s.desc}`;
       } else if (c.k === 'up') {
         const lv = me ? (c.kind === 'weapon' ? me.wp : c.kind === 'armor' ? me.ar : c.kind === 'adrenal' ? me.ad
