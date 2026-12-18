@@ -142,7 +142,7 @@ def api_state():
         return jsonify({
             "sessions": [{
                 "id": s.id, "nick": s.nick, "stage": s.stage, "lives": s.lives,
-                "kills": s.kills, "minerals": int(s.minerals), "gas": int(s.gas),
+                "kills": s.kills, "minerals": int(s.minerals),
                 "units": len(s.units), "hp": int(s.lives), "alive": s.alive, "over": s.over,
                 "best": max(s.best_stage, s.cleared),
             } for s in GAME.sessions.values()],

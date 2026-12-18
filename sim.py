@@ -229,30 +229,30 @@ def is_path_tile(gx, gy):
 # ----------------------------------------------------------------------------
 MONSTERS = {
     # 초반
-    "zergling":   dict(name="저글링", race="zerg", hp=30, speed=1.55, armor=0, air=False, leak=1, min=3, gas=0),
-    "marine":     dict(name="마린", race="terran", hp=40, speed=1.45, armor=1, air=False, leak=1, min=3, gas=0),
-    "zealot":     dict(name="질럿", race="protoss", hp=115, speed=1.15, armor=2, shield=30, air=False, leak=1, min=5, gas=0),
-    "firebat":    dict(name="파이어뱃", race="terran", hp=70, speed=1.30, armor=1, air=False, leak=1, min=4, gas=0),
-    "reaver":     dict(name="리버", race="protoss", hp=150, speed=0.95, armor=3, shield=40, air=False, leak=2, min=8, gas=1),
+    "zergling":   dict(name="저글링", race="zerg", hp=30, speed=1.55, armor=0, air=False, leak=1, min=3),
+    "marine":     dict(name="마린", race="terran", hp=40, speed=1.45, armor=1, air=False, leak=1, min=3),
+    "zealot":     dict(name="질럿", race="protoss", hp=115, speed=1.15, armor=2, shield=30, air=False, leak=1, min=5),
+    "firebat":    dict(name="파이어뱃", race="terran", hp=70, speed=1.30, armor=1, air=False, leak=1, min=4),
+    "reaver":     dict(name="리버", race="protoss", hp=150, speed=0.95, armor=3, shield=40, air=False, leak=2, min=11),
     # 초중반
-    "hydralisk":  dict(name="히드라리스크", race="zerg", hp=62, speed=1.25, armor=0, air=False, leak=1, min=5, gas=0),
-    "dragoon":    dict(name="드라군", race="protoss", hp=100, speed=1.10, armor=1, shield=50, air=False, leak=1, min=7, gas=0),
-    "vulture":    dict(name="벌쳐", race="terran", hp=55, speed=2.20, armor=1, air=False, leak=1, min=4, gas=0),
-    "scourge":    dict(name="스커지", race="zerg", hp=45, speed=2.30, armor=0, air=True, leak=1, min=4, gas=1),
-    "mutalisk":   dict(name="뮤탈리스크", race="zerg", hp=85, speed=1.75, armor=0, air=True, leak=1, min=6, gas=1),
+    "hydralisk":  dict(name="히드라리스크", race="zerg", hp=62, speed=1.25, armor=0, air=False, leak=1, min=5),
+    "dragoon":    dict(name="드라군", race="protoss", hp=100, speed=1.10, armor=1, shield=50, air=False, leak=1, min=7),
+    "vulture":    dict(name="벌쳐", race="terran", hp=55, speed=2.20, armor=1, air=False, leak=1, min=4),
+    "scourge":    dict(name="스커지", race="zerg", hp=45, speed=2.30, armor=0, air=True, leak=1, min=7),
+    "mutalisk":   dict(name="뮤탈리스크", race="zerg", hp=85, speed=1.75, armor=0, air=True, leak=1, min=9),
     # 중반
-    "ghost":      dict(name="고스트", race="terran", hp=130, speed=1.35, armor=4, air=False, leak=1, min=9, gas=1),
-    "darktemplar": dict(name="다크 템플러", race="protoss", hp=100, speed=1.45, armor=3, shield=30, air=False, leak=1, min=8, gas=1),
-    "goliath":    dict(name="골리앗", race="terran", hp=240, speed=1.00, armor=4, air=False, leak=2, min=11, gas=2),
-    "siegetank":  dict(name="시즈 탱크", race="terran", hp=300, speed=0.85, armor=5, air=False, leak=2, min=12, gas=2),
-    "hightemplar": dict(name="하이 템플러", race="protoss", hp=90, speed=1.20, armor=2, shield=40, air=False, leak=2, min=8, gas=1),
+    "ghost":      dict(name="고스트", race="terran", hp=130, speed=1.35, armor=4, air=False, leak=1, min=12),
+    "darktemplar": dict(name="다크 템플러", race="protoss", hp=100, speed=1.45, armor=3, shield=30, air=False, leak=1, min=11),
+    "goliath":    dict(name="골리앗", race="terran", hp=240, speed=1.00, armor=4, air=False, leak=2, min=17),
+    "siegetank":  dict(name="시즈 탱크", race="terran", hp=300, speed=0.85, armor=5, air=False, leak=2, min=18),
+    "hightemplar": dict(name="하이 템플러", race="protoss", hp=90, speed=1.20, armor=2, shield=40, air=False, leak=2, min=11),
     # 후반
-    "ultralisk":  dict(name="울트라리스크", race="zerg", hp=400, speed=0.85, armor=4, air=False, leak=3, min=12, gas=2),
-    "torrasque":  dict(name="토라스크", race="zerg", hp=1200, speed=0.78, armor=6, air=False, leak=4, min=22, gas=4, boss=True),
-    "archon":     dict(name="아콘", race="protoss", hp=200, speed=1.00, armor=2, shield=90, air=False, leak=2, min=10, gas=2),
-    "guardian":   dict(name="가디언", race="zerg", hp=260, speed=0.70, armor=4, air=True, leak=3, min=14, gas=3),
-    "battlecruiser": dict(name="배틀크루저", race="terran", hp=1300, speed=0.78, armor=3, shield=200, air=True, leak=5, min=40, gas=12, boss=True),
-    "hero_archon": dict(name="영웅 아콘", race="protoss", hp=9999, speed=0.62, armor=8, shield=1500, air=False, leak=10, min=200, gas=40, boss=True, hero=True),
+    "ultralisk":  dict(name="울트라리스크", race="zerg", hp=400, speed=0.85, armor=4, air=False, leak=3, min=18),
+    "torrasque":  dict(name="토라스크", race="zerg", hp=1200, speed=0.78, armor=6, air=False, leak=4, min=34, boss=True),
+    "archon":     dict(name="아콘", race="protoss", hp=200, speed=1.00, armor=2, shield=90, air=False, leak=2, min=16),
+    "guardian":   dict(name="가디언", race="zerg", hp=260, speed=0.70, armor=4, air=True, leak=3, min=23),
+    "battlecruiser": dict(name="배틀크루저", race="terran", hp=1300, speed=0.78, armor=3, shield=200, air=True, leak=5, min=76, boss=True),
+    "hero_archon": dict(name="영웅 아콘", race="protoss", hp=9999, speed=0.62, armor=8, shield=1500, air=False, leak=10, min=320, boss=True, hero=True),
 }
 MTYPES = list(MONSTERS.keys())
 MIDX = {k: i for i, k in enumerate(MTYPES)}
@@ -261,27 +261,27 @@ MIDX = {k: i for i, k in enumerate(MTYPES)}
 # 유닛 상점 (미네랄/가스로 구매 → 자유롭게 배치). style: single / splash / line / storm / scarab
 # tier 1~3 = 일반, 4 = 영웅(뽑기 대박)
 SHOP = [
-    dict(key="zergling",    name="저글링",       cost=(35, 0),   dmg=9,   cd=0.65, range=2.0, air=False, splash=0.0, style="single", tier=1, desc="값싼 근접 요원 · 빠른 연타"),
-    dict(key="marine",      name="마린",         cost=(45, 0),   dmg=11,  cd=0.55, range=4.4, air=True,  splash=0.0, style="single", tier=1, desc="지상/공중 사격 · 가성비 기본병"),
-    dict(key="zealot",      name="질럿",         cost=(70, 0),   dmg=22,  cd=0.85, range=2.2, air=False, splash=0.0, style="single", tier=1, desc="근접 쌍수 사이오닉 블레이드"),
-    dict(key="firebat",     name="파이어뱃",     cost=(75, 10),  dmg=20,  cd=0.85, range=2.4, air=False, splash=1.1, style="splash", tier=1, desc="근접 화염 스플래시"),
-    dict(key="vulture",     name="벌쳐",         cost=(80, 10),  dmg=18,  cd=0.50, range=4.0, air=False, splash=0.0, style="single", tier=2, desc="초고속 연사 레이서"),
-    dict(key="hydralisk",   name="히드라리스크", cost=(95, 15),  dmg=20,  cd=0.90, range=4.6, air=True,  splash=0.0, style="single", tier=2, desc="지상/공중 모두 사격"),
-    dict(key="dragoon",     name="드라군",       cost=(110, 20), dmg=34,  cd=1.10, range=5.0, air=True,  splash=0.0, style="single", tier=2, desc="사거리 긴 플라즈마 포"),
-    dict(key="goliath",     name="골리앗",       cost=(120, 20), dmg=24,  cd=0.60, range=4.6, air=True,  splash=0.0, style="single", tier=2, desc="공중 대응 기계 병기"),
-    dict(key="ghost",       name="고스트",       cost=(130, 25), dmg=48,  cd=1.25, range=6.2, air=True,  splash=0.0, style="single", tier=2, desc="초장거리 저격"),
-    dict(key="mutalisk",    name="뮤탈리스크",   cost=(130, 30), dmg=18,  cd=0.70, range=4.0, air=True,  splash=0.8, style="splash", tier=2, desc="공중 연쇄 스플래시"),
-    dict(key="darktemplar", name="다크 템플러",  cost=(140, 30), dmg=60,  cd=0.80, range=2.4, air=False, splash=1.0, style="splash", tier=2, desc="근접 베기 · 소형 스플래시"),
-    dict(key="hightemplar", name="하이 템플러",  cost=(150, 40), dmg=42,  cd=1.80, range=6.0, air=True,  splash=2.3, style="storm", tier=2, desc="사이오닉 스톰 — 넓은 범위 마법"),
-    dict(key="tank",        name="시즈 탱크",    cost=(170, 40), dmg=68,  cd=2.00, range=7.0, air=False, splash=1.5, style="splash", tier=3, desc="초장거리 광역 포격"),
-    dict(key="lurker",      name="러커",         cost=(150, 35), dmg=40,  cd=1.30, range=4.6, air=False, splash=0.0, style="line", tier=3, desc="직선 관통 가시"),
-    dict(key="reaver",      name="리버",         cost=(190, 50), dmg=90,  cd=2.10, range=6.5, air=False, splash=2.0, style="scarab", tier=3, desc="스캐럽 강력 스플래시"),
-    dict(key="archon",      name="아콘",         cost=(200, 50), dmg=52,  cd=0.90, range=3.6, air=True,  splash=1.1, style="splash", tier=3, desc="플라즈마 광역"),
-    dict(key="guardian",    name="가디언",       cost=(220, 60), dmg=75,  cd=2.00, range=8.0, air=True,  splash=1.6, style="splash", tier=3, desc="초장거리 폭격"),
-    dict(key="torrasque",   name="토라스크",     cost=(240, 60), dmg=85,  cd=1.20, range=3.2, air=False, splash=1.4, style="splash", tier=3, desc="거대 울트라 — 근접 학살"),
-    dict(key="rayner",      name="짐 레이너",    cost=(320, 80), dmg=70,  cd=0.45, range=6.0, air=True,  splash=0.0, style="single", tier=4, desc="테란 영웅 — 초고속 저격"),
-    dict(key="kerrigan",    name="케리건",       cost=(360, 100), dmg=110, cd=0.70, range=5.0, air=True, splash=1.0, style="splash", tier=4, desc="저그 여왕 — 광역 사이오닉"),
-    dict(key="battlecruiser", name="배틀크루저", cost=(400, 130), dmg=120, cd=1.40, range=8.0, air=True, splash=1.8, style="splash", tier=4, desc="테란 제독함 — 대함 폭격"),
+    dict(key="zergling",    name="저글링",       cost=35,   dmg=9,   cd=0.65, range=2.0, air=False, splash=0.0, style="single", tier=1, desc="값싼 근접 요원 · 빠른 연타"),
+    dict(key="marine",      name="마린",         cost=45,   dmg=11,  cd=0.55, range=4.4, air=True,  splash=0.0, style="single", tier=1, desc="지상/공중 사격 · 가성비 기본병"),
+    dict(key="zealot",      name="질럿",         cost=70,   dmg=22,  cd=0.85, range=2.2, air=False, splash=0.0, style="single", tier=1, desc="근접 쌍수 사이오닉 블레이드"),
+    dict(key="firebat",     name="파이어뱃",     cost=105,  dmg=20,  cd=0.85, range=2.4, air=False, splash=1.1, style="splash", tier=1, desc="근접 화염 스플래시"),
+    dict(key="vulture",     name="벌쳐",         cost=110,  dmg=18,  cd=0.50, range=4.0, air=False, splash=0.0, style="single", tier=2, desc="초고속 연사 레이서"),
+    dict(key="hydralisk",   name="히드라리스크", cost=140,  dmg=20,  cd=0.90, range=4.6, air=True,  splash=0.0, style="single", tier=2, desc="지상/공중 모두 사격"),
+    dict(key="dragoon",     name="드라군",       cost=170, dmg=34,  cd=1.10, range=5.0, air=True,  splash=0.0, style="single", tier=2, desc="사거리 긴 플라즈마 포"),
+    dict(key="goliath",     name="골리앗",       cost=180, dmg=24,  cd=0.60, range=4.6, air=True,  splash=0.0, style="single", tier=2, desc="공중 대응 기계 병기"),
+    dict(key="ghost",       name="고스트",       cost=205, dmg=48,  cd=1.25, range=6.2, air=True,  splash=0.0, style="single", tier=2, desc="초장거리 저격"),
+    dict(key="mutalisk",    name="뮤탈리스크",   cost=220, dmg=18,  cd=0.70, range=4.0, air=True,  splash=0.8, style="splash", tier=2, desc="공중 연쇄 스플래시"),
+    dict(key="darktemplar", name="다크 템플러",  cost=230, dmg=60,  cd=0.80, range=2.4, air=False, splash=1.0, style="splash", tier=2, desc="근접 베기 · 소형 스플래시"),
+    dict(key="hightemplar", name="하이 템플러",  cost=270, dmg=42,  cd=1.80, range=6.0, air=True,  splash=2.3, style="storm", tier=2, desc="사이오닉 스톰 — 넓은 범위 마법"),
+    dict(key="tank",        name="시즈 탱크",    cost=290, dmg=68,  cd=2.00, range=7.0, air=False, splash=1.5, style="splash", tier=3, desc="초장거리 광역 포격"),
+    dict(key="lurker",      name="러커",         cost=255, dmg=40,  cd=1.30, range=4.6, air=False, splash=0.0, style="line", tier=3, desc="직선 관통 가시"),
+    dict(key="reaver",      name="리버",         cost=340, dmg=90,  cd=2.10, range=6.5, air=False, splash=2.0, style="scarab", tier=3, desc="스캐럽 강력 스플래시"),
+    dict(key="archon",      name="아콘",         cost=350, dmg=52,  cd=0.90, range=3.6, air=True,  splash=1.1, style="splash", tier=3, desc="플라즈마 광역"),
+    dict(key="guardian",    name="가디언",       cost=400, dmg=75,  cd=2.00, range=8.0, air=True,  splash=1.6, style="splash", tier=3, desc="초장거리 폭격"),
+    dict(key="torrasque",   name="토라스크",     cost=420, dmg=85,  cd=1.20, range=3.2, air=False, splash=1.4, style="splash", tier=3, desc="거대 울트라 — 근접 학살"),
+    dict(key="rayner",      name="짐 레이너",    cost=560, dmg=70,  cd=0.45, range=6.0, air=True,  splash=0.0, style="single", tier=4, desc="테란 영웅 — 초고속 저격"),
+    dict(key="kerrigan",    name="케리건",       cost=660, dmg=110, cd=0.70, range=5.0, air=True, splash=1.0, style="splash", tier=4, desc="저그 여왕 — 광역 사이오닉"),
+    dict(key="battlecruiser", name="배틀크루저", cost=790, dmg=120, cd=1.40, range=8.0, air=True, splash=1.8, style="splash", tier=4, desc="테란 제독함 — 대함 폭격"),
 ]
 SIDX = {s["key"]: i for i, s in enumerate(SHOP)}
 SHOP_TIERS = {t: [i for i, s in enumerate(SHOP) if s["tier"] == t] for t in (1, 2, 3, 4)}
@@ -289,8 +289,8 @@ SHOP_TIERS = {t: [i for i, s in enumerate(SHOP) if s["tier"] == t] for t in (1, 
 BASE_HP = 1000.0         # 중앙 생명 건물(본진) 체력 — 0이 되면 패배
 START_MIN = 360
 START_CIV = 2            # 일꾼(라운드·킬 보상 + 패시브 수입 보조)
-PASSIVE_INCOME = 4.0
-PASSIVE_GAS = 0.40
+GAS_TO_MIN = 3          # 구(가스) 재화 → 미네랄 단일 재화 환산율 (기존 밸런스 유지)
+PASSIVE_INCOME = 5.2    # 4.0 + 가스 0.4×3 — 미네랄 단일 패시브 수입/초
 CIV_INCOME = 0.30        # 일꾼 1명당 추가 미네랄/초 (웨이브 중)
 PREP_FIRST = 25.0
 PREP_NEXT = 16.0
@@ -306,7 +306,7 @@ ARMOR_STEP = 0.06        # 방어력 업글 1레벨당 생명 건물 피해 -6%
 MAX_ARMOR_LV = 8
 MAX_WEAPON_LV = 10
 MAX_ADRENAL_LV = 8
-GACHA_COST = {"unit": (90, 0), "adv": (160, 0), "hero": (250, 0)}
+GACHA_COST = {"unit": 90, "adv": 160, "hero": 250}
 SURGE_DMG = 0.012        # 웨이브 n마다 적의 생명 건물 공격력 +1.2%
 
 RACES = ["zerg", "terran", "protoss"]
@@ -411,8 +411,7 @@ def normalize_save(save):
         "stage": stage,
         "best": _num(save.get("best"), 0, 999, max(0, stage - 1)),
         "lives": _num(save.get("lives"), 1, int(BASE_HP), int(BASE_HP)),
-        "minerals": _num(save.get("minerals"), 0, 99999, START_MIN),
-        "gas": _num(save.get("gas"), 0, 99999, 0),
+        "minerals": _num(save.get("minerals"), 0, 99999, START_MIN) + int(_num(save.get("gas"), 0, 99999, 0) * GAS_TO_MIN),
         "weapon": _num(save.get("weapon"), 0, MAX_WEAPON_LV, 0),
         "armor": _num(save.get("armor"), 0, MAX_ARMOR_LV, 0),
         "adrenal": _num(save.get("adrenal"), 0, MAX_ADRENAL_LV, 0),
@@ -557,7 +556,6 @@ class Session:
         self.lives = BASE_HP              # 중앙 생명 건물 HP (0이 되면 패배)
         self.max_lives = BASE_HP
         self.minerals = float(START_MIN)
-        self.gas = 0.0
         self.civ = START_CIV              # 일꾼
         self.kills = 0
         self.kills_to_civ = 0
@@ -620,16 +618,14 @@ class Session:
             del self.events[:150]
 
     # -- 자원 -----------------------------------------------------------
-    def can_pay(self, m, g):
-        return self.minerals >= m and self.gas >= g
+    def can_pay(self, m):
+        return self.minerals >= m
 
-    def pay(self, m, g):
+    def pay(self, m):
         self.minerals -= m
-        self.gas -= g
 
-    def add_res(self, m, g=0):
+    def add_res(self, m):
         self.minerals += m
-        self.gas += g
 
     def next_unit_id(self):
         self.last_unit_id += 1
@@ -661,10 +657,10 @@ class Session:
             return err
         if len(self.units) >= 80:
             return "유닛이 너무 많습니다 (최대 80)"
-        m, g = spec["cost"]
-        if not self.can_pay(m, g):
-            return "미네랄이 부족합니다" if self.minerals < m else "가스가 부족합니다"
-        self.pay(m, g)
+        cost = spec["cost"]
+        if not self.can_pay(cost):
+            return "미네랄이 부족합니다"
+        self.pay(cost)
         u = Ally(self.next_unit_id(), key, gx + 0.5, gy + 0.5)
         self.units[u.id] = u
         self.tower_ver += 1
@@ -716,11 +712,11 @@ class Session:
         """유닛 랜덤 뽑기(메인) — 일반(90) / 고급(160) / 영웅(250). 다수·영웅 대박."""
         if kind not in GACHA_COST:
             kind = "unit"
-        cm, cg = GACHA_COST[kind]
+        cm = GACHA_COST[kind]
         label = {"unit": "일반", "adv": "고급", "hero": "영웅"}.get(kind, "일반")
-        if not self.can_pay(cm, cg):
+        if not self.can_pay(cm):
             return "미네랄이 부족합니다 (%s 뽑기 %d)" % (label, cm)
-        self.pay(cm, cg)
+        self.pay(cm)
         cost_txt = f"미네랄 {cm}"
         r = random.random()
         picks = []
@@ -774,7 +770,6 @@ class Session:
                 got.append((u, si))
         if not got:
             self.minerals += cm
-            self.gas += cg
             return "배치할 빈 타일이 없습니다"
         names = [SHOP[si]["name"] for _u, si in got]
         hero = any(SHOP[si]["tier"] == 4 for _u, si in got)
@@ -854,7 +849,6 @@ class Session:
             "best": int(max(self.best_stage, self.cleared)),
             "lives": int(max(1, round(self.lives))),
             "minerals": int(self.minerals),
-            "gas": int(self.gas),
             "weapon": int(self.weapon),
             "armor": int(self.armor_lv),
             "adrenal": int(self.adrenal),
@@ -872,7 +866,6 @@ class Session:
         self.lives = float(norm["lives"])
         self.max_lives = BASE_HP
         self.minerals = float(norm["minerals"])
-        self.gas = float(norm["gas"])
         self.weapon = norm["weapon"]
         self.armor_lv = norm.get("armor", 0)
         self.adrenal = norm["adrenal"]
@@ -896,7 +889,7 @@ class Session:
         return {
             "i": self.id, "n": self.nick, "r": self.race, "c": self.color,
             "l": round(self.lives, 1), "lm": self.max_lives, "k": self.kills,
-            "m": int(self.minerals), "g": int(self.gas),
+            "m": int(self.minerals),
             "civ": int(self.civ), "wv": self.stage, "bw": max(self.best_stage, self.cleared),
             "al": 1 if self.alive else 0, "st": 1 if self.started else 0,
             "wp": self.weapon, "ar": self.armor_lv, "ad": self.adrenal, "tv": self.tower_ver,
@@ -938,9 +931,9 @@ class Session:
             return
         # 정비 대기 중에는 패시브 수입을 줄인다 (무한 대기로 자원 파밍 방지)
         if self.wave_active:
-            self.add_res((PASSIVE_INCOME + CIV_INCOME * self.civ) * dt, PASSIVE_GAS * dt)
+            self.add_res((PASSIVE_INCOME + CIV_INCOME * self.civ) * dt)
         else:
-            self.add_res((PASSIVE_INCOME + CIV_INCOME * self.civ) * 0.15 * dt, PASSIVE_GAS * 0.15 * dt)
+            self.add_res((PASSIVE_INCOME + CIV_INCOME * self.civ) * 0.15 * dt)
         if not self.wave_active and self.auto_start:
             self.prep -= dt
             if self.prep <= 0:
@@ -1007,13 +1000,11 @@ class Session:
             self.wave_active = False
             self.prep = PREP_NEXT
             self.ready = True
-            bonus_m = 40 + self.stage * 8
-            bonus_g = 10 + self.stage
-            self.add_res(bonus_m, bonus_g)
+            bonus_m = 40 + self.stage * 8 + (10 + self.stage) * GAS_TO_MIN
             self.civ += 2
             self.cleared = max(self.cleared, self.stage)
             self.best_stage = max(self.best_stage, self.stage)
-            self.emit({"k": "clear", "n": self.stage, "max": WAVE_MAX, "m": bonus_m, "g": bonus_g, "civ": 2})
+            self.emit({"k": "clear", "n": self.stage, "max": WAVE_MAX, "m": bonus_m, "civ": 2})
             if game:
                 game.on_clear(self, self.stage)
             if self.stage >= WAVE_MAX:
@@ -1111,13 +1102,13 @@ class Session:
         self.kills_to_civ += 1
         if src is not None:
             src.kills += 1
-        self.add_res(spec["min"], spec["gas"])
+        self.add_res(spec["min"])
         if self.kills_to_civ >= CIV_PER_KILLS:
             self.kills_to_civ -= CIV_PER_KILLS
             self.civ += 1
             self.emit({"k": "civ", "civ": self.civ, "why": "kill"})
         self.emit({"k": "die", "x": round(m.x, 2), "y": round(m.y, 2),
-                   "ti": m.ti, "m": spec["min"], "g": spec["gas"]})
+                   "ti": m.ti, "m": spec["min"]})
 
 
 # ----------------------------------------------------------------------------
@@ -1221,8 +1212,7 @@ class Game:
                 return None
             # ---- 테스트 전용 (환경변수 SUNKEN_DEBUG=1 일 때만 동작; 배포 서버에서는 꺼져 있음) ----
             if t == "grant" and os.environ.get("SUNKEN_DEBUG") == "1":
-                s.minerals += float(msg.get("m", 0))
-                s.gas += float(msg.get("g", 0))
+                s.minerals += float(msg.get("m", 0)) + float(msg.get("g", 0)) * GAS_TO_MIN
                 s.civ += int(msg.get("civ", 0))
                 return None
             if t == "debug_stage" and os.environ.get("SUNKEN_DEBUG") == "1":
@@ -1283,9 +1273,9 @@ class Game:
                 if u is None:
                     return "판매할 유닛을 선택하세요"
                 spec = SHOP[SIDX[u.key]]
-                rm, rg = int(spec["cost"][0] * 0.6), int(spec["cost"][1] * 0.6)
-                s.add_res(rm, rg)
-                s.emit({"k": "sell", "x": round(u.x, 2), "y": round(u.y, 2), "ty": -1, "m": rm, "g": rg})
+                rm = int(spec["cost"] * 0.6)
+                s.add_res(rm)
+                s.emit({"k": "sell", "x": round(u.x, 2), "y": round(u.y, 2), "ty": -1, "m": rm})
                 return s.remove_unit(uid)
             if t == "start":
                 return s.begin_stage()
