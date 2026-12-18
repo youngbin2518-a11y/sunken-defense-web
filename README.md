@@ -21,7 +21,7 @@
 | 적 물량 | 스테이지별 **18~64기** 대량 웨이브, 10·15·20·25 특수·미니보스, 30스테이지 **9999/9999 영웅 아콘**. 10~30스테이지에 은신 웨이브 |
 | 연출 | 종족별 사망 모션 + **선명한 주황색 폭발·체액 파편·충격파**, 티어별 스프라이트, 크립·3D 절벽 지형 |
 | 사운드 | Web Audio 신스 효과음 + **유닛별 응답음/한국어 음성**(선택·구매·배치 시), 음소거 토글 |
-| 현황 바 | 상단 고정 바에 **실시간 접속자 · 각자의 현재 스테이지** 표시 (예: `접속 3명 | 영빈 S14 · 철수 S9 · 민수 S3`) |
+| 현황 바 | 상단 고정 바에 **실시간 접속자 · 각자의 현재 스테이지** 표시 (예: `접속 3명` `영빈 S14` `철수 S9` `민수 S3`) |
 | UI | PC: 맵+콘솔+오른쪽 TOP10 / 모바일: 세로모드에서 소용돌이 맵 전체 보기, 탭 4개(타워/유닛/뽑기/업글), 3×3 커맨드(유닛 상점은 스크롤 그리드) |
 | 랭킹 | SQLite(`sunken.db`) 영구 저장, WebSocket 실시간 갱신, 재접속 시 클라이언트 최고 기록 재동기화 |
 
@@ -59,5 +59,8 @@ static/js/save.js   개인 진행 localStorage 세이브
 
 ## 배포 (Render 무료)
 
-`render.yaml` / `Procfile` 포함. GitHub push 후 Render Blueprint로 생성.
-무료 플랜은 15분 미사용 시 슬립하며, 첫 접속에 30~60초 걸릴 수 있습니다.
+- **라이브**: https://sunken-defense.onrender.com
+- **GitHub**: https://github.com/youngbin2518-a11y/sunken-defense-web (public)
+- Render Blueprint(`render.yaml`, Free $0/month · Singapore)로 배포. 무료 플랜은 15분 미사용 시 슬립하며, 첫 접속에 30~60초 걸릴 수 있습니다.
+- 공개 Git 저장소 연결이라 자동 배포는 꺼져 있습니다 → GitHub에 새 커밋을 올린 뒤 Render 대시보드에서 **Manual Deploy → Deploy latest commit**.
+- 서버는 요청 처리(/api/sync · /ws) 중에 시뮬레이션을 진행(pump)시키므로 백그라운드 스레드가 없는 환경에서도 동작하며, WebSocket이 응답하지 않으면 클라이언트가 자동으로 폴링(`/api/sync`)으로 전환합니다.
