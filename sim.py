@@ -1,11 +1,18 @@
 """
-개인 XY 성큰디펜스 (StarCraft 1 Space 플랫폼) — 서버 권위 시뮬레이션.
+개인 물량막기 (MASS DEFENSE) — 서버 권위 시뮬레이션.
 
-발판 구분 없는 단일 오픈 전장(스타1 애쉬월드 개인 구역) — 회색 절벽 벽으로 구획된
-넓은 3~4칸 통로 전체가 적 행군로이자 플레이어가 아군 유닛을 직접 세워 길을 막는(개물막) 전장이다.
-적은 상단 입구에서 하단 중앙 생명 건물(코어)까지 중앙선을 따라 행군하고,
-앞줄의 아군 유닛을 만나면 멈춰 서서 교전한다. 스테이지를 돌파할 때마다 SQLite에 기록하고
-접속 중인 모두에게 공지한다.
+회색 애쉬월드 오픈 전장(발판 구분 없음) — 24×15 맵에 회색 절벽 벽으로 구획된 3칸 폭
+**사각 소용돌이(spiral) 4섹터** 통로가 있고, 바닥 전체가 적 행군로이자 아군 배치/길막 전장이다.
+
+  · SECTOR 1 (상단 가로): 왼쪽 위 끝 입구(스폰) → 오른쪽 위 코너 (동쪽)
+  · SECTOR 2 (오른쪽 세로): 오른쪽 위 코너 → 오른쪽 아래 코너 (남쪽)
+  · SECTOR 3 (하단 가로): 오른쪽 아래 코너 → 왼쪽 아래 코너 (서쪽)
+  · SECTOR 4 (왼쪽 세로 → 안쪽): 왼쪽 아래 코너 → 위로 → 안쪽으로 꺾여 중앙 안쪽 생명 건물(코어) 진입
+
+각 섹터는 배치 가능 유닛 수가 제한된다(sector_cap = max(4, ceil(최대 인구수 / 4)) — 기본 17이면 섹터당 5기,
+인구수 확장 시 함께 증가). 한 섹터 몰빵을 막고 섹터별 뽑기/구매·이동으로 4개 구역을 나눠 막게 한다.
+적은 입구에서 코어까지 중앙선을 따라 행군하고, 앞줄의 아군 유닛을 만나면 멈춰 서서 교전한다.
+라운드를 돌파할 때마다 SQLite에 기록하고 접속 중인 모두에게 공지한다.
 """
 import math
 import os
@@ -17,38 +24,42 @@ import uuid
 from collections import deque
 
 # ----------------------------------------------------------------------------
-# 맵 — 발판 구분 없는 단일 오픈 전장(스타1 애쉬월드 개인 구역) — 24×15
+# 맵 — 회색 애쉬월드 오픈 전장 · 사각 소용돌이 4섹터 (24×15)
 #   · '#'=회색 절벽 벽 / '.'=전장 바닥(적 행군로 + 아군 배치 가능 — 단일 바닥 타일셋)
-#   · S=상단 입구(스폰) / E=하단 중앙 생명 건물(코어)
-#   · 회색 절벽 벽 덩어리가 3~4칸 폭의 넓은 통로를 구획한다:
-#       상단 입구 → 위 통로(왼→오) → 오른쪽 4칸 연결로(위→아래) → 가운데 통로(오→왼)
-#       → 왼쪽 4칸 연결로(위→아래) → 아래 통로(왼→오) → 하단 중앙 코어(생명 건물)
+#   · S=왼쪽 위 끝 입구(스폰) / E=중앙 안쪽 생명 건물(코어)
+#   · 통로 3칸 폭 사각 소용돌이:
+#       1섹터 상단 가로  : (0,0) 입구 → 오른쪽 위 코너 (행 0~2, 열 0~20)
+#       2섹터 오른쪽 세로: 오른쪽 위 코너 → 오른쪽 아래 코너 (열 21~23, 행 0~10)
+#       3섹터 하단 가로  : 오른쪽 아래 코너 → 왼쪽 아래 코너 (행 11~13, 열 3~23)
+#       4섹터 왼쪽 세로 → 안쪽: 왼쪽 아래 코너 → 위로 (열 0~2, 행 5~13) → 안쪽으로 꺾여
+#                               안쪽 중앙 통로 (행 5~7, 열 0~13) → (12,6) 생명 건물(코어)
+#   · 안쪽에는 큰 회색 절벽 벽 블록(행 3~4 상단 벽, 열 14~20·행 8~10 안쪽 블록)이
+#     바깥 통로와 안쪽 중앙 코어 구역을 갈라놓는다 — 미니맵에서도 사각 소용돌이 4변 모양.
 #   · 예전의 '파란 플랫폼 발판 vs 붉은 적 트랙' 이원화는 없다 — 바닥 전체가 하나의 전장이다.
-#     플레이어는 벽이 아닌 전장 어디에든 아군 유닛을 세워 길을 막고 싸운다.
 # ----------------------------------------------------------------------------
 TILE = 32
 GX, GY = 24, 15
-SPAWN = (11, 0)
-EXIT = (12, 12)
-LANE_W = 3          # 통로 폭(칸) — 3~4칸 광폭 통로
+SPAWN = (0, 0)
+EXIT = (12, 6)
+LANE_W = 3          # 통로 폭(칸) — 3칸 폭 사각 소용돌이
 
 # 24×15 고정 레이아웃 — '#' 회색 절벽 벽 / '.' 전장 바닥 / S 입구 / E 코어
 OPEN_LAYOUT = [
-    '###########S############',
-    '#......................#',
-    '#......................#',
-    '#......................#',
-    '###################....#',
-    '###################....#',
-    '#......................#',
-    '#......................#',
-    '#......................#',
-    '#....###################',
-    '#....###################',
-    '#......................#',
-    '#...........E..........#',
-    '#......................#',
-    '########################',
+    'S' + '.' * 23,              # 행 0  ┐ 1섹터 상단 가로 (왼쪽 위 끝 입구 → 동쪽)
+    '.' * 24,                    # 행 1  │
+    '.' * 24,                    # 행 2  ┘
+    '#' * 21 + '.' * 3,          # 행 3  ┐ 상단 절벽 벽(열 0~20) + 2섹터 오른쪽 세로(열 21~23)
+    '#' * 21 + '.' * 3,          # 행 4  ┘
+    '.' * 14 + '#' * 7 + '.' * 3,  # 행 5  ┐ 4섹터 안쪽 통로(열 0~13) + 절벽 블록(열 14~20) + 2섹터
+    '.' * 12 + 'E' + '.' + '#' * 7 + '.' * 3,   # 행 6  │ 생명 건물(코어) = 중앙 안쪽 (12,6)
+    '.' * 14 + '#' * 7 + '.' * 3,  # 행 7  ┘
+    '.' * 3 + '#' * 18 + '.' * 3,  # 행 8  ┐ 4섹터 왼쪽 세로(열 0~2) + 절벽 블록(열 3~20) + 2섹터
+    '.' * 3 + '#' * 18 + '.' * 3,  # 행 9  │
+    '.' * 3 + '#' * 18 + '.' * 3,  # 행 10 ┘
+    '.' * 24,                    # 행 11 ┐ 3섹터 하단 가로 (오른쪽 아래 → 서쪽)
+    '.' * 24,                    # 행 12 │
+    '.' * 24,                    # 행 13 ┘
+    '#' * 24,                    # 행 14  바닥 경계 절벽
 ]
 
 
@@ -167,13 +178,13 @@ def nearest_dist(path, x, y):
 CL_RADIUS = 1.0
 CL_OFFSET_MAX = 0.85
 CL_WAYPOINTS = [
-    (11.5, 0.5),     # 상단 입구(스폰)
-    (11.5, 2.5),     # 위 통로 정중앙(행 1~3의 중심 y=2.5)
-    (20.5, 2.5),     # 오른쪽 4칸 연결로 정중앙(열 19~22의 중심 x=20.5)
-    (20.5, 7.5),     # 가운데 통로 정중앙(행 6~8의 중심 y=7.5)
-    (2.5, 7.5),      # 왼쪽 4칸 연결로 정중앙(열 1~4의 중심 x=2.5)
-    (2.5, 12.5),     # 아래 통로 정중앙(행 11~13의 중심 y=12.5)
-    (12.5, 12.5),    # 하단 중앙 생명 건물(코어) 정면
+    (0.5, 0.5),      # 왼쪽 위 끝 입구(스폰)
+    (0.5, 1.5),      # 1섹터 상단 가로 통로 정중앙(행 0~2의 중심 y=1.5)
+    (22.5, 1.5),     # 2섹터 오른쪽 세로 통로 정중앙(열 21~23의 중심 x=22.5)
+    (22.5, 12.5),    # 3섹터 하단 가로 통로 정중앙(행 11~13의 중심 y=12.5)
+    (1.5, 12.5),     # 4섹터 왼쪽 세로 통로 정중앙(열 0~2의 중심 x=1.5)
+    (1.5, 6.5),      # 4섹터 안쪽으로 꺾임(안쪽 통로 정중앙 y=6.5)
+    (12.5, 6.5),     # 중앙 안쪽 생명 건물(코어) 정면
 ]
 
 
@@ -329,6 +340,54 @@ BUILDABLE = PLACEABLE
 BUILDABLE_STR = "/".join("".join(str(v) for v in BUILDABLE[y]) for y in range(GY))
 
 
+# ---------------------------------------------------------------------------
+# 섹터 1/2/3/4 — 사각 소용돌이 4변 + 안쪽 코어 구간
+#   벽 타일은 0, 바닥 타일은 소속 섹터(1~4). 테두리 직선 경계로 4등분한다:
+#     섹터1 상단 가로(열 0~20) | 섹터2 오른쪽 세로(열 21~23, 행 0~10)
+#     섹터3 하단 가로(행 11~13, 열 3~23) | 섹터4 왼쪽 세로(열 0~2, 행 5~13) + 안쪽 통로(행 5~7, 열 0~13)
+# ---------------------------------------------------------------------------
+SECTOR_ROWS = [
+    '1' * 21 + '2' * 3,
+    '1' * 21 + '2' * 3,
+    '1' * 21 + '2' * 3,
+    '0' * 21 + '2' * 3,
+    '0' * 21 + '2' * 3,
+    '4' * 14 + '0' * 7 + '2' * 3,
+    '4' * 14 + '0' * 7 + '2' * 3,
+    '4' * 14 + '0' * 7 + '2' * 3,
+    '4' * 3 + '0' * 18 + '2' * 3,
+    '4' * 3 + '0' * 18 + '2' * 3,
+    '4' * 3 + '0' * 18 + '2' * 3,
+    '4' * 3 + '3' * 21,
+    '4' * 3 + '3' * 21,
+    '4' * 3 + '3' * 21,
+    '0' * 24,
+]
+SECTOR = [[int(ch) for ch in row] for row in SECTOR_ROWS]
+SECTOR_STR = "/".join(SECTOR_ROWS)
+SECTOR_N = 4
+
+
+def sector_of(gx, gy):
+    """타일의 소속 섹터(1~4). 벽·맵 밖은 0."""
+    if 0 <= gx < GX and 0 <= gy < GY:
+        return SECTOR[gy][gx]
+    return 0
+
+
+def sector_cap_for(supm):
+    """섹터별 배치 한도 — max(4, ceil(최대 인구수 / 4)). 기본 17 → 5기, 인구 확장 시 함께 증가."""
+    return max(4, int(math.ceil(max(1, supm) / 4.0)))
+
+
+# 섹터별 배치 가능 타일 목록 (테스트·봇·자동 배치용)
+SECTOR_TILES = {1: [], 2: [], 3: [], 4: []}
+for _y in range(GY):
+    for _x in range(GX):
+        if PLACEABLE[_y][_x] == 1 and SECTOR[_y][_x] in SECTOR_TILES:
+            SECTOR_TILES[SECTOR[_y][_x]].append((_x, _y))
+
+
 # 상점·뽑기 유닛은 전장 바닥(배치 가능 타일) 어디에든 놓는다
 UNITABLE = PLACEABLE
 
@@ -394,7 +453,7 @@ MONSTERS = {
     "archon":     dict(name="아콘", race="protoss", hp=200, speed=1.00, armor=2, shield=90, air=False, leak=2, min=16, dps=26),
     "guardian":   dict(name="가디언", race="zerg", hp=260, speed=0.70, armor=4, air=True, leak=3, min=23, dps=22),
     "battlecruiser": dict(name="배틀크루저", race="terran", hp=1300, speed=0.78, armor=3, shield=200, air=True, leak=5, min=76, boss=True, dps=80),
-    "hero_archon": dict(name="영웅 아콘", race="protoss", hp=9999, speed=0.62, armor=8, shield=1500, air=False, leak=10, min=320, boss=True, hero=True, dps=200),
+    "hero_archon": dict(name="영웅 아콘", race="protoss", hp=6500, speed=0.62, armor=8, shield=1200, air=False, leak=10, min=320, boss=True, hero=True, dps=140),
 }
 MTYPES = list(MONSTERS.keys())
 MIDX = {k: i for i, k in enumerate(MTYPES)}
@@ -486,8 +545,8 @@ STAGES = {
     11: dict(name="골리앗 부대", comp=[("goliath", 40)]),
     12: dict(name="다크 템플러 대군", comp=[("darktemplar", 80)]),
     13: dict(name="시즈 포격", comp=[("siegetank", 35)]),
-    14: dict(name="토라스크", comp=[("torrasque", 8)]),
-    15: dict(name="Final 15 · 영웅 아콘", comp=[("archon", 24)], boss=("hero_archon", 1, 1.0, 2.2, 18), boss_final=True),
+    14: dict(name="토라스크", comp=[("torrasque", 6)]),
+    15: dict(name="Final 15 · 영웅 아콘", comp=[("archon", 18)], boss=("hero_archon", 1, 1.0, 2.2, 18), boss_final=True),
 }
 
 
@@ -928,6 +987,43 @@ class Session:
             return "인구수가 가득 찼습니다 (%d/%d) — 업그레이드 탭에서 인구수 확장" % (len(self.units), self.supply_cap())
         return None
 
+    # -- 섹터 1/2/3/4 배치 한도 --------------------------------------------
+    def sector_cap(self):
+        """섹터별 최대 배치 유닛 수 — max(4, ceil(최대 인구수 / 4)). 기본 17 → 5기, 인구 확장 시 증가."""
+        return sector_cap_for(self.supply_cap())
+
+    def sector_counts(self):
+        """섹터별 현재 배치 유닛 수 {1:.., 2:.., 3:.., 4:..}."""
+        c = {1: 0, 2: 0, 3: 0, 4: 0}
+        for u in self.units.values():
+            sx = sector_of(int(u.x), int(u.y))
+            if sx in c:
+                c[sx] += 1
+        return c
+
+    def sector_count(self, sec):
+        return self.sector_counts().get(sec, 0)
+
+    def sector_free(self, sec):
+        return self.sector_count(sec) < self.sector_cap()
+
+    def _pick_free_sector(self, prefer=4):
+        """자리가 남은 섹터 중 유닛이 가장 적은 곳 (동률이면 prefer 쪽/뒤 섹터 우선)."""
+        cap = self.sector_cap()
+        c = self.sector_counts()
+        order = sorted((1, 2, 3, 4), key=lambda k: (c[k], abs(k - prefer), -k))
+        for k in order:
+            if c[k] < cap:
+                return k
+        return None
+
+    def _sector_full_err(self, sec):
+        c = self.sector_count(sec) if sec else 0
+        cap = self.sector_cap()
+        if sec in (1, 2, 3, 4) and c >= cap:
+            return "섹터 %d: 가득 찼습니다 (%d/%d) — 다른 섹터를 선택하거나 판매·인구수 확장으로 자리를 확보하세요" % (sec, c, cap)
+        return None
+
     def summon(self, key, gx, gy):
         """미네랄로 상점 유닛 구매·배치 (전장 어디에든 = 길막)."""
         if key not in SIDX:
@@ -937,6 +1033,9 @@ class Session:
         if err:
             return err
         err = self._supply_err()
+        if err:
+            return err
+        err = self._sector_full_err(sector_of(gx, gy))
         if err:
             return err
         cost = spec["cost"]
@@ -974,12 +1073,23 @@ class Session:
         used = {(int(round(u.x - 0.5)), int(round(u.y - 0.5))) for u in self.units.values() if u.id not in sel}
         if (gx, gy) in used:
             return "이미 유닛이 있습니다"
+        # 대상 섹터 한도 — 다른 섹터에서 들어오는 유닛 수만큼 자리가 있어야 한다 (같은 섹터 내 이동은 한도 유지)
+        ts = sector_of(gx, gy)
+        if ts not in (1, 2, 3, 4):
+            return "이동할 수 없는 타일입니다"
+        incoming = sum(1 for u in us if sector_of(int(round(u.x - 0.5)), int(round(u.y - 0.5))) != ts)
+        cap = self.sector_cap()
+        cnt_ts = self.sector_count(ts)
+        if incoming > 0 and cnt_ts + incoming > cap:
+            return "섹터 %d: 자리가 부족합니다 (%d/%d, 이동 %d기) — 다른 섹터로 이동하거나 판매·인구수 확장으로 자리를 확보하세요" % (ts, cnt_ts, cap, incoming)
         cands = []
         for yy in range(GY):
             for xx in range(GX):
-                if PLACEABLE[yy][xx] == 1 and (xx, yy) not in used:
+                if PLACEABLE[yy][xx] == 1 and SECTOR[yy][xx] == ts and (xx, yy) not in used:
                     cands.append(((xx - gx) ** 2 + (yy - gy) ** 2, yy, xx))
         cands.sort()
+        if len(cands) < len(us):
+            return "섹터 %d에 빈 타일이 부족합니다 (%d기 이동 가능)" % (ts, len(cands))
         ci, moved = 0, 0
         for u in us:
             while ci < len(cands) and (cands[ci][2], cands[ci][1]) in used:
@@ -1034,36 +1144,35 @@ class Session:
         out.sort()
         return [(gx, gy) for _d, gx, gy in out[:limit]]
 
-    def spawn_unit_random(self, key):
-        """뽑기로 얻은 유닛을 전장(코어 앞 방어선·중앙 전장)의 빈 타일에 바로 자동 배치.
+    def spawn_unit_random(self, key, sector=None):
+        """뽑기로 얻은 유닛을 지정 섹터(없으면 자리가 남은 섹터 자동 선택)의 빈 전장 타일에 배치.
 
-        플랫폼 구분이 없으므로 뽑자마자 적 행군로 위에 서서 길막·교전에 참여한다.
-        코어 앞 방어선(진행거리 75~98%)을 우선하고, 일부는 중앙 전장(40~65%)에 배치하며
-        기존 유닛과 겹치지 않게 가장 넓은 자리를 고른다.
+        해당 섹터 안에서 다음 섹터/코어 쪽(진행거리 뒤쪽 40~100%)을 선호하고,
+        기존 유닛과 가장 넓게 떨어진 자리를 골라 섹터 안에 자연스럽게 퍼진다.
         """
         if not self.path:
             return None
+        sec = sector if sector in (1, 2, 3, 4) else (self._pick_free_sector() or 0)
+        if sec not in SECTOR_TILES:
+            return None
+        cands = [(gx, gy) for (gx, gy) in SECTOR_TILES[sec]
+                 if not self.unit_at(gx, gy)]
+        if not cands:
+            return None
+        ss = [TILE_S.get((gx, gy), 0.0) for gx, gy in SECTOR_TILES[sec]]
+        lo, hi = min(ss), max(ss)
+        span = max(1e-6, hi - lo)
         taken = [(u.x, u.y) for u in self.units.values()]
         best = None
-        for i in range(14):
-            if i % 3 == 0:
-                s = random.uniform(CL_LEN * 0.40, CL_LEN * 0.65)          # 중앙 전장
-            else:
-                s = random.uniform(max(0.0, CL_LEN - 8.0), max(0.0, CL_LEN - 1.4))  # 코어 앞 방어선
-            px, py, _tx, _ty = centerline_sample(s, 0.0)
-            tiles = self.free_unit_tiles((px, py), 6)
-            for gx, gy in tiles[:4]:
-                cx, cy = gx + 0.5, gy + 0.5
-                dmin = min([(cx - ux) ** 2 + (cy - uy) ** 2 for ux, uy in taken] or [999.0])
-                if best is None or dmin > best[0] + 1e-9:
-                    best = (dmin, gx, gy)
-        if best is None:
-            tiles = self.free_unit_tiles(None, 8)
-            if not tiles:
-                return None
-            gx, gy = random.choice(tiles)
-        else:
-            gx, gy = best[1], best[2]
+        for gx, gy in cands:
+            sv = TILE_S.get((gx, gy), 0.0)
+            late = 0.35 + 0.65 * min(1.0, max(0.0, (sv - lo) / span))   # 섹터 뒤쪽(다음 섹터·코어 쪽) 선호
+            cx, cy = gx + 0.5, gy + 0.5
+            dmin = min([(cx - ux) ** 2 + (cy - uy) ** 2 for ux, uy in taken] or [9.0])
+            score = late * (1.5 + min(dmin, 6.0)) + random.random() * 0.6
+            if best is None or score > best[0]:
+                best = (score, gx, gy)
+        gx, gy = best[1], best[2]
         u = Ally(self.next_unit_id(), key, gx + 0.5, gy + 0.5)
         self.units[u.id] = u
         self.tower_ver += 1
@@ -1091,8 +1200,12 @@ class Session:
                 return tier
         return 4
 
-    def gacha(self, kind="unit"):
-        """유닛 랜덤 뽑기(메인) — 일반(90) / 고급(160) / 영웅(250). 1회 = 무조건 1마리."""
+    def gacha(self, kind="unit", sector=None):
+        """유닛 랜덤 뽑기(메인) — 일반(90) / 고급(160) / 영웅(250). 1회 = 무조건 1마리.
+
+        sector(1~4) 를 주면 그 섹터에 배치한다. 그 섹터가 가득 찼으면 빈 섹터를 자동 선택하고,
+        섹터를 생략하면 자리가 남은 섹터 중 유닛이 가장 적은 곳을 고른다.
+        """
         if kind not in GACHA_COST:
             kind = "unit"
         cm = GACHA_COST[kind]
@@ -1102,17 +1215,36 @@ class Session:
         err = self._supply_err()
         if err:
             return err
+        sec = 0
+        try:
+            sec = int(sector) if sector is not None else 0
+        except Exception:
+            sec = 0
+        if sec not in (1, 2, 3, 4):
+            sec = 0
+        auto_sec = False
+        if sec and not self.sector_free(sec):
+            alt = self._pick_free_sector()
+            if alt is None:
+                return "모든 섹터가 가득 찼습니다 — 판매·인구수 확장으로 자리를 확보하세요"
+            sec, auto_sec = alt, True
+        elif not sec:
+            sec = self._pick_free_sector()
+            auto_sec = True
+            if sec is None:
+                return "모든 섹터가 가득 찼습니다 — 판매·인구수 확장으로 자리를 확보하세요"
         self.pay(cm)
         # 1번 뽑기 = 항상 유닛 1마리. 등급(티어) 확률만 뽑기 종류별로 다르다.
         tier = self.gacha_tier(kind, random.random())
         si = random.choice(SHOP_TIERS[tier])
-        u = self.spawn_unit_random(SHOP[si]["key"])
+        u = self.spawn_unit_random(SHOP[si]["key"], sec)
         if u is None:
             self.minerals += cm
-            return "배치할 빈 타일이 없습니다"
+            return "섹터 %d에 배치할 빈 타일이 없습니다" % sec
         name = SHOP[si]["name"]
         res = dict(kind="hero" if tier == 4 else ("rare" if tier == 3 else "unit"),
-                   text=f"미네랄 {cm} → {name}!", units=[name], n=1, tier=tier)
+                   text=f"미네랄 {cm} → {name}!", units=[name], n=1, tier=tier,
+                   sec=sec, auto=1 if auto_sec else 0)
         self.emit({"k": "gacha", "res": res})
         self.emit({"k": "summon", "x": round(u.x, 2), "y": round(u.y, 2), "uk": si})
         return None
@@ -1290,6 +1422,8 @@ class Session:
             "wp": self.weapon, "ar": self.armor_lv, "ad": self.adrenal,
             "cr": self.crit, "lk": self.luck, "sp": self.speed,
             "sup": self.supply_used(), "supm": self.supply_cap(), "supl": self.supply,
+            "sec": [self.sector_count(1), self.sector_count(2), self.sector_count(3), self.sector_count(4)],
+            "seccap": self.sector_cap(),
             "tv": self.tower_ver,
             "rem": len(self.queue) + len(self.monsters),
             "blk": self.blocked_n,
@@ -1576,7 +1710,7 @@ class Session:
             self.wave_active = False
             self.prep = PREP_NEXT
             self.ready = True
-            bonus_m = 120 + 80 * self.stage
+            bonus_m = 140 + 90 * self.stage
             self.civ += 2
             healed = 0
             for u in self.units.values():
@@ -1918,7 +2052,7 @@ class Game:
             if t == "up":
                 return s.global_up(msg.get("kind"))
             if t == "gacha":
-                return s.gacha(msg.get("kind") or "unit")
+                return s.gacha(msg.get("kind") or "unit", msg.get("sector"))
             if t == "speed":
                 # 1x / 2x / 3x 배속 — 서버 시뮬레이션 틱을 그만큼 돌린다
                 v = _num(msg.get("v"), 1, 3, 1)
@@ -2029,6 +2163,7 @@ class Game:
                 "map": BUILDABLE_STR,
                 "walk": WALK_STR,
                 "lay": LAYOUT_STR,
+                "smap": SECTOR_STR,
                 "tm": round(self.time, 1),
             }
 
@@ -2043,7 +2178,7 @@ class Game:
                     sp["t"] = "spec"
                     sp["watch"] = {"id": tgt.id, "n": tgt.nick}
                     # 관전 화면에는 정적 정보·랭킹을 빼고 가볍게
-                    for k in ("ann", "lb", "online", "map", "walk", "lay", "trk"):
+                    for k in ("ann", "lb", "online", "map", "walk", "lay", "trk", "smap"):
                         sp.pop(k, None)
                     snap["spec"] = sp
                 else:
