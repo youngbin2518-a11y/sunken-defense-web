@@ -18,6 +18,9 @@ const Net = (() => {
     pollTimer: null,
     pollFails: 0,
     wsRetryAt: 0,
+    gotSnap: false,
+    joinAt: 0,
+    wsTimer: null,
     cmds: [],
     lastSnap: 0,
     onSnapshot: null,
@@ -89,8 +92,16 @@ const Net = (() => {
   function handle(msg) {
     if (msg.t === 'joined') {
       S.joined = true; S.pid = msg.pid;
+      S.gotSnap = false; S.joinAt = Date.now();
       if (msg.token) { S.token = msg.token; localStorage.setItem('sd_token', S.token); }
       if (S.onJoined) S.onJoined(msg);
+      // 웹소켓이 붙었는데 스냅샷이 끝내 오지 않으면(프록시가 WS를 먹는 환경) 폴링으로 전환
+      if (S.wsTimer) clearTimeout(S.wsTimer);
+      S.wsTimer = setTimeout(() => {
+        if (S.ws && !S.usingPoll && S.joined && !S.gotSnap && Date.now() - S.joinAt >= 1500) {
+          startPolling('웹소켓 응답 없음');
+        }
+      }, 1900);
       return;
     }
     if (msg.t === 'needjoin') {
@@ -100,7 +111,9 @@ const Net = (() => {
     if (msg.t === 'err') { if (S.onErr) S.onErr(msg.m); return; }
     if (msg.t === 'left') { S.joined = false; return; }
     if (msg.t === 's') {
+      S.gotSnap = true;
       S.lastSnap = Date.now();
+      if (S.wsTimer) { clearTimeout(S.wsTimer); S.wsTimer = null; }
       if (msg.me) S.pid = msg.me;
       if (S.onSnapshot) S.onSnapshot(msg);
       return;
@@ -124,6 +137,8 @@ const Net = (() => {
   function startPolling(reason) {
     if (S.usingPoll) return;
     S.usingPoll = true;
+    S.joined = false;               // 첫 폴링 스냅샷에서 lobby 면 onJoined 로 시작 명령을 다시 보낸다
+    if (S.wsTimer) { clearTimeout(S.wsTimer); S.wsTimer = null; }
     status('폴링 모드로 전환 (' + reason + ')', 'warn');
     if (S.ws) { try { S.ws.onclose = null; S.ws.close(); } catch (e) { } S.ws = null; }
     pollOnce();
@@ -143,7 +158,11 @@ const Net = (() => {
       });
       const msg = await r.json();
       if (msg && msg.t === 's' && msg.p) {
-        if (!S.joined) { S.joined = true; if (S.onJoined) S.onJoined({ pid: msg.me, how: 'poll' }); }
+        S.gotSnap = true;
+        if (!S.joined) {
+          S.joined = true;
+          if (msg.ph === 'lobby' && S.onJoined) S.onJoined({ pid: msg.me, how: 'poll', started: 0 });
+        }
         S.pid = msg.me || S.pid;
         if (msg.err && msg.err.length && S.onErr) msg.err.forEach(m => S.onErr(m));
         if (S.onSnapshot) S.onSnapshot(msg);

@@ -184,6 +184,7 @@ function applySnapshot(snap) {
     }
   } else if (snap.evs && !G.lastEv) G.lastEv = snap.evs;
 
+  if (G.phase === 'play' && G.pendingSave) G.pendingSave = null;   // 복원/시작이 실제로 반영됨
   if (G.phase === 'play' && (prevStage !== G.stage || prevPhase !== G.phase)) Save.write(G, true);
   if (G.me) Save.setBest(Math.max(G.me.bw || 0, 0));
 
@@ -609,8 +610,9 @@ window.addEventListener('DOMContentLoaded', () => {
     HUD.el.joinBtn.disabled = false;
     HUD.el.continueBtn.disabled = false;
     HUD.el.joinBtn.textContent = '게임 입장';
+    // 서버에 이미 진행 중인 세션이 있으면 시작 명령을 다시 보내지 않는다 (재연결 시 진행 초기화 방지)
+    if (msg && (msg.started || (G.me && G.me.st && G.phase === 'play')) && !G.pendingSave) return;
     const save = G.pendingSave;
-    G.pendingSave = null;
     if (save) Net.send({ t: 'restore', save });
     else Net.send({ t: 'new', stage: 1 });
     if (msg && msg.how === 'resume') HUD.toast('이전 접속을 이어갑니다', 'good');
