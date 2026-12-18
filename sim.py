@@ -159,13 +159,139 @@ def nearest_dist(path, x, y):
 
 
 # ---------------------------------------------------------------------------
-# 고정 적 이동 경로(소용돌이 최단경로) vs 아군 배치 전용 플랫폼
+# 적 통로 중앙선(centerline) — 벽 밀착 방지
+#   - 통로가 3칸(폭 3타일) 넓으므로 BFS 타일 최단경로나 4방향 flow field 를 그대로 쓰면
+#     적이 통로 안쪽 벽(플랫폼 바로 아래)에 딱 붙어 1줄로 행군하게 된다.
+#   - 각 통로 사각형의 정중앙(예: 위 통로 y=2.5, 가운데 통로 y=7.5)을 잇는 웨이포인트
+#     중심선을 만들고, 꺾이는 모서리는 1타일 반경의 2차 베지어로 둥글게 이어 준다.
+#   - 적은 이 중심선 위 진행거리(s)를 따라 행군하고, 중심선에 수직인 좌우 오프셋
+#     (-0.85 ~ +0.85 타일)으로 고르게 퍼진다. 코너에서도 오프셋이 벽을 파고들지 않는다.
+# ---------------------------------------------------------------------------
+CL_RADIUS = 1.0
+CL_OFFSET_MAX = 0.85
+CL_WAYPOINTS = [
+    (0.5, 2.5),      # 입구 → 위 통로 정중앙(행 1~3의 중심 y=2.5)
+    (21.5, 2.5),     # 오른쪽 연결로 정중앙(열 20~22의 중심 x=21.5)
+    (21.5, 7.5),     # 가운데 통로 정중앙(행 6~8의 중심 y=7.5)
+    (2.5, 7.5),      # 왼쪽 연결로 정중앙(열 1~3의 중심 x=2.5)
+    (2.5, 12.5),     # 아래 통로 정중앙(행 11~13의 중심 y=12.5)
+    (22.5, 12.5),    # 생명 건물(출구) 정면
+]
+
+
+def _build_centerline(waypoints=None, radius=CL_RADIUS):
+    """웨이포인트 중심선 → (균일 간격 좌표 목록, 접선 목록, 간격, 전체 길이)."""
+    W = list(waypoints or CL_WAYPOINTS)
+    segs = []
+    cur = W[0]
+    for i in range(1, len(W) - 1):
+        ax, ay = W[i - 1]
+        bx, by = W[i]
+        cx, cy = W[i + 1]
+        dix, diy = bx - ax, by - ay
+        li = math.hypot(dix, diy) or 1.0
+        dox, doy = cx - bx, cy - by
+        lo = math.hypot(dox, doy) or 1.0
+        r = min(radius, li * 0.45, lo * 0.45)
+        pin = (bx - dix / li * r, by - diy / li * r)
+        pout = (bx + dox / lo * r, by + doy / lo * r)
+        segs.append(("L", cur, pin))
+        segs.append(("Q", pin, (bx, by), pout))
+        cur = pout
+    segs.append(("L", cur, W[-1]))
+    raw = []
+    for sg in segs:
+        if sg[0] == "L":
+            _, a, b = sg
+            L = math.hypot(b[0] - a[0], b[1] - a[1])
+            n = max(1, int(math.ceil(L / 0.05)))
+            for k in range(n + 1):
+                t = k / n
+                raw.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+        else:
+            _, p0, p1, p2 = sg
+            L = math.hypot(p1[0] - p0[0], p1[1] - p0[1]) + math.hypot(p2[0] - p1[0], p2[1] - p1[1])
+            n = max(2, int(math.ceil(L / 0.05)))
+            for k in range(n + 1):
+                t = k / n
+                it = 1.0 - t
+                raw.append((it * it * p0[0] + 2 * it * t * p1[0] + t * t * p2[0],
+                            it * it * p0[1] + 2 * it * t * p1[1] + t * t * p2[1]))
+    cum = [0.0]
+    for i in range(1, len(raw)):
+        cum.append(cum[-1] + math.hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1]))
+    total = cum[-1]
+    n = max(2, int(round(total / 0.25)))
+    step = total / n
+    pts = []
+    j = 0
+    for i in range(n + 1):
+        s = i * step
+        while j < len(cum) - 2 and cum[j + 1] < s:
+            j += 1
+        seg = (cum[j + 1] - cum[j]) or 1e-9
+        t = (s - cum[j]) / seg
+        pts.append((raw[j][0] + (raw[j + 1][0] - raw[j][0]) * t,
+                    raw[j][1] + (raw[j + 1][1] - raw[j][1]) * t))
+    tans = []
+    for i in range(len(pts)):
+        a = pts[max(0, i - 1)]
+        b = pts[min(len(pts) - 1, i + 1)]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        L = math.hypot(dx, dy) or 1.0
+        tans.append((dx / L, dy / L))
+    return pts, tans, step, total
+
+
+CL_PTS, CL_TAN, CL_STEP, CL_LEN = _build_centerline()
+CL_N = len(CL_PTS)
+
+
+def centerline_sample(s, lane=0.0):
+    """중심선 진행거리 s(타일)와 좌우 오프셋 lane(타일) → (x, y, 접선 x, 접선 y).
+
+    lane > 0 은 진행 방향의 왼쪽(수직 노멀 = (-ty, tx)) 쪽 오프셋.
+    입구 타일(0,2)은 폭 1칸이라 입구 부근에서는 오프셋을 서서히 펼친다.
+    """
+    if s <= 0:
+        i, f = 0, 0.0
+    elif s >= CL_LEN:
+        i, f = CL_N - 2, 1.0
+    else:
+        u = s / CL_STEP
+        i = int(u)
+        if i > CL_N - 2:
+            i, f = CL_N - 2, 1.0
+        else:
+            f = u - i
+    ax, ay = CL_PTS[i]
+    bx, by = CL_PTS[i + 1]
+    x = ax + (bx - ax) * f
+    y = ay + (by - ay) * f
+    tax, tay = CL_TAN[i]
+    tbx, tby = CL_TAN[i + 1]
+    tx, ty = tax + (tbx - tax) * f, tay + (tby - tay) * f
+    L = math.hypot(tx, ty) or 1.0
+    tx /= L
+    ty /= L
+    if lane:
+        taper = max(0.0, min(1.0, (s - 0.10) / 0.95))
+        x += -ty * lane * taper
+        y += tx * lane * taper
+    return x, y, tx, ty
+
+
+# ---------------------------------------------------------------------------
+# 고정 적 이동 경로(트랙) vs 아군 배치 전용 플랫폼
 #   - 적은 '트랙'(PATH_TILES) 위로만 지나가고, 아군은 트랙이 아닌 밝은 플랫폼 타일에만
 #     배치할 수 있다. (타워가 없으므로 경로는 고정 — 길 vs 배치 공간이 항상 분리)
 # ---------------------------------------------------------------------------
 PATH_TILES = bfs_path(set()) or []
 PATH_SET = set(PATH_TILES)
-PATH_POINTS = path_points(PATH_TILES)
+# 클라이언트에 내려주는 경로 점선 — 적이 실제로 행군하는 통로 중앙선을 그대로 보여준다
+PATH_POINTS = [(round(CL_PTS[i][0], 2), round(CL_PTS[i][1], 2)) for i in range(0, CL_N, 2)]
+if PATH_POINTS[-1] != (round(CL_PTS[-1][0], 2), round(CL_PTS[-1][1], 2)):
+    PATH_POINTS.append((round(CL_PTS[-1][0], 2), round(CL_PTS[-1][1], 2)))
 PLACEABLE = {}
 for _y in range(GY):
     _row = []
@@ -196,11 +322,10 @@ def is_path_tile(gx, gy):
 
 
 # ---------------------------------------------------------------------------
-# 적 이동 유도장(flow field) — 출구까지의 거리장 + 다음 타일 방향
-#   통로가 3칸 폭이므로 적마다 좌우 위치가 달라도 같은 거리장을 따라 흐르고,
-#   개인별 좌우 바이어스와 분리력으로 횡대(무리)를 이룬다.
+# 출구까지의 타일 거리장 — 아군이 생명 건물에 가장 가까운 적을 먼저 노리는 데 쓴다.
+# (적의 실제 이동은 위 중심선(centerline)을 따른다.)
 # ---------------------------------------------------------------------------
-def _build_flow():
+def _build_dist():
     dist = {EXIT: 0}
     q = deque([EXIT])
     while q:
@@ -210,38 +335,11 @@ def _build_flow():
             if is_walkable(nx, ny) and (nx, ny) not in dist:
                 dist[(nx, ny)] = dist[(x, y)] + 1
                 q.append((nx, ny))
-    flow = {}
-    for (x, y), d0 in dist.items():
-        best, bd = None, float(d0)
-        # 4방향만 사용 — 통로 안에서 방향이 축에 맞아 적이 한쪽 벽으로 쏠리지 않는다
-        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            nd = dist.get((x + dx, y + dy))
-            if nd is None:
-                continue
-            if nd < bd - 1e-9:
-                bd, best = nd, (dx, dy)
-        flow[(x, y)] = best
-    return dist, flow
+    return dist
 
 
-DIST, FLOW = _build_flow()
+DIST = _build_dist()
 MAX_DIST = max(DIST.values()) if DIST else 0
-# 입구 통로 폭 전체(3칸) × 깊이 3칸 — 여기서 골고루 흘러 나와 첫부터 횡대를 이룬다
-ENTRY_TILES = [k for k, v in DIST.items() if v >= MAX_DIST - 3]
-
-
-def _flow_dir(x, y):
-    """월드 좌표 → 다음 타일 중심 방향(단위벡터). 통로 밖이면 None."""
-    gx, gy = int(math.floor(x)), int(math.floor(y))
-    step = FLOW.get((gx, gy))
-    if not step:
-        return None
-    tx, ty = gx + step[0] + 0.5, gy + step[1] + 0.5
-    vx, vy = tx - x, ty - y
-    L = math.hypot(vx, vy)
-    if L < 1e-6:
-        return (float(step[0]), float(step[1]))
-    return (vx / L, vy / L)
 
 
 # ---------------------------------------------------------------------------
@@ -563,9 +661,13 @@ class Ally:
         self.kills = 0
 
 
+# 3칸 통로를 고르게 채우는 좌우 오프셋 슬롯(타일) — 스폰 순서대로 교차 배정
+LANE_SLOTS = (-0.78, 0.78, -0.39, 0.39, 0.0)
+
+
 class Monster:
     __slots__ = ("id", "ti", "hp", "maxhp", "shield", "maxshield", "speed",
-                 "x", "y", "dirx", "diry", "lane", "dmg", "att")
+                 "x", "y", "dirx", "diry", "s", "lane", "lane_t", "dmg", "att")
 
     def __init__(self, mid, ti, wave, pos=None):
         self.id = mid
@@ -582,13 +684,15 @@ class Monster:
         self.speed = spec["speed"] * SPEED_SCALE * random.uniform(0.92, 1.08)
         # 생명 건물 공격력(초당): leak 등급 + 웨이브 스테이지 계수
         self.dmg = (1.0 + 2.5 * spec["leak"]) * (1.0 + SURGE_DMG * max(0, wave - 1))
-        # 입구 통로 폭 전체에 흩어져 스폰 — 1열 종대가 아닌 횡대(무리)
-        if pos is None:
-            ex, ey = random.choice(ENTRY_TILES)
-            pos = (ex + random.uniform(0.12, 0.88), ey + random.uniform(0.12, 0.88))
-        self.x, self.y = pos
-        self.dirx, self.diry = 1.0, 0.0
-        self.lane = random.uniform(-1.0, 1.0)     # 개인 좌우 바이어스
+        # 입구 통로 폭 전체에 흩어져 스폰 — 통로 중앙선 위 진행거리(s) + 좌우 오프셋(lane).
+        # 5개 레인 슬롯을 교차 배정해 3칸 통로를 한쪽 벽에 붙지 않고 고르게 채운다.
+        self.s = random.uniform(0.15, 2.10)
+        lane0 = LANE_SLOTS[mid % len(LANE_SLOTS)] + random.uniform(-0.07, 0.07)
+        self.lane = max(-CL_OFFSET_MAX, min(CL_OFFSET_MAX, lane0))
+        self.lane_t = self.lane
+        self.x, self.y, self.dirx, self.diry = centerline_sample(self.s, self.lane)
+        if pos is not None:                       # (테스트 호환) 명시 좌표가 오면 그대로 둔다
+            self.x, self.y = pos
         self.att = 0                              # 생명 건물 공격 중 표시
 
 
@@ -1010,67 +1114,52 @@ class Session:
                 self.monsters.append(m)
         plen = path_len(self.path)
         base_mul = self.base_damage_mult()
-        # ---- 적 이동: 거리장(flow field)을 따라 흐르며 좌우로 퍼진다 ----
-        buckets = {}
+        # ---- 적 이동: 통로 중앙선(centerline)을 따라 폭 전체를 채우며 행군 ----
+        #  · 진행거리 s 를 중심선 위로 전진(좌우 오프셋 lane 은 중심선의 수직 방향)
+        #  · 레인 슬롯(-0.78~+0.78)으로 벽에 붙지 않고 통로 가운데를 넓게 채운다
+        #  · 가까운 동료와 좌우로 겹치면 서로 옆으로 비켜주고, 목표 레인으로 부드럽게 수렴
+        stop_s = CL_LEN - 0.55
+        lane_buckets = {}
         for m in self.monsters:
-            buckets.setdefault((int(m.x * 2), int(m.y * 2)), []).append(m)
+            lane_buckets.setdefault(int(m.s / 0.9), []).append(m)
         for m in list(self.monsters):
-            gx, gy = int(math.floor(m.x)), int(math.floor(m.y))
-            if DIST.get((gx, gy), 999) <= 1:
+            if m.s >= stop_s:
                 # 생명 건물 앞에 도달 — 제자리에서 지속 공격
                 m.att = 1
+                m.s = stop_s
+                px, py, tx, ty = centerline_sample(m.s, m.lane * 0.82)
+                m.x, m.y = px, py
+                m.dirx, m.diry = tx, ty
                 inc = m.dmg * base_mul * dt
                 self.lives = max(0.0, self.lives - inc)
                 self.hit_acc += inc
                 continue
             m.att = 0
-            fdir = _flow_dir(m.x, m.y)
-            if fdir:
-                k = min(1.0, dt * 7.0)
-                m.dirx += (fdir[0] - m.dirx) * k
-                m.diry += (fdir[1] - m.diry) * k
-                L = math.hypot(m.dirx, m.diry) or 1.0
-                m.dirx /= L
-                m.diry /= L
-            spd = m.speed
-            vx = m.dirx * spd
-            vy = m.diry * spd
-            # 개인 좌우 바이어스 — 통로 폭(3칸)만큼 횡대로 퍼지는 무리 연출
-            lat = m.lane * spd * 0.52
-            vx += -m.diry * lat
-            vy += m.dirx * lat
-            # 가까운 동료와 살짝 밀어내 겹침(종대) 대신 어깨를 나란히
-            cb = (int(m.x * 2), int(m.y * 2))
-            for ox in (-1, 0, 1):
-                for oy in (-1, 0, 1):
-                    for nb in buckets.get((cb[0] + ox, cb[1] + oy), ()):
-                        if nb is m:
-                            continue
-                        dx = m.x - nb.x
-                        dy = m.y - nb.y
-                        d2 = dx * dx + dy * dy
-                        if 0.0025 < d2 < 0.42:
-                            d = math.sqrt(d2)
-                            w = (0.65 - d) * spd * 0.9
-                            vx += dx / d * w
-                            vy += dy / d * w
-            nx, ny = m.x + vx * dt, m.y + vy * dt
-            if is_walkable(int(math.floor(nx)), int(math.floor(ny))):
-                m.x, m.y = nx, ny
-            else:
-                # 막히면 다음 타일 중심으로 확실하게 이동(끼임 방지)
-                step = FLOW.get((gx, gy))
-                if step:
-                    tx, ty = gx + step[0] + 0.5, gy + step[1] + 0.5
-                    dx, dy = tx - m.x, ty - m.y
-                    L = math.hypot(dx, dy) or 1.0
-                    mv = min(spd * dt, L)
-                    m.x += dx / L * mv
-                    m.y += dy / L * mv
-                    m.dirx, m.diry = dx / L, dy / L
-                else:
-                    m.x += (gx + 0.5 - m.x) * min(1.0, dt * 8.0)
-                    m.y += (gy + 0.5 - m.y) * min(1.0, dt * 8.0)
+            m.s = min(stop_s, m.s + m.speed * dt)
+            push = 0.0
+            b = int(m.s / 0.9)
+            for bb in (b - 1, b, b + 1):
+                for nb in lane_buckets.get(bb, ()):
+                    if nb is m:
+                        continue
+                    if abs(nb.s - m.s) > 0.9:
+                        continue
+                    dl = m.lane - nb.lane
+                    if abs(dl) >= 0.62:
+                        continue
+                    if abs(dl) < 0.06:
+                        push += (1.0 if nb.id > m.id else -1.0) * 1.1
+                    else:
+                        push += (1.0 if dl > 0 else -1.0) * (0.62 - abs(dl)) * 2.4
+            m.lane += (m.lane_t - m.lane) * min(1.0, dt * 5.0) + push * dt
+            m.lane = max(-CL_OFFSET_MAX, min(CL_OFFSET_MAX, m.lane))
+            px, py, tx, ty = centerline_sample(m.s, m.lane)
+            if not is_walkable(int(math.floor(px)), int(math.floor(py))):
+                # 안전장치: 코너에서 오프셋이 벽을 스치면 중앙선 쪽으로 당긴다
+                m.lane *= 0.6
+                px, py, tx, ty = centerline_sample(m.s, m.lane)
+            m.x, m.y = px, py
+            m.dirx, m.diry = tx, ty
         if self.hit_acc > 0:
             self.hit_emit_t -= dt
             if self.hit_emit_t <= 0:
