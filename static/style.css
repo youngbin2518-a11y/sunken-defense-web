@@ -514,8 +514,8 @@ body.mobile-land #stageBadge{position:fixed;top:2px;left:98px;z-index:32;padding
 body.mobile-land #stageBadge b{font-size:14px}
 body.mobile-land #stageName{display:inline;font-size:10px;max-width:112px;overflow:hidden;
   text-overflow:ellipsis;white-space:nowrap;margin-left:2px}
-body.mobile-land #onlineBar{position:fixed;top:3px;left:292px;z-index:32;height:21px;
-  font-size:9px;max-width:calc(100% - 470px);gap:4px;background:rgba(8,14,20,.9)}
+body.mobile-land #onlineBar{position:fixed;top:3px;left:318px;z-index:32;height:20px;
+  font-size:9px;max-width:calc(100% - 612px);gap:4px;background:rgba(8,14,20,.9);overflow:hidden}
 body.mobile-land .obChip{font-size:9px;padding:0 6px}
 body.mobile-land #resHud{top:5px;right:5px;min-width:104px;font-size:9.5px;padding:3px 6px;gap:1px}
 body.mobile-land #resHud .res-row.small{font-size:8.5px}
@@ -560,7 +560,7 @@ body.tiny-land #selPanel{display:none}
   box-shadow:0 0 8px rgba(232,200,119,.45)}
 #hudBlock{font-size:9.5px;color:#8b9bad}
 #hudBlock b{color:var(--teal)}
-body.mobile-land #speedBar{position:fixed;top:3px;left:238px;padding:1px;z-index:34}
-body.mobile-land #stageBadge{max-width:132px;overflow:hidden;white-space:nowrap}
-body.mobile-land #speedBar .spd{width:26px;height:17px;font-size:9.5px}
+body.mobile-land #speedBar{position:fixed;top:3px;left:236px;padding:1px;z-index:34}
+body.mobile-land #speedBar .spd{width:21px;height:16px;font-size:9px}
+body.mobile-land #stageBadge{max-width:130px;overflow:hidden;white-space:nowrap}
 @media (max-width:520px){ #speedBar{left:auto;right:96px;top:6px} #speedBar .spd{width:26px;height:18px;font-size:9.5px} }
