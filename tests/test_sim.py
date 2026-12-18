@@ -80,15 +80,36 @@ def test_layout_matches_js():
     assert keys == [s["key"] for s in sim.SHOP], "render.js SHOP_KEYS 순서 불일치"
     assert "drawPath" in art and "#ff3d6e" in art, "art.js 트랙 렌더링 확인 실패"
     hud = open(os.path.join(ROOT, "static/js/hud.js"), encoding="utf-8").read()
-    hk = re.findall(r"\{ key: '([a-z]+)', name: '([^']+)', cost: \[(\d+), (\d+)\]", hud)
+    hk = re.findall(r"\{ key: '([a-z]+)', name: '([^']+)', cost: (\d+),", hud)
     assert len(hk) == len(sim.SHOP), (len(hk), len(sim.SHOP))
-    for (k, nm, cm, cg), sp in zip(hk, sim.SHOP):
-        assert k == sp["key"] and nm == sp["name"] and (int(cm), int(cg)) == tuple(sp["cost"]), (k, sp["key"])
+    for (k, nm, cm), sp in zip(hk, sim.SHOP):
+        assert k == sp["key"] and nm == sp["name"] and int(cm) == sp["cost"], (k, sp["key"], cm, sp["cost"])
+    # 미네랄 단일 재화: 상점/뽑기/보상에 가스 없음 · hud 에 가스 표시/참조 없음
+    assert all(isinstance(sp["cost"], int) for sp in sim.SHOP), "상점 비용은 단일 미네랄 숫자"
+    assert all(isinstance(v, int) for v in sim.GACHA_COST.values()), sim.GACHA_COST
+    assert not hasattr(sim, "PASSIVE_GAS") and "gas" not in sim.MONSTERS["zergling"], "가스 제거 확인"
+    assert "hudGas" not in hud and "ico-gas" not in hud and "me.g " not in hud and "s.cost[1]" not in hud, "hud.js 가스 잔재"
+    # 원작 스타크래프트 스프라이트 21종(아군 상점 키 + 몬스터 키) 준비 확인
+    from PIL import Image
+    spr_dir = os.path.join(ROOT, "static/sprites")
+    need_ally = [sp["key"] for sp in sim.SHOP]
+    need_mon = [t for t in re.findall(r"'([a-z_]+)'", re.search(r"const MTYPES = \[(.*?)\];", art, re.S).group(1))]
+    assert len(need_ally) == 21, len(need_ally)
+    for k in sorted(set(need_ally) | set(need_mon)):
+        fp = os.path.join(spr_dir, k + ".png")
+        assert os.path.exists(fp), "스프라이트 누락: " + k
+        im = Image.open(fp)
+        assert im.size == (128, 128) and im.mode == "RGBA", (k, im.size, im.mode)
+        assert im.getextrema()[3][0] == 0, "투명 배경 필요: " + k
+    assert "/static/sprites/" in art and "hasSprite" in art and "preloadSprites" in art, "art.js 스프라이트 로더 확인"
+    assert "drawAlly(ctx, u.key" in rend and "shotT" in rend and "shotT" in open(os.path.join(ROOT, "static/js/main.js"), encoding="utf-8").read(), "공격 반동 연동 확인"
     # 로비 종족 선택 제거 확인
     html = open(os.path.join(ROOT, "static/index.html"), encoding="utf-8").read()
     assert "raceRow" not in html and "물량막기" in html, "로비/타이틀 확인 실패"
+    assert "hudGas" not in html and "ico-gas" not in html, "index.html 가스 잔재"
+    assert "id=\"resBar\"" in html and "id=\"onlineBar\"" in html, "하단 자원 바 / 접속자 바 확인"
     assert "TOWER_INFO" not in hud and "TOWER_INFO" not in rend, "타워 UI 잔재"
-    print("  js sync OK — art.js 고해상도 3D · 트랙 · render.js 속도/유닛 순서 · hud.js 상점 %d종 일치" % len(hk))
+    print("  js sync OK — 원작 스프라이트 25종 · 미네랄 단일 재화 · 트랙 · render.js 속도/유닛 순서 · hud.js 상점 %d종 일치" % len(hk))
 
 
 def test_manual_start():
@@ -156,7 +177,6 @@ def test_shop_sell_upgrades():
     g = new_game()
     p = start(g)
     p.minerals = 3000
-    p.gas = 500
     assert p.summon("marine", 10, 1) is None
     assert p.minerals == 3000 - 45
     u = list(p.units.values())[0]
@@ -190,10 +210,10 @@ def test_gacha():
     assert len(p.units) >= before + 1
     m1 = p.minerals
     assert g.cmd(p, {"t": "gacha", "kind": "adv"}) is None
-    assert p.minerals <= m1 - sim.GACHA_COST["adv"][0], "고급 뽑기 비용 차감"
+    assert p.minerals <= m1 - sim.GACHA_COST["adv"], "고급 뽑기 비용 차감"
     m2 = p.minerals
     assert g.cmd(p, {"t": "gacha", "kind": "hero"}) is None
-    assert p.minerals <= m2 - sim.GACHA_COST["hero"][0], "영웅 뽑기 비용 차감"
+    assert p.minerals <= m2 - sim.GACHA_COST["hero"], "영웅 뽑기 비용 차감"
     for u in p.units.values():
         assert sim.is_unitable(int(u.x - 0.5), int(u.y - 0.5)), "뽑기 유닛은 플랫폼 타일에만 배치돼야 함"
     evs = [e for e in p.events if e["k"] == "gacha"]
@@ -232,7 +252,6 @@ def test_units_defend_and_clear():
     g = new_game()
     p = start(g)
     p.minerals = 9999
-    p.gas = 9999
     # 트랙 초반 길목 플랫폼에 강한 유닛 다수 배치
     spots = [q for q in place_tiles(40, prefer=(2, 1))]
     for i, key in enumerate(["battlecruiser", "reaver", "archon", "marine", "marine", "marine", "marine"]):
@@ -288,10 +307,11 @@ def test_save_restore():
     assert len(p2.units) == 2 and p2.weapon == 3 and p2.armor_lv == 2 and p2.lives == 640
     assert p2.ready and not p2.wave_active and p2.stage == 0
     # 옛 버전(v2, 타워 저장)은 유닛만 안전하게 무시/복원
-    old = {"v": 2, "stage": 5, "lives": 12, "minerals": 100, "gas": 0, "weapon": 1, "adrenal": 0,
+    old = {"v": 2, "stage": 5, "lives": 12, "minerals": 100, "gas": 50, "weapon": 1, "adrenal": 0,
            "kills": 30, "towers": [["sunken", 10, 2]], "units": [["marine", 3, 1]]}
     no = sim.normalize_save(old)
     assert no["v"] == sim.SAVE_VERSION and no["units"] == [] and no["lives"] == 12, "v2 저장은 유닛 좌표를 버리고 안전하게 복원"
+    assert "gas" not in no and no["minerals"] == 100 + 50 * sim.GAS_TO_MIN, "구 저장의 가스는 미네랄로 환산"
     print("  save/restore OK — v%d · 유닛 %d · 공격 %d/방어 %d/공속 %d · HP %d" % (
         save["v"], len(norm["units"]), norm["weapon"], norm["armor"], norm["adrenal"], norm["lives"]))
 
@@ -311,7 +331,6 @@ def test_announce_and_board():
     g = new_game()
     p = start(g)
     p.minerals = 5000
-    p.gas = 2000
     for i in range(6):
         assert p.summon("battlecruiser", *place_tiles(30, prefer=(14, 12))[i]) is None
     g.cmd(p, {"t": "start"})
@@ -333,7 +352,6 @@ def test_thirty_stages_clearable():
     g = new_game()
     p = start(g)
     p.minerals = 100000
-    p.gas = 30000
     # 중앙 생명 건물 주변 플랫폼에 고티어 유닛을 채우고 업글 최대
     spots = place_tiles(80, prefer=(14, 12))
     placed = 0

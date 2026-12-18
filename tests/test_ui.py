@@ -96,7 +96,7 @@ def platform_tiles(page, limit=40, near=None):
 
 def showcase(page, stage, units, wait_ms=5200):
     """디버그 grant + 다양한 유닛 배치 + 대량 웨이브 시작 (스크린샷용)."""
-    cmd(page, {"t": "grant", "m": 12000, "g": 6000, "civ": 30})
+    cmd(page, {"t": "grant", "m": 30000, "civ": 30})
     cmd(page, {"t": "debug_stage", "n": stage})
     page.wait_for_timeout(400)
     tiles = platform_tiles(page, len(units) + 4)
@@ -134,6 +134,9 @@ def main():
         # ---- 입장 (정비 대기 상태) ----
         join(page, "영빈")
         page.wait_for_timeout(800)
+        page.wait_for_function("() => ART.spritesReady()", timeout=8000)
+        assert page.evaluate("() => ['zergling','marine','battlecruiser','kerrigan','tank','lurker','hero_archon'].every(k => ART.hasSprite(k))" ), "원작 스프라이트 로드 확인"
+        assert page.evaluate("() => !document.getElementById('hudGas')"), "가스 표시 제거 확인"
         st0 = state(page)
         print("   시작:", st0)
         assert st0["stage"] == 1 and st0["me"]["un"] == 0, st0
@@ -144,6 +147,31 @@ def main():
         bar = page.inner_text("#onlineBar")
         print("   접속자 바:", bar.replace("\n", " "))
         assert "영빈" in bar and "S1" in bar, bar
+        # 접속자 바는 STAGE 배지 바로 아래 (#stage 내부) 에 위치
+        pos = page.evaluate(r"""() => {
+            const b = document.getElementById('stageBadge').getBoundingClientRect();
+            const o = document.getElementById('onlineBar').getBoundingClientRect();
+            const st = document.getElementById('stage').getBoundingClientRect();
+            const rb = document.getElementById('resBar').getBoundingClientRect();
+            const card = document.getElementById('cmdCard').getBoundingClientRect();
+            const wrap = document.getElementById('cmdWrap').getBoundingClientRect();
+            const min = document.getElementById('hudMin').getBoundingClientRect();
+            const civ = document.getElementById('hudCiv').getBoundingClientRect();
+            const life = document.getElementById('hudLife').getBoundingClientRect();
+            return { inStage: document.getElementById('stage').contains(document.getElementById('onlineBar')),
+                     badgeBottom: b.bottom, barTop: o.top, barLeft: o.left, stageLeft: st.left, stageBottom: st.bottom,
+                     barBottom: o.bottom, resInWrap: document.getElementById('cmdWrap').contains(document.getElementById('resBar')),
+                     resBottom: rb.bottom, cardTop: card.top, resTop: rb.top, wrapTop: wrap.top,
+                     minVisible: min.width > 0 && min.height > 0, civVisible: civ.width > 0 && civ.height > 0,
+                     lifeVisible: life.width > 0 && life.height > 0, gasGone: !document.getElementById('hudGas'),
+                     resText: document.getElementById('resBar').innerText.replace(/[ \t\n]+/g, ' ').trim() };
+        }""")
+        print("   UI 배치:", pos)
+        assert pos["inStage"] and pos["barTop"] >= pos["badgeBottom"] - 1 and pos["barTop"] - pos["badgeBottom"] <= 14, ("접속자 바가 STAGE 배지 바로 아래", pos)
+        assert pos["barBottom"] <= pos["stageBottom"], pos
+        assert pos["resInWrap"] and pos["resBottom"] <= pos["cardTop"] + 1 and pos["resTop"] >= pos["wrapTop"] - 1, ("자원 바가 커맨드 카드 바로 위", pos)
+        assert pos["minVisible"] and pos["civVisible"] and pos["lifeVisible"] and pos["gasGone"], pos
+        assert "가스" not in pos["resText"], pos["resText"]
         shot(page, "02_battle_start")
 
         # ---- 맵 전체가 보이도록 카메라 ----
@@ -172,9 +200,10 @@ def main():
         shot(page, "03_gacha_tab")
 
         # ---- 뽑기(메인): grant 후 영웅 뽑기 → 플랫폼 자동 배치 ----
-        cmd(page, {"t": "grant", "m": 900, "g": 100})
+        cmd(page, {"t": "grant", "m": 900})
         page.wait_for_timeout(350)
         st_g = state(page)
+        assert page.inner_text("#hudMin").strip() == str(st_g["me"]["m"]), ("하단 자원 바 미네랄 표시", page.inner_text("#hudMin"), st_g["me"]["m"])
         page.click("#cmdCard .cmdBtn:nth-child(3)")   # 영웅 뽑기
         page.wait_for_timeout(600)
         st_g2 = state(page)
@@ -191,7 +220,7 @@ def main():
         shop_scroll = page.evaluate("() => document.getElementById('cmdCard').classList.contains('scroll')")
         print("   상점:", shop_btns, "· 스크롤:", shop_scroll)
         assert shop_btns >= 20 and shop_scroll
-        cmd(page, {"t": "grant", "m": 4000, "g": 800})
+        cmd(page, {"t": "grant", "m": 4000})
         page.wait_for_timeout(350)
         st_b = state(page)
         # 첫 번째 상점 카드(저글링 35) 선택 → 플랫폼 타일 (10,1) 클릭
@@ -362,6 +391,23 @@ def main():
         assert mfit["z"] >= mfit["fit"] * 0.96, "모바일 세로에서 맵 전체가 보여야 함"
         assert mfit["tab"] == "gacha"
         assert m.is_visible("#btnStart")
+        mpos = m.evaluate(r"""() => {
+            const b = document.getElementById('stageBadge').getBoundingClientRect();
+            const o = document.getElementById('onlineBar').getBoundingClientRect();
+            const rb = document.getElementById('resBar').getBoundingClientRect();
+            const card = document.getElementById('cmdCard').getBoundingClientRect();
+            const st = document.getElementById('stage').getBoundingClientRect();
+            return { inStage: document.getElementById('stage').contains(document.getElementById('onlineBar')),
+                     badgeBottom: b.bottom, barTop: o.top, barRight: o.right, stageRight: st.right, barBottom: o.bottom,
+                     resBottom: rb.bottom, cardTop: card.top, resRight: rb.right, stageBottom: st.bottom,
+                     resText: document.getElementById('resBar').innerText.replace(/[ \t\n]+/g, ' ').trim(),
+                     gas: !!document.getElementById('hudGas') };
+        }""")
+        print("   모바일 UI 배치:", mpos)
+        assert mpos["inStage"] and mpos["barTop"] >= mpos["badgeBottom"] - 1 and mpos["barTop"] - mpos["badgeBottom"] <= 14, mpos
+        assert mpos["barRight"] <= mpos["stageRight"] + 1 and mpos["barBottom"] <= mpos["stageBottom"], mpos
+        assert mpos["resBottom"] <= mpos["cardTop"] + 1 and mpos["resRight"] <= mpos["stageRight"], mpos
+        assert not mpos["gas"] and "가스" not in mpos["resText"], mpos
         shot(m, "11_mobile_play")
 
         # 모바일 UI 검증: 라벨 1줄(줄바꿈 없음) · 힌트/자동진행 버튼 겹침 없음
@@ -393,7 +439,7 @@ def main():
         m.evaluate("() => { G.buildMode = null; HUD.hint(''); }")
 
         # 모바일 건설(배치): 상점에서 저글링 선택 → 플랫폼 타일 탭
-        m.evaluate("() => { Net.send({t:'grant', m:2000, g:500}); }")
+        m.evaluate("() => { Net.send({t:'grant', m:2000}); }")
         m.wait_for_timeout(350)
         m.evaluate("() => HUD.setTab('shop')")
         m.wait_for_timeout(300)
