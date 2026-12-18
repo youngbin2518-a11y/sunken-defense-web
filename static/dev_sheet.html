@@ -28,7 +28,7 @@
   bg.addColorStop(0, '#1c2634'); bg.addColorStop(0.55, '#0e141d'); bg.addColorStop(1, '#06080d');
   g.fillStyle = bg; g.fillRect(0, 0, cv.width, cv.height);
 
-  // 상단: 맵 미니 프리뷰 (트랙 vs 플랫폼 대비)
+  // 상단: 맵 미니 프리뷰 (회색 애쉬월드 오픈 전장)
   g.save();
   const ter = ART.terrain();
   if (ter) {
@@ -36,16 +36,14 @@
     g.strokeStyle = 'rgba(130,200,255,0.35)'; g.lineWidth = 2; g.strokeRect(14, 14, 512, 438.9);
     // 대표 트랙 구간(맨 위 통로)을 실제 drawPath 로 강조
     g.scale(512 / MAP.ZW, 512 / MAP.ZW);
-    const demoPath = [];
-    for (let x = 0; x <= 26; x++) demoPath.push([x + 0.5, 2.5]);
-    for (let y = 3; y <= 20; y++) demoPath.push([26.5, y + 0.5]);
+    const demoPath = [[11.5, 2.5], [20.5, 2.5], [20.5, 7.5], [2.5, 7.5], [2.5, 12.5], [12.5, 12.5]];
     ART.drawPath(g, demoPath, 1.2);
   }
   g.restore();
   g.fillStyle = '#e8c877'; g.font = 'bold 14px monospace';
-  g.fillText('TRACK (적 이동) vs PLATFORM (아군 배치)', 14, 474);
+  g.fillText('ASHWORLD OPEN BATTLEFIELD (회색 전장 — 발판 구분 없음)', 14, 474);
   g.fillStyle = '#9fb4c7'; g.font = '11px monospace';
-  g.fillText('어두운 자줏빛 트랙 + 붉은 네온 레일  /  밝은 청강철 플랫폼 + 건설 격자', 14, 490);
+  g.fillText('회색 자갈 바닥(단일 전장) + 회색 절벽 암벽 · 옅은 길 자국 + 방향 점선', 14, 490);
 
   // 우측 상단: 생명 건물 (3배)
   g.save();

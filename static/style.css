@@ -50,16 +50,21 @@ button{font-family:inherit;color:inherit;cursor:pointer}
   padding:4px 10px;background:rgba(8,14,20,.8);border:1px solid #35495e;border-radius:2px;
   font-size:11px;color:#b9c8d6;letter-spacing:1px}
 #stageBadge .sbLabel{font-size:9px;color:#7f97ac;letter-spacing:2px}
-#stageBadge b{font-size:19px;color:var(--gold);font-weight:900;text-shadow:0 0 10px rgba(232,200,119,.4)}
-#stageBadge .sbMax{font-size:11px;color:#7f8b98;margin-left:-3px}
+#stageBadge b{font-size:17px;color:var(--gold);font-weight:900;text-shadow:0 0 10px rgba(232,200,119,.4)}
+#stageBadge .sbMax{font-size:11px;color:#93a5b6;margin-left:2px}
 #stageName{font-size:11px;color:#9fb4c7;margin-left:6px;letter-spacing:0}
 
 .panel{background:linear-gradient(#19232f,#0b1118 65%);
   border:2px solid var(--line);border-radius:3px;
   box-shadow:inset 0 0 0 1px #070b10,inset 0 1px 0 #5b7590,0 3px 10px rgba(0,0,0,.5)}
 
-#resHud{position:absolute;top:8px;right:8px;padding:5px 9px;min-width:156px;z-index:9;
+#resHud{position:absolute;top:8px;right:8px;padding:5px 9px;min-width:168px;max-width:min(420px,72%);z-index:9;
   display:flex;flex-direction:column;gap:2px;font-size:12px}
+#resHud .thRow{gap:9px;justify-content:space-between;flex-wrap:nowrap}
+#resHud .res{white-space:nowrap}
+#resHud .res.sup b{color:#a8ffd8}
+#resHud .supIco,.rbSup .supIco{color:#7fe6c0;font-size:10px;filter:drop-shadow(0 0 4px rgba(90,230,180,.5))}
+#resHud .res.life b{color:#ffd7da}
 .res-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .res{display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
 .res b{font-weight:800;color:#eef6ff;text-shadow:0 0 6px rgba(120,180,255,.35)}
@@ -223,6 +228,7 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 #resBar .rbMin b{color:#bfe4ff}
 #resBar .rbCiv b{color:#ffe9b0}
 #resBar .rbLife .heart{color:#ff5f6d;font-size:12px;filter:drop-shadow(0 0 5px #ff3b4d)}
+#resBar .rbSup b{color:#a8ffd8}
 #resBar .rbLife b{color:#ffd7da}
 #resBar .civico{font-size:12px;filter:grayscale(.2)}
 .civico{font-size:11px;filter:grayscale(.2)}
@@ -564,3 +570,70 @@ body.mobile-land #speedBar{position:fixed;top:3px;left:236px;padding:1px;z-index
 body.mobile-land #speedBar .spd{width:21px;height:16px;font-size:9px}
 body.mobile-land #stageBadge{max-width:130px;overflow:hidden;white-space:nowrap}
 @media (max-width:520px){ #speedBar{left:auto;right:96px;top:6px} #speedBar .spd{width:26px;height:18px;font-size:9.5px} }
+
+
+/* =========================================================================
+   회색 애쉬월드 개편 UI — 상단 HUD · 미니맵 · 관전 배너 · 전체 선택 · 라운드
+   ========================================================================= */
+#spRoundBar{flex:0 0 auto;display:flex;align-items:center;gap:4px;font-size:9.5px;color:#9fb4c7;
+  padding:1px 3px 3px;border-bottom:1px solid #223243;white-space:nowrap;overflow:hidden}
+#spRoundBar b{color:#ffe9b0;font-size:11px}
+#spRoundBar .spRoundMax{color:#7f93a6;font-size:9px}
+
+.spWatchHint{font-size:7.5px;color:#7fd8c6;letter-spacing:.3px;margin-left:2px;opacity:.85}
+.obChip.watchable,.spOnRow.watchable{cursor:pointer}
+.obChip.watchable:hover,.spOnRow.watchable:hover{border-color:#7fe6c0;box-shadow:0 0 8px rgba(90,230,180,.28)}
+.spOnRow.watchable:hover{background:linear-gradient(#17303a,#0a161c)}
+
+/* ---- 컴팩트 미니맵 (데스크톱 좌측 하단) ---- */
+#miniWrap{position:absolute;left:8px;bottom:8px;z-index:11;padding:3px 4px 4px;
+  background:linear-gradient(#18222d,#0a1017);border:2px solid var(--line);border-radius:3px;
+  box-shadow:inset 0 0 0 1px #000,inset 0 1px 0 #4c657e,0 3px 10px rgba(0,0,0,.55);
+  pointer-events:none;line-height:0}
+#miniHead{display:flex;align-items:center;justify-content:space-between;gap:6px;height:14px;
+  font-size:8.5px;letter-spacing:.6px;color:#8fa8be;line-height:14px;margin-bottom:2px;white-space:nowrap}
+#miniHead b{color:#a8ffd8;font-weight:700;letter-spacing:0}
+#minimap{display:block;width:216px;height:135px;border:1px solid #33495e;border-radius:2px;background:#0a0e12}
+@media (max-width:1180px){ #minimap{width:180px;height:112.5px} }
+@media (max-width:980px){ #minimap{width:156px;height:97.5px} }
+@media (max-width:760px){ #miniWrap{display:none} }
+body.mobile-land #miniWrap{display:none}
+
+/* ---- 실시간 관전 배너 ---- */
+#specBar{position:absolute;left:50%;top:42px;transform:translateX(-50%);z-index:19;
+  display:flex;align-items:center;gap:8px;padding:4px 6px 4px 12px;white-space:nowrap;
+  background:linear-gradient(180deg,rgba(16,48,44,.95),rgba(6,20,18,.95));
+  border:1px solid #4fd6b0;border-radius:3px;color:#c8fff0;font-size:11.5px;font-weight:700;
+  box-shadow:0 4px 16px rgba(0,0,0,.55),0 0 16px rgba(80,230,180,.25)}
+#specBar.hidden{display:none !important}
+#specBar button{padding:3px 10px;font-size:10.5px;font-weight:800;border-radius:2px;cursor:pointer;
+  border:1px solid #a8ffd0;color:#06140c;background:linear-gradient(#d6ffe6,#4fe08a 55%,#1c9a52);
+  box-shadow:0 0 10px rgba(80,240,150,.4)}
+#specBar button:active{transform:translateY(1px)}
+
+/* ---- 모바일 터치: 전체 선택 버튼 ---- */
+#btnSelectAll{display:none}
+body.mobile-land #btnSelectAll{display:block;position:absolute;left:6px;bottom:44px;z-index:17;
+  padding:5px 10px;font-size:10.5px;font-weight:800;border-radius:3px;white-space:nowrap;
+  border:1px solid #7fe6c0;color:#d8fff2;background:rgba(10,26,26,.92);
+  box-shadow:0 2px 8px rgba(0,0,0,.5),inset 0 1px 0 rgba(160,255,230,.25)}
+body.mobile-land #btnSelectAll.on{border-color:#ffe9a3;color:#fff2c8;background:rgba(40,34,12,.92)}
+body.mobile-land #btnSelectAll:disabled{opacity:.45}
+
+/* ---- 모바일 가로: 상단 HUD 컴팩트 ---- */
+body.mobile-land #resHud{position:fixed;top:29px;right:calc(var(--rail-w) + 5px);min-width:0;max-width:calc(100% - var(--rail-w) - 10px);
+  padding:2px 6px;font-size:9px;gap:0}
+body.mobile-land #resHud .thRow{gap:6px}
+body.mobile-land #resHud .res-row.small{font-size:8px}
+body.mobile-land #resHud .res-row.small:nth-child(3),
+body.mobile-land #resHud .res-row.small:nth-child(4){display:none}
+body.mobile-land #specBar{position:fixed;top:29px;left:50%;transform:translateX(-50%);font-size:10px;max-width:calc(100% - var(--rail-w) - 16px);overflow:hidden;z-index:36}
+body.mobile-land #specBar button{font-size:9.5px;padding:2px 7px}
+body.mobile-land #spRoundBar{font-size:8.5px;padding:0 2px 2px}
+body.mobile-land #stageBadge b{font-size:12.5px}
+body.mobile-land #stageBadge .sbMax{font-size:9px}
+body.mobile-land #btnSelectAll{left:6px;bottom:42px;font-size:10px;padding:4px 9px}
+@media (max-width:760px){
+  #specBar{top:60px;font-size:10px;max-width:calc(100% - 12px)}
+  #resHud{max-width:calc(100% - 12px)}
+}

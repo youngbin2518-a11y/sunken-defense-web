@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0a0d12">
-<meta name="description" content="스타크래프트1 감성 개인 물량막기 — 유닛 뽑기·배치·업그레이드로 30라운드 적 물량을 막아라! 실시간 TOP10 랭킹">
+<meta name="description" content="스타크래프트1 애쉬월드 감성 개인 물량막기 — 회색 전장에 유닛을 배치·길막·일점사하며 Round 1 ~ Final 15 적 물량을 막아라! 실시간 TOP10·관전">
 <title>개인 물량막기 · MASS DEFENSE</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
@@ -30,10 +30,43 @@
       <canvas id="game"></canvas>
 
       <div id="stageBadge">
-        <span class="sbLabel">STAGE</span>
-        <b id="stageNum">1</b><span class="sbMax">/30</span>
-        <span id="stageName">첫 침공</span>
+        <b id="stageNum">Round 1</b><span class="sbMax" id="stageMax">/ Final 15</span>
+        <span id="stageName">저글링 물량</span>
       </div>
+
+      <!-- 상단 HUD: 라운드 · 남은 적/웨이브 · 킬 · 미네랄 · 인구수 · 생명 · 배속 -->
+      <div id="resHud" class="panel">
+        <div class="res-row thRow">
+          <div class="res"><span class="wlabel">킬</span><b id="hudKills">0</b></div>
+          <div class="res"><i class="ico-min"></i><b id="topMin">0</b></div>
+          <div class="res sup"><span class="supIco">⬢</span><span class="wlabel">인구</span><b id="topSup">0/17</b></div>
+          <div class="res life"><span class="heart">❤</span><b id="topLife">HP 1000</b></div>
+        </div>
+        <div class="res-row small">
+          <div id="hudTimer"><span class="wlabel">남은 적</span> <b id="hudRem">0</b> · 정비 시간 — 준비되면 [▶ 시작]</div>
+        </div>
+        <div class="res-row small">
+          <div id="hudBlock">길막 교전 <b id="hudBlk">0</b> · 배속 <b id="hudSpeed">1x</b></div>
+        </div>
+        <div class="res-row small">
+          <div id="hudUpg">공격 <b id="hudWp">Lv.0</b> · 방어 <b id="hudAr">Lv.0</b> · 공속 <b id="hudAd">Lv.0</b> · 인구 <b id="hudSupLv">Lv.0</b></div>
+        </div>
+      </div>
+
+      <!-- 실시간 관전 배너 (상대 닉네임 탭/클릭 시) -->
+      <div id="specBar" class="hidden">
+        <span id="specText">👁 관전 중</span>
+        <button id="specBack" type="button">내 구역으로 돌아가기</button>
+      </div>
+
+      <!-- 컴팩트 미니맵 (데스크톱 좌측 하단 · 보고 있는 구역 실시간 표시) -->
+      <div id="miniWrap" title="전장 미니맵 — 보고 있는 구역의 아군(청록)·적(빨강)·코어(파랑)">
+        <div id="miniHead"><span>전장</span><b id="miniZone">내 구역</b></div>
+        <canvas id="minimap" width="216" height="135"></canvas>
+      </div>
+
+      <!-- 모바일 터치용 전체 선택 / 선택 해제 -->
+      <button id="btnSelectAll" type="button">전체 선택 (0)</button>
 
       <!-- 배속 토글 1x / 2x / 3x (서버 시뮬레이션 틱 배속) -->
       <div id="speedBar" title="게임 배속">
@@ -42,25 +75,10 @@
         <button id="spd3" class="spd">3x</button>
       </div>
 
-      <!-- 실시간 접속자 & 스테이지 — STAGE 표시 바로 아래 -->
-      <div id="onlineBar" title="실시간 접속자 현황">
+      <!-- 실시간 접속자 (닉네임 탭 = 관전) -->
+      <div id="onlineBar" title="실시간 접속자 — 닉네임을 탭하면 관전">
         <span class="obLive"><i></i>접속 <b id="onlineCount">0</b>명</span>
         <div id="onlineList"><span class="obEmpty">접속자 정보를 불러오는 중…</span></div>
-      </div>
-
-      <div id="resHud" class="panel">
-        <div class="res-row">
-          <div class="res"><span class="wlabel">킬</span><b id="hudKills">0</b></div>
-        </div>
-        <div class="res-row small">
-          <div id="hudTimer">정비 시간 — 준비되면 [▶ 시작]</div>
-        </div>
-        <div class="res-row small">
-          <div id="hudBlock">길막 교전 <b id="hudBlk">0</b> · 배속 <b id="hudSpeed">1x</b></div>
-        </div>
-        <div class="res-row small">
-          <div id="hudUpg">공격 <b id="hudWp">Lv.0</b> · 방어 <b id="hudAr">Lv.0</b> · 공속 <b id="hudAd">Lv.0</b></div>
-        </div>
       </div>
 
       <div id="annBanner"></div>
@@ -71,7 +89,7 @@
         <span class="nwCount">×0</span>
         <span class="nwBadges"></span>
       </div>
-      <button id="btnStart" class="hidden">▶ <b id="startNum">STAGE 1</b> 시작</button>
+      <button id="btnStart" class="hidden">▶ <b id="startNum">ROUND 1</b> 시작</button>
       <button id="btnAuto" class="hidden">자동진행 OFF</button>
       <div id="toasts"></div>
       <div id="buildHint"></div>
@@ -92,10 +110,11 @@
   </div>
 
   <footer id="console">
-    <!-- 실시간 접속자 + TOP 10 랭킹 상황판 (미니맵 자리 — 항상 바로 보인다) -->
+    <!-- 실시간 접속자 + 현재 라운드 + TOP 10 랭킹 상황판 -->
     <div id="statusPanel" class="panel">
+      <div id="spRoundBar"><span class="spDot"></span>내 현재 라운드 <b id="spRound">Round 1</b> <span class="spRoundMax">/ Final 15</span></div>
       <div class="spCol spOnlineCol">
-        <div class="spHead"><span class="spDot"></span>실시간 접속자 <b id="spOnlineCount">0</b>명</div>
+        <div class="spHead"><span class="spDot"></span>실시간 접속자 <b id="spOnlineCount">0</b>명 <span class="spWatchHint">탭=관전</span></div>
         <div id="spOnlineList" class="spList"><div class="spEmpty">접속자 정보를 불러오는 중…</div></div>
       </div>
       <div class="spCol spTopCol">
@@ -117,15 +136,16 @@
           <div><span id="lbl3"><span class="ll">공속 업글</span><span class="ls">공속</span></span><b id="selKills">-</b></div>
           <div><span id="lbl4"><span class="ll">클리어</span><span class="ls">클리어</span></span><b id="selUp">-</b></div>
         </div>
-        <div class="selHint" id="selHint">유닛을 탭하면 상세 정보가 표시됩니다 · 밝은 플랫폼 타일에만 배치할 수 있어요</div>
+        <div class="selHint" id="selHint">유닛을 탭해 선택 → 빈 전장 탭 이동 · 적 탭 일점사 (PC: 드래그 박스 선택 · 우클릭 이동/일점사)</div>
       </div>
     </div>
 
     <div id="cmdWrap">
-      <!-- 보유 자원 바 — 하단 커맨드 카드 바로 위 (미네랄 · 일꾼 · 생명 건물 HP) -->
+      <!-- 보유 자원 바 — 하단 커맨드 카드 바로 위 (미네랄 · 일꾼 · 인구수 · 생명 건물 HP) -->
       <div id="resBar" class="panel" title="보유 자원">
         <div class="rb rbMin"><i class="ico-min"></i><b id="hudMin">0</b></div>
         <div class="rb rbCiv"><span class="civico">👷</span><b id="hudCiv">0</b></div>
+        <div class="rb rbSup"><span class="supIco">⬢</span><b id="resSup">0/17</b></div>
         <div class="rb rbLife"><span class="heart">❤</span><b id="hudLife">1000</b></div>
       </div>
       <div id="cmdTabs">
@@ -157,15 +177,16 @@
       </div>
       <button id="joinBtn" class="bigBtn">게임 입장</button>
       <button id="lobbyRankBtn" class="helpLink">TOP 10 랭킹 보기</button>
-      <div class="lobbyInfo" id="lobbyInfo">유닛을 뽑아 배치하고, 몰려오는 적 물량을 막아 중앙 생명 건물을 지키세요!</div>
+      <div class="lobbyInfo" id="lobbyInfo">회색 전장에 유닛을 배치해 길을 막고, Round 1 ~ Final 15 적 물량을 막아 생명 건물을 지키세요!</div>
       <div class="lobbyHelp">
-        <p>· <b>뽑기</b>가 핵심! 일반 / 고급 / 영웅 뽑기를 <b>1회당 유닛 1기</b>(등급 차이만)로 뽑아 맵에 배치하세요.</p>
-        <p>· 1스테이지부터 <b>40~60기</b>, 후반엔 <b>200기 이상</b>이 한 화면에 쏟아집니다. 5스테이지마다 <b>보스</b>가 나옵니다.</p>
-        <p>· 아군을 <b>적 통로 위에도 직접 배치</b>할 수 있습니다 — 앞줄에 울트라·토라스크·질럿을 세워 <b>길을 막고(몸빵)</b>, 뒤 플랫폼에서 시즈탱크·리버·하이템플러로 쓸어버리세요. (입구 바로 앞·코어 바로 위는 제외)</p>
-        <p>· 통로를 막은 아군은 <b>HP·방어력</b>으로 적을 붙잡고, 부서지면 적이 다시 코어로 진격합니다. 웨이브를 막아내면 생존 유닛이 <b>자동 수리</b>됩니다.</p>
-        <p>· <b>방어력 업글</b>은 아군이 받는 피해를 깎고 자동 수리를 키웁니다. <b>하이 템플러 스톰은 방어력을 무시</b> — 고방어 보스(★아콘·영웅 아콘)의 정답입니다.</p>
-        <p>· 적이 <b>생명 건물</b>에 도달해 공격하면 HP가 줄고, 0이 되면 패배! <b>1x/2x/3x 배속</b>과 <b>강제 정리</b> 버튼으로 템포를 조절하세요.</p>
-        <p>· 정비가 끝나면 <b>[▶ STAGE 시작]</b>으로 출발하세요 (자동진행 토글 가능). 앱을 꺼도 진행이 저장됩니다.</p>
+        <p>· <b>뽑기</b>가 핵심! 일반 / 고급 / 영웅 뽑기를 <b>1회당 유닛 1기</b>(등급 차이만)로 뽑으며, 뽑은 유닛은 <b>코어 앞 방어선·중앙 전장에 바로 자동 배치</b>됩니다.</p>
+        <p>· 총 <b>Round 1 ~ Final 15</b> (15라운드) — 1라운드부터 <b>60기</b> 단일 물량, 후반엔 <b>100기+</b>가 쏟아집니다. 5·10·15라운드는 <b>보스 + 물량</b>, Final 15는 <b>영웅 아콘 최종 보스</b>입니다.</p>
+        <p>· <b>회색 자갈 바닥은 어디든 배치·이동 가능</b>, 회색 절벽 벽면은 불가! 입구 바로 앞·코어 바로 위 주변만 제외 — 앞줄에 탱커를 세워 <b>길을 막고(개물막)</b>, 뒤에서 원거리·광역으로 받아치세요.</p>
+        <p>· <b>인구수 제한</b>이 있습니다(시작 17, 업글 탭 <b>인구수 확장</b> +5씩 최대 40). 유닛은 1기당 인구 1.</p>
+        <p>· <b>RTS 유닛 조작</b> — PC: 유닛 클릭/좌드래그 박스 선택 → <b>우클릭</b> 빈 전장으로 이동, 적을 우클릭하면 <b>일점사</b>. 모바일: 유닛 <b>탭</b> 선택 → 빈 칸 <b>탭</b> 이동, 적 <b>탭</b> 일점사, <b>전체 선택</b> 버튼 지원.</p>
+        <p>· <b>방어력 업글</b>은 아군이 받는 피해를 깎고 자동 수리를 키웁니다. <b>하이 템플러 스톰은 방어력을 무시</b> — 고방어 보스(★영웅 아콘)의 정답입니다.</p>
+        <p>· 상단 접속자/상황판에서 <b>다른 플레이어 닉네임을 클릭·탭</b>하면 그 플레이어 구역을 <b>실시간 관전</b>할 수 있습니다 (관전 중 내 구역은 일시 대기).</p>
+        <p>· 정비가 끝나면 <b>[▶ ROUND 시작]</b>으로 출발하세요 (자동진행 토글 가능). 앱을 꺼도 진행이 저장됩니다.</p>
       </div>
     </div>
   </div>
@@ -197,21 +218,22 @@
         <p>드래그 — 화면 이동 · 휠 — 확대/축소</p>
         <p>Q 일반뽑기(90) · W 고급뽑기(160) · E 영웅뽑기(250)</p>
         <p>1~9 — 유닛 상점 빠른 구매</p>
-        <p>Z 공격력 · X 방어력 · C 공속 · V 치명타 · B 뽑기확률 업그레이드</p>
+        <p>Z 공격력 · X 방어력 · C 공속 · V 치명타 · B 뽑기확률 · G 인구수 확장</p>
         <p>상단 <b>1x / 2x / 3x</b> — 배속 · 관리 탭 <b>강제정리</b> — 뭉친 적 펼치기</p>
-        <p>S 판매 · M 재배치 · Tab 탭 전환</p>
-        <p>Space / Enter — 정비 후 스테이지 시작 · T — TOP10</p>
+        <p>S 판매 · M 재배치 · A 전체 선택 · Tab 탭 전환</p>
+        <p>좌클릭 — 유닛 선택 · <b>좌드래그 — 박스 선택</b> · <b>우클릭 — 빈 전장 이동 / 적 일점사</b> · 우드래그 — 화면 이동</p>
+        <p>Space / Enter — 정비 후 라운드 시작 · T — TOP10</p>
       </div>
       <div>
         <h4>모바일 (가로 플레이)</h4>
         <p>입장하면 자동으로 <b>가로 화면</b>으로 전환됩니다 (폰을 가로로 돌리거나 90도 회전)</p>
         <p>왼쪽 큰 맵 · 오른쪽 커맨드 레일(뽑기 / 유닛 / 업글 / 관리)</p>
-        <p>탭 — 유닛 선택 · 배치/이동 (타일을 살짝 벗어나도 가까운 칸으로 잡힘)</p>
+        <p>탭 — 유닛 선택 → 빈 칸 탭 <b>이동</b> · 적 탭 <b>일점사</b> · <b>전체 선택</b> 버튼</p>
         <p>한 손가락 드래그 — 화면 이동 · 두 손가락 — 확대/축소</p>
         <p>정비 중 입구 위 <b>다음 웨이브 예고</b>로 나올 적을 미리 확인</p>
-        <p>오른쪽 위 <b>가로</b> 버튼 — 가로 고정 / 세로 플레이 전환</p>
+        <p>오른쪽 위 <b>가로</b> 버튼 — 가로 고정 / 세로 플레이 전환 · 닉네임 탭 = <b>관전</b></p>
         <h4>팁</h4>
-        <p>배치 모드에서 <b>통로 타일(주황)</b>에 세우면 적을 직접 막고, <b>플랫폼(청록)</b>은 뒤에서 쏘는 딜러 자리입니다.</p>
+        <p>회색 전장 <b>어디에든</b> 아군을 세울 수 있습니다(회색 절벽 벽 불가). 적 행군로(점선 화살표) 앞줄에 탱커를 세우면 길이 막힙니다.</p>
         <p>앞줄 탱커(울트라·토라스크·질럿) + 뒷줄 광역(시즈탱크·리버·하이템플러·아콘·러커) 조합이 정석.</p>
         <p>방어력 업글 = 피해 경감 + 자동 수리. 고방어 보스(★)는 하이 템플러 스톰(방어 무시)으로 녹이세요.</p>
       </div>
