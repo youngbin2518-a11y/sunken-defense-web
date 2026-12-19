@@ -3,7 +3,8 @@
 실행: python3 tests/test_sim.py
 
   5.0 규칙
-  · ⚔️ 방어 전투 구역: 38×24 회색 애쉬월드 — 5칸 폭 사각 소용돌이 통로 + 4개 코너 5×5 섹터(1~4구역) + 생명 건물(코어, HP 1000)
+  · ⚔️ 방어 전투 구역: 80×56 대확장 회색 애쉬월드 — 5칸 폭 사각 소용돌이 통로 + 4개 코너 5×5 섹터(1~4구역) + 생명 건물(코어, HP 1000)
+    (평행 통로 사이 절벽 20~21칸 · 최장 사거리 18칸도 절벽 너머를 쏘지 못한다)
   · 💠 유닛 선택 구역: 1구역→2구역→3구역→4구역 순서로 각 구역의 유닛 세트(비콘) 1개씩 총 4회 편성 (각 세트=5기 → 총 20기)
   · 🏛️ 업그레이드 건물 구역: 테란 아머리(공격력·화력) · 에볼루션 챔버(방어력·체력) ·
        사이언스 퍼실리티(공속·특수) · 프로토스 코어·파일런(인구수 확장 +5·최대 45기, 보급 버프) — 전투 보상 자원만 사용
@@ -15,8 +16,9 @@
     R16 공성 파괴단 → R17 토라스크 → R18 사라 케리건 → R19 황혼 집정관 → R20 심판관 → R21 감염된 케리건 →
     R22 감염된 듀란 → Final 23 짐 레이너 (UNIx HP·armor·무기 데미지 → MONSTERS)
   · 상점 소환 없음 · 패시브 수입 없음 · 전사 병력은 라운드 돌파 시 복귀 · 라운드 돌파마다 선택권(🎫) +1 적립 → 추가 뽑기(도박)
-  · Round 1~Final 23 · 세이브 v10
+  · Round 1~Final 23 · 세이브 v11
 """
+import math
 import os
 import random
 import re
@@ -56,7 +58,7 @@ def pick_all(g, p, form=(1, 1, 1, 0)):
         assert err is None, err
 
 
-def finish_round(g, p, secs=400):
+def finish_round(g, p, secs=2000):
     for _ in range(int(secs / 0.05)):
         g.tick(0.05)
         if p.over or (p.ready and not p.wave_active):
@@ -65,9 +67,10 @@ def finish_round(g, p, secs=400):
 
 # ---------------------------------------------------------------------------
 def test_map():
-    assert (sim.GX, sim.GY) == (38, 24), (sim.GX, sim.GY)
+    assert (sim.GX, sim.GY) == (80, 56), (sim.GX, sim.GY)
+    assert 76 <= sim.GX <= 84 and 52 <= sim.GY <= 56, "확장 전장 크기 범위(76~84 × 52~56)"
     assert sim.LANE_W == 5
-    assert sim.SPAWN == (0, 0) and sim.EXIT == (20, 11)
+    assert sim.SPAWN == (0, 0) and sim.EXIT == (32, 27)
     path = sim.bfs_path(set())
     assert path and path[0] == sim.SPAWN and path[-1] == sim.EXIT
     assert set(''.join(sim.LAYOUT)) == set('#.SE')
@@ -82,20 +85,126 @@ def test_map():
                 assert ch == '.'
                 sec_area[sx] += 1
     assert sec_area == {1: 25, 2: 25, 3: 25, 4: 25}, sec_area
-    assert all(sim.SECTOR[y][x] == 1 for y in range(0, 5) for x in range(33, 38))
-    assert all(sim.SECTOR[y][x] == 2 for y in range(18, 23) for x in range(0, 5))
-    assert all(sim.SECTOR[y][x] == 3 for y in range(9, 14) for x in range(0, 5))
-    assert all(sim.SECTOR[y][x] == 4 for y in range(9, 14) for x in range(14, 19))
+    assert all(sim.SECTOR[y][x] == 1 for y in range(0, 5) for x in range(75, 80))
+    assert all(sim.SECTOR[y][x] == 2 for y in range(51, 56) for x in range(0, 5))
+    assert all(sim.SECTOR[y][x] == 3 for y in range(25, 30) for x in range(0, 5))
+    assert all(sim.SECTOR[y][x] == 4 for y in range(25, 30) for x in range(26, 31))
     floor_n = sum(1 for row in sim.LAYOUT for ch in row if ch != '#')
     cnt = sum(sum(r) for r in sim.PLACEABLE.values())
-    assert floor_n == 575 and cnt == 100, (floor_n, cnt)
+    assert floor_n == 1305 and cnt == 100, (floor_n, cnt)
     assert {k: len(v) for k, v in sim.SECTOR_TILES.items()} == {1: 25, 2: 25, 3: 25, 4: 25}
     # 진행거리 순서 1→2→3→4
     rng = {k: (min(sim.TILE_S[t] for t in v), max(sim.TILE_S[t] for t in v)) for k, v in sim.SECTOR_TILES.items()}
     assert rng[1][1] < rng[2][0] and rng[2][1] < rng[3][0] and rng[3][1] < rng[4][0], rng
     # 섹터 한도: max(5, ceil(최대 인구수/4)) — 20→5 … 40→10
     assert [sim.sector_cap_for(v) for v in (17, 20, 24, 28, 32, 36, 40)] == [5, 5, 6, 7, 8, 9, 10]
-    print("  map OK — 38×24 5칸 소용돌이 · 코너 4섹터(25칸×4=%d) · 입구(0,0)→코어(20,11)" % cnt)
+    # 평행 통로 사이 절벽 벽('#') 두께 — 상단↔안쪽 20칸 · 안쪽↔하단 21칸 · 안쪽 끝↔오른쪽 41칸
+    assert sum(1 for y in range(5, 25) if sim.LAYOUT[y][40] == '#') == 20
+    assert sum(1 for y in range(30, 51) if sim.LAYOUT[y][40] == '#') == 21
+    assert sum(1 for x in range(34, 75) if sim.LAYOUT[27][x] == '#') == 41
+    assert sim.LAYOUT[27][33] == '.' and sim.LAYOUT[0][75] == '.' and sim.LAYOUT[55][0] == '.'
+    assert sim.CLIFF_T_TOP == 20 and sim.CLIFF_T_BOT == 21 and sim.CLIFF_T_RIGHT == 41
+    assert abs(sim.CL_LEN - 257.6) < 1.0, sim.CL_LEN
+    assert sim.SPEED_SCALE > 2.0, "확장 통로 길이에 맞춘 적 이동속도 배율"
+    print("  map OK — 80×56 5칸 소용돌이 · 코너 4섹터(25칸×4=%d) · 입구(0,0)→코어(32,27) · 절벽 20/21/41칸" % cnt)
+
+
+def test_range_safety_expanded_cliffs():
+    """확장 전장 핵심 조건 — 가장 긴 사거리(18칸 시즈탱크)도 절벽 너머 다른 통로·스폰 입구를 쏘지 못한다."""
+    max_rng = max(s["range"] for s in sim.SHOP)
+    assert abs(max_rng - 18.0) < 1e-9, max_rng
+    floor_tiles = [(x, y) for y in range(sim.GY) for x in range(sim.GX) if sim.LAYOUT[y][x] != '#']
+
+    def crosses_wall(ax, ay, bx, by):
+        d = math.hypot(bx - ax, by - ay)
+        n = max(1, int(d / 0.2))
+        for i in range(1, n):
+            t = i / n
+            x = int(ax + (bx - ax) * t)
+            y = int(ay + (by - ay) * t)
+            if sim.LAYOUT[y][x] == '#':
+                return True
+        return False
+
+    checked = 0
+    for sec, tiles in sim.SECTOR_TILES.items():
+        for (sx, sy) in tiles:
+            ax, ay = sx + 0.5, sy + 0.5
+            for (tx, ty) in floor_tiles:
+                if sim.SECTOR[ty][tx] == sec:
+                    continue
+                d = math.hypot(tx + 0.5 - ax, ty + 0.5 - ay)
+                if d <= max_rng:
+                    assert not crosses_wall(ax, ay, tx + 0.5, ty + 0.5), \
+                        ("절벽 너머 사거리 침범", sec, (sx, sy), (tx, ty), round(d, 2))
+                    checked += 1
+    # 대표 거리: 3구역 (0,25) ↔ 상단 통로 (0,4) = 21타일, 4구역 (26,25) ↔ (26,4) = 21타일, 2구역 ↔ 안쪽 통로 22타일
+    assert abs(25.5 - 4.5) > max_rng and abs(29.5 - 51.5) > max_rng and abs(51.5 - 28.5) > max_rng
+    assert checked > 2000, checked
+    print("  cliffs/range OK — 절벽 20·21·41칸 · 최장 사거리 18칸 절벽 너머 침범 0 (검사 쌍 %d)" % checked)
+
+
+def test_r1_r3_no_spawn_sniping():
+    """Round 1~3 — 3·4구역(안쪽 코너·코어 앞, 시즈탱크·스톰 포함) 유닛은 스폰 직후 상단 통로의 적을 사격하지 못한다."""
+    g = new_game()
+    p = start(g)
+    pick_all(g, p, (1, 1, 1, 0))       # 3구역 시즈 포격대(탱크 18칸) · 4구역 스톰 성소(하이템플러)
+    # ---- 1) 직접 표적 판정: 상단 통로(스폰 입구·우상단 접근로)·오른쪽 세로·하단 통로의 적은 3·4구역 사거리 밖 ----
+    spawn_side = [(3, 2), (10, 2), (25, 2), (45, 2), (65, 2), (77, 8), (77, 20), (77, 35), (77, 47), (40, 53), (10, 53)]
+    inner_side = [(6, 27), (15, 27), (24, 27), (31, 27)]
+    for u in p.units.values():
+        sec = sim.sector_of(int(u.x), int(u.y))
+        if sec not in (3, 4):
+            continue
+        rng = sim.SHOP[sim.SIDX[u.key]]["range"]
+        air = sim.SHOP[sim.SIDX[u.key]]["air"]
+        for (mx, my) in spawn_side:
+            m = sim.Monster(90000 + int(mx), sim.MIDX["broodling"], 1)
+            m.x, m.y = mx + 0.5, my + 0.5
+            p.monsters = [m]
+            tgt = p.pick_target(u.x, u.y, rng, air)
+            assert tgt is None, ("%d구역 %s 이(가) 스폰 쪽 적을 사격" % (sec, u.key), (mx, my), round(math.hypot(m.x - u.x, m.y - u.y), 2), rng)
+        # 같은 안쪽 통로의 적은 정상적으로 사격 가능 (테스트 유효성)
+        if sec == 3 and rng >= 8.0:
+            m = sim.Monster(90001, sim.MIDX["broodling"], 1)
+            m.x, m.y = 6.5, 27.5
+            p.monsters = [m]
+            assert p.pick_target(u.x, u.y, rng, air) is not None, ("%d구역 %s 안쪽 통로 표적 없음" % (sec, u.key), u.x, u.y, rng)
+        p.monsters = []
+    # ---- 2) 실제 Round 1~3 진행: 어떤 사격도 스폰 직후 구간(s<55)에 닿지 않는다 ----
+    shots = []                          # (섹터, 대상 적의 진행거리 s)
+
+    orig_emit = p.emit
+
+    def spy(ev):
+        if ev.get("k") == "sh" and ev.get("t", 1) < 0:
+            ux, uy = ev.get("x", 0), ev.get("y", 0)
+            sec = sim.sector_of(int(ux), int(uy))
+            ts = sim.nearest_dist(sim.CL_PTS, ev.get("tx", 0), ev.get("ty2", 0))
+            shots.append((sec, ts))
+        orig_emit(ev)
+
+    p.emit = spy
+    for stage in (1, 2, 3):
+        shots.clear()
+        assert g.cmd(p, {"t": "start"}) is None
+        for _ in range(40000):
+            g.tick(0.05)
+            if p.over or (p.ready and not p.wave_active):
+                break
+        assert not p.over and p.cleared == stage, (stage, p.cleared, p.lives)
+        assert shots, "Round %d 아군 사격 이벤트 없음" % stage
+        min_all = min(ts for _sec, ts in shots)
+        assert min_all > 55.0, ("스폰 입구 근처에서 사격됨", stage, round(min_all, 1))
+        for sec in (3, 4):
+            sec_shots = [ts for sc, ts in shots if sc == sec]
+            if sec_shots:               # 초반 라운드는 1·2구역에서 다 막혀 3·4구역까지 오지 않을 수도 있다 — 온 경우엔 반드시 안쪽(s>200)
+                assert min(sec_shots) > 200.0, ("%d구역이 상단/오른쪽 통로 적을 사격" % sec, stage, round(min(sec_shots), 1), len(sec_shots))
+        for sec in (1, 2):
+            sec_shots = [ts for sc, ts in shots if sc == sec]
+            assert sec_shots, ("Round %d %d구역 사격 없음" % (stage, sec))
+            assert min(sec_shots) > (50.0 if sec == 1 else 175.0), (sec, stage, round(min(sec_shots), 1))
+    print("  range safety OK — R1~R3 3·4구역(탱크·스톰)은 스폰·상단 통로 적을 쏘지 않는다 (직접 표적 판정 0 · 실제 사격 최소 s %.1f)" % min_all)
 
 
 def test_sets_and_buildings():
@@ -313,7 +422,9 @@ def test_prep_sell_and_dedupe():
     assert err and "전투 중" in err, err
     finish_round(g, p)
     assert p.ready and not p.wave_active
-    # 정비 시간 판매 → 60% 환급 · 유닛 제거
+    # 정비 시간 판매 → 60% 환급 · 유닛 제거 (R1 에서 전사해 복귀한 유닛이 있을 수 있어 현재 유닛을 다시 고른다)
+    u = next(iter(p.units.values()))
+    spec = sim.SHOP[sim.SIDX[u.key]]
     m1 = p.minerals
     assert g.cmd(p, {"t": "sell", "id": -u.id}) is None
     assert u.id not in p.units and len(p.units) == 19
@@ -423,8 +534,8 @@ def test_upgrades_buildings():
 
 
 def test_save_restore():
-    """세이브 v10 — 편성·업글·유닛 저장/복원, 구 v9 세이브는 새 판(최고 기록 유지)."""
-    assert sim.SAVE_VERSION == 10
+    """세이브 v11 — 편성·업글·유닛 저장/복원, 구 v10 세이브는 새 판(최고 기록 유지)."""
+    assert sim.SAVE_VERSION == 11
     g = new_game()
     p = start(g)
     pick_all(g, p, (1, 1, 1, 0))
@@ -435,11 +546,11 @@ def test_save_restore():
     p.kills = 77
     p.tickets = 3
     sv = p.save_state()
-    assert sv["v"] == 10 and sv["picks"] == [1, 1, 1, 0] and sv["tickets"] == 3
+    assert sv["v"] == 11 and sv["picks"] == [1, 1, 1, 0] and sv["tickets"] == 3
     assert sv["weapon"] == 1 and sv["special"] == 1
     assert len(sv["units"]) == 20
     norm = sim.normalize_save(sv)
-    assert norm and norm["picks"] == [1, 1, 1, 0] and norm["v"] == 10
+    assert norm and norm["picks"] == [1, 1, 1, 0] and norm["v"] == 11
     # 다른 세션에 복원
     g2 = new_game()
     p2 = one_player(g2, "복원")
@@ -448,10 +559,10 @@ def test_save_restore():
     assert p2.weapon == 1 and p2.special == 1 and p2.minerals == 123 and p2.tickets == 3
     # 복원 후 편성 완료 상태 → 바로 라운드 시작 가능
     assert g2.cmd(p2, {"t": "start"}) is None
-    # 옛 v9 세이브 → 새 판(진행 초기화, 최고 기록 유지) — v10 대물량·고난도 밸런스 개편
-    old = {"v": 9, "stage": 5, "best": 4, "lives": 700, "minerals": 900, "weapon": 3, "units": [["marine", 35, 2, 1.0]]}
+    # 옛 v10 세이브(38×24 구 전장 좌표) → 새 판(진행 초기화, 최고 기록 유지) — v11 80×56 대확장 전장
+    old = {"v": 10, "stage": 5, "best": 4, "lives": 700, "minerals": 900, "weapon": 3, "units": [["marine", 35, 2, 1.0]]}
     norm_old = sim.normalize_save(old)
-    assert norm_old["v"] == 10 and norm_old["stage"] == 1 and norm_old["best"] == 4
+    assert norm_old["v"] == 11 and norm_old["stage"] == 1 and norm_old["best"] == 4
     assert norm_old["picks"] == [-1, -1, -1, -1] and norm_old["units"] == []
     assert norm_old["weapon"] == 0 and norm_old["minerals"] == 0
     # 잘못된 편성 순서(구멍)는 뒤쪽 선택 폐기
@@ -461,7 +572,7 @@ def test_save_restore():
     hi = dict(sv, supply=5)
     assert sim.normalize_save(hi)["supply"] == 5
     assert sim.normalize_save(dict(sv, supply=99))["supply"] == sim.MAX_SUPPLY_LV == 5
-    print("  save v10 OK — 편성/업글/유닛 복원 · 구 v9 은 새 판(최고 %d 유지)" % norm_old["best"])
+    print("  save v11 OK — 편성/업글/유닛 복원 · 구 v10 은 새 판(최고 %d 유지)" % norm_old["best"])
 
 
 def test_move_focus_speed_push_spectate():
@@ -591,28 +702,27 @@ def test_defeat_when_life_zero():
 
 
 def test_layout_matches_js():
-    """서버 ↔ 클라이언트(art/render/hud/main/index/css/save) 5.0 3구역 동기 검증."""
+    """서버 ↔ 클라이언트(art/render/hud/main/index/css/save) 5.0 3구역 · 80×56 확장 전장 · 카메라 스크롤/모바일 터치 동기 검증."""
     art = open(os.path.join(ROOT, "static/js/art.js"), encoding="utf-8").read()
     m = re.search(r"const MAP_LAYOUT = \[(.*?)\];", art, re.S)
     assert m, "art.js MAP_LAYOUT 없음"
-    lay_src = m.group(1)
-    for pat in ("'S' + '.'.repeat(37)", "'.'.repeat(38)", "'#'.repeat(33) + '.'.repeat(5)",
-                "'.'.repeat(22) + '#'.repeat(11) + '.'.repeat(5)",
-                "'.'.repeat(20) + 'E' + '.' + '#'.repeat(11) + '.'.repeat(5)",
-                "'.'.repeat(5) + '#'.repeat(28) + '.'.repeat(5)", "'#'.repeat(38)"):
-        assert pat in lay_src, ("art.js MAP_LAYOUT 행 불일치", pat)
-    assert lay_src.count("'.'.repeat(38)") == 9 and lay_src.count("'#'.repeat(38)") == 1
+    js_lay = re.findall(r"'([^']*)'", m.group(1))
+    assert js_lay == sim.LAYOUT, ("art.js MAP_LAYOUT != sim.LAYOUT", len(js_lay), len(sim.LAYOUT))
     sec_m = re.search(r"const MAP_SECTOR_ROWS = \[(.*?)\];", art, re.S)
-    assert sec_m and sec_m.group(1).count("'0'.repeat(38)") == 9
-    assert sec_m.group(1).count("'0'.repeat(33) + '1'.repeat(5)") == 5
-    assert "GX = 38, GY = 24" in art and "SPAWN = [0, 0], EXIT = [20, 11]" in art
-    # 5.0 3구역 정의 — art.js ZONES / WGX / 비콘·건물 좌표
-    assert "battle:  { x: 0,  y: 0, w: 38, h: 24" in art
-    assert "upgrade: { x: 42, y: 4, w: 12, h: 12" in art
-    assert "select:  { x: 57, y: 0, w: 24, h: 24" in art
-    assert "WGX = 82" in art
+    assert sec_m, "art.js MAP_SECTOR_ROWS 없음"
+    js_sec = re.findall(r"'([^']*)'", sec_m.group(1))
+    assert js_sec == sim.SECTOR_ROWS, "art.js MAP_SECTOR_ROWS != sim.SECTOR_ROWS"
+    assert "GX = 80, GY = 56" in art and "SPAWN = [0, 0], EXIT = [32, 27]" in art
+    assert "GX = 38, GY = 24" not in art and "EXIT = [20, 11]" not in art
+    assert "x: 77.5 * 32, y: 2.5 * 32" in art and "x: 2.5 * 32, y: 53.5 * 32" in art
+    assert "x: 2.5 * 32, y: 27.5 * 32" in art and "x: 28.5 * 32, y: 27.5 * 32" in art
+    # 5.0 3구역 정의 — art.js ZONES / WGX / 비콘·건물 좌표 (전장 오른쪽에 select·upgrade)
+    assert "battle:  { x: 0,  y: 0,  w: 80, h: 56" in art
+    assert "select:  { x: 84, y: 0,  w: 24, h: 24" in art
+    assert "upgrade: { x: 84, y: 28, w: 12, h: 12" in art
+    assert "WGX = 108, WGY = 56" in art
     assert "const SELECT_PADS = { 1: { x: 1, y: 1 }, 2: { x: 12, y: 1 }, 3: { x: 1, y: 12 }, 4: { x: 12, y: 12 } };" in art
-    assert "const UPGRADE_BLDS = [[45, 7], [51, 7], [45, 13], [51, 13]];" in art
+    assert "const UPGRADE_BLDS = [[87, 31], [93, 31], [87, 37], [93, 37]];" in art
     for fn in ("function beaconPos", "function bldPos", "function buildWorldLayout", "function drawBeacon",
                "function drawBuildingArt", "function drawBuildingIcon", "function makeMini"):
         assert fn in art, fn
@@ -642,17 +752,31 @@ def test_layout_matches_js():
     keys = re.findall(r"'([^']+)'", mk.group(1))
     assert keys == [s["key"] for s in sim.SHOP], "render.js SHOP_KEYS 순서 불일치"
     assert "const MINI_PANELS = {" in rend and "battle:" in rend and "select:" in rend and "upgrade:" in rend
-    for fn in ("function focusZone", "function drawSelectZone", "function drawUpgradeZone", "function drawMinimap",
+    for fn in ("function focusZone", "function focusSector", "function centerOnWorld", "function panTiles",
+               "function viewRect", "function clampTo", "function battleDefaultZoom", "function minimapBattleTile",
+               "function moveHintInfo", "function drawMoveHints", "function drawDragDrop",
+               "function drawSelectZone", "function drawUpgradeZone", "function drawMinimap",
                "function zoneAtWorld", "function beaconAt", "function buildingAt", "function minimapPanelAt"):
         assert fn in rend, fn
+    # 카메라 스크롤 — 전투 구역 기본 줌(데스크톱 34~40타일 폭 / 모바일 가로 26~32타일 폭) · select/upgrade 는 fitView
+    assert "const span = isMobileLand() ? 29 : 37;" in rend, "전투 구역 기본 줌 타일 폭"
+    assert "function autoZoom()" in rend and "0.985" in rend
+    assert "focusSector, centerOnWorld" in rend and "panTiles" in rend and "viewRect" in rend
+    # 미니맵 뷰포트 사각형 프레임 + 확장 전장 좌표(MAP.GX * 32) 사용
+    assert "zoneNow === 'battle'" in rend and "viewRect()" in rend and "rgba(235,252,255,0.96)" in rend
+    assert "MAP.GX * 32" in rend and "MAP.GY * 32" in rend and "38 * 32" not in rend and "24 * 32" not in rend
     assert "const UPG_LABEL_KO = {" in rend
     for k in sim.UPG_KINDS:
         assert (k + ":") in rend.split("const UPG_LABEL_KO")[1].split("};")[0], k
-    assert "focusZone, screenToWorld" in rend and "beaconAt, buildingAt, minimapPanelAt" in rend
+    assert "focusZone, focusSector, centerOnWorld" in rend and "beaconAt, buildingAt, minimapPanelAt" in rend
     assert "drawSelectZone, drawUpgradeZone" in rend
     assert "state.zone" in rend and "state.hoverSel" in rend and "state.hoverBld" in rend and "state.bld" in rend
+    assert "state.dragUnit" in rend and "state.dragUnit" in rend and "moveHintInfo" in rend
     assert "1|2 · 3|4" in rend
-    assert "MAP.WZW" in rend and "drawImage(terrain, 0, 0, MAP.WZW, MAP.WZH)" in rend
+    assert "MAP.WZW" in rend and "ctx.drawImage(terrain, tx0, ty0" in rend
+    # 모바일 선택 유닛 이동 칸 하이라이트 (빈 칸 = 초록 / 같은 섹터 다른 유닛 = 주황 ⇄ 스왑)
+    assert "kind: 'empty'" in rend and "kind: 'swap'" in rend and "⇄" in rend
+    assert "drawImage(terrain, 0, 0, MAP.WZW, MAP.WZH)" not in rend
 
     hud = open(os.path.join(ROOT, "static/js/hud.js"), encoding="utf-8").read()
     assert "const UPG_INFO = {" in hud
@@ -664,6 +788,7 @@ def test_layout_matches_js():
         assert int(mm.group(2)) == sim.Session.UPG_MAX[kind], (kind, mm.group(2))
         assert (int(mm.group(3)), int(mm.group(4))) == (base, step), (kind, mm.groups())
         assert mm.group(1) == sim.UPG_NAME[kind], (kind, mm.group(1))
+    assert "공격력" in hud and "+22% / Lv" in hud and "+6% · 치명타 피해" in hud
     assert "const ZONE_LABEL = { battle: '⚔️ 방어 전장', select: '💠 유닛 선택', upgrade: '🏛️ 업그레이드' };" in hud
     for fn in ("function cardModel", "function onZoneChanged", "function rebuildCardIfNeeded", "function buildCommandCard", "function updateCmds", "function drawIcons"):
         assert fn in hud, fn
@@ -680,8 +805,24 @@ def test_layout_matches_js():
     assert "refreshBgmBtn" in hud
 
     mainjs = open(os.path.join(ROOT, "static/js/main.js"), encoding="utf-8").read()
-    for fn in ("function setZone", "function setBld", "function doPick", "function updateZoneHover", "function setGachaSec"):
+    for fn in ("function setZone", "function setBld", "function doPick", "function updateZoneHover", "function setGachaSec",
+               "function startUnitDrag", "function evalDragUnit", "function finishUnitDrag", "function tick"):
         assert fn in mainjs, fn
+    # PC 카메라 — 방향키/WASD 팬 · Space+드래그 · 휠클릭(중간버튼) 드래그 · 미니맵 클릭/드래그 · 구역 칩 점프
+    assert "const KEY_DIR = { w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down', a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right' };" in mainjs
+    assert "spaceDown" in mainjs and "'spacepan'" in mainjs and "'mpan'" in mainjs
+    assert "Renderer.panTiles" in mainjs and "Renderer.focusSector(sec, true)" in mainjs
+    assert "Renderer.minimapBattleTile" in mainjs and "gotoMiniBattle" in mainjs and "pointermove" in mainjs
+    # 모바일 터치 — 빈 바닥 10px 이상 드래그 = 카메라 팬 / 선택 유닛 드래그 = 드래그 앤 드롭(카메라 팬보다 우선) / 적·유닛 탭 판정 반경 확대
+    assert "'unitdrag'" in mainjs and "'pantouch'" in mainjs and "'pinch'" in mainjs
+    assert "mode === 'unitdrag'" in mainjs and "moved > 10" in mainjs and "moved > 6" in mainjs
+    assert "nearestSelectedUnit(w.x, w.y, 1.9)" in mainjs
+    assert "nearestUnitTile(w.x, w.y, touch ? 1.75 : 0.95)" in mainjs and "pickMonster(w.x, w.y, touch ? 1.25 : 0.75)" in mainjs
+    assert "pickTile(w.x, w.y, touch ? 1.35 : 1.0)" in mainjs
+    assert "Net.send({ t: 'move', ids: [d.swapId], x: d.sx, y: d.sy })" in mainjs
+    assert "Input.tick(dt)" in mainjs
+    assert "isTyping(e)" in mainjs and "G.zone === 'battle'" in mainjs
+    assert "onSectorChip:" in mainjs and "focusSector" in mainjs
     assert "{ t: 'gacha', kind: c.kind || 'unit', sector: G.gachaSec }" in mainjs
     assert "case 'gacha'" in mainjs and "gachaSec: 1" in mainjs
     assert "인구 부족 — 프로토스 코어·파일런의 인구수 확장 업그레이드 필요" in mainjs
@@ -714,6 +855,9 @@ def test_layout_matches_js():
     assert "5.0" in html and "Round 1 ~ Final 23" in html
     assert "추가 뽑기" in html and "선택권 1장" in html and "인구수 확장" in html and "11,680기+" in html and "A2.3 hell" in html
     assert "실시간 채팅" in html and "실시간 관전" in html and "TOP 10" in html and "접속자" in html
+    # 확장 전장 · 카메라 스크롤 · 모바일 드래그 앤 드롭 도움말
+    assert "80×56 대확장" in html and "방향키 / WASD" in html and "미니맵 클릭·드래그" in html
+    assert "유닛 드래그 앤 드롭" in html and "10px 이상" in html and "초록빛" in html
 
     css = open(os.path.join(ROOT, "static/style.css"), encoding="utf-8").read()
     assert "#formBar" in css and ".fchip" in css and ".fchip.done" in css and ".fchip.on" in css and ".fchip.gpick" in css
@@ -721,35 +865,51 @@ def test_layout_matches_js():
     assert "#speedBar" in css and "#miniWrap" in css and "#btnSelectAll" in css and "#specBar" in css
 
     save = open(os.path.join(ROOT, "static/js/save.js"), encoding="utf-8").read()
-    assert "sd_solo_v10" in save and "v: 10" in save and "picks:" in save and "special: me.spx" in save and "tickets: me.tk" in save
+    assert "sd_solo_v11" in save and "v: 11" in save and "picks:" in save and "special: me.spx" in save and "tickets: me.tk" in save
     net = open(os.path.join(ROOT, "static/js/net.js"), encoding="utf-8").read()
     assert "function sendChat" in net
     audio = open(os.path.join(ROOT, "static/js/audio.js"), encoding="utf-8").read()
     assert "BGM_VOL" in audio and "toggleBgm" in audio
     # 🎲 정비 시간 추가 뽑기 — 유닛 선택 구역(편성 완료 후) 대상 섹터 표시 · 미니맵 유지
     assert "gachaSec" in rend and "추가 뽑기 대상" in rend
-    print("  js sync OK — 3구역(art/render/hud/main/index/css) · 세트 4×4 · 건물 4동·8업글 · 추가 뽑기(정비 시간) · 세이브 v10")
+    print("  js sync OK — 80×56 확장 맵 · 3구역(art/render/hud/main/index/css) · 카메라 스크롤/미니맵/구역 점프 · 모바일 드래그 앤 드롭 · 세이브 v11")
+
+
+def _balance_job(args):
+    """밸런스 봇 병렬 실행용 워커 (테스트 시간 단축 — 프로세스 4개)."""
+    import balance
+    fm, strategy = args
+    p = balance.run_seed(0, fm, strategy=strategy)
+    return {"fm": fm, "strategy": strategy, "form": list(balance.FORMATIONS[fm]), "cleared": p.cleared,
+            "lives": p.lives, "victory": p.victory, "picks": list(p.picks), "units": len(p.units),
+            "supply": p.supply, "cap": p.supply_cap(), "weapon": p.weapon, "special": p.special}
 
 
 def test_balance_formations():
-    """밸런스 봇: ① 방치(20기·업글/추가뽑기/길막 없음) → 중반 이전 패배, ② 길막 배치+업글+선택권 추가 뽑기 → Final 23 클리어."""
-    import balance
+    """밸런스 봇: ① 방치(20기·업글/추가뽑기/길막 없음) → 중반 이전 패배, ② 길막 배치+업글+선택권 추가 뽑기 → Final 23 클리어.
+    확장 맵(80×56)에서도 성립하도록 교전 구역 밖 이동속도 배율(SPEED_SCALE)과 업글 성장치를 조율했다."""
+    import multiprocessing as mp
+    jobs = [("A_질럿기계화스톰", "lazy"), ("C_벌쳐다크리버영웅", "lazy"), ("D_히드라뮤탈러커함대", "lazy"),
+            ("A_질럿기계화스톰", "smart"), ("C_벌쳐다크리버영웅", "smart")]
+    with mp.Pool(processes=min(4, len(jobs))) as pool:
+        out = pool.map(_balance_job, jobs)
+    R = {(r["fm"], r["strategy"]): r for r in out}
     # ① lazy — 20기 방치. 대표 편성 A 는 Round 8 이전(중반 이전)에 무너진다
-    pa = balance.run_seed(0, "A_질럿기계화스톰", strategy="lazy")
-    assert not pa.victory and pa.cleared <= 7, ("lazy A", pa.cleared, pa.lives)
-    for form in ("C_벌쳐다크리버영웅", "D_히드라뮤탈러커함대"):
-        pl = balance.run_seed(0, form, strategy="lazy")
-        assert not pl.victory and pl.cleared < (sim.WAVE_MAX + 1) // 2, (form, pl.cleared, pl.lives)
-    # ② smart — 길막 배치 + 업그레이드 + 정비 시간 추가 뽑기(인구수 확장) → Final 15 클리어
-    for form in ("A_질럿기계화스톰", "C_벌쳐다크리버영웅"):
-        p = balance.run_seed(0, form)
-        assert p.victory and p.cleared == sim.WAVE_MAX == 23, (form, p.cleared, p.lives)
-        assert p.picks == list(balance.FORMATIONS[form])
-        assert len(p.units) > 20, len(p.units)              # 정비 시간 추가 뽑기로 20기 초과
-        assert p.supply > 0 and p.supply_cap() > sim.SUPPLY_START
-        assert p.supply_cap() == sim.SUPPLY_MAX == 45 and len(p.units) == 45
-        assert p.weapon >= 5 and p.special >= 2
-    print("  balance OK — lazy 방치 A Round %d 패배 · smart 길막+업글+선택권 추가뽑기 2편성 Final 23 클리어(45기)" % (pa.cleared + 1))
+    pa = R[("A_질럿기계화스톰", "lazy")]
+    assert not pa["victory"] and pa["cleared"] <= 7, ("lazy A", pa["cleared"], pa["lives"])
+    for fm in ("C_벌쳐다크리버영웅", "D_히드라뮤탈러커함대"):
+        pl = R[(fm, "lazy")]
+        assert not pl["victory"] and pl["cleared"] < (sim.WAVE_MAX + 1) // 2, (fm, pl["cleared"], pl["lives"])
+    # ② smart — 길막 배치 + 업그레이드 + 정비 시간 추가 뽑기(인구수 확장) → Final 23 클리어
+    for fm in ("A_질럿기계화스톰", "C_벌쳐다크리버영웅"):
+        p = R[(fm, "smart")]
+        assert p["victory"] and p["cleared"] == sim.WAVE_MAX == 23, (fm, p["cleared"], p["lives"])
+        assert p["picks"] == p["form"]
+        assert p["units"] > 20, p["units"]              # 정비 시간 추가 뽑기로 20기 초과
+        assert p["supply"] > 0 and p["cap"] > sim.SUPPLY_START
+        assert p["cap"] == sim.SUPPLY_MAX == 45 and p["units"] == 45
+        assert p["weapon"] >= 5 and p["special"] >= 2
+    print("  balance OK — lazy 방치 A Round %d 패배 · smart 길막+업글+선택권 추가뽑기 2편성 Final 23 클리어(45기)" % (pa["cleared"] + 1))
 
 
 if __name__ == "__main__":
