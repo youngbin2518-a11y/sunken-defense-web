@@ -467,30 +467,30 @@ MAX_DIST = max(DIST.values()) if DIST else 0
 # ----------------------------------------------------------------------------
 MONSTERS = {
     # 초반
-    "zergling":   dict(name="저글링", race="zerg", hp=30, speed=1.55, armor=0, air=False, leak=1, min=3, dps=8),
-    "marine":     dict(name="마린", race="terran", hp=40, speed=1.45, armor=1, air=False, leak=1, min=3, dps=9),
-    "zealot":     dict(name="질럿", race="protoss", hp=115, speed=1.15, armor=2, shield=30, air=False, leak=1, min=5, dps=12),
-    "firebat":    dict(name="파이어뱃", race="terran", hp=70, speed=1.30, armor=1, air=False, leak=1, min=4, dps=14),
-    "reaver":     dict(name="리버", race="protoss", hp=150, speed=0.95, armor=3, shield=40, air=False, leak=2, min=11, dps=20),
+    "zergling":   dict(name="저글링", race="zerg", hp=30, speed=1.55, armor=0, air=False, leak=1, min=2, dps=8),
+    "marine":     dict(name="마린", race="terran", hp=40, speed=1.45, armor=1, air=False, leak=1, min=2, dps=9),
+    "zealot":     dict(name="질럿", race="protoss", hp=115, speed=1.15, armor=2, shield=30, air=False, leak=1, min=3, dps=12),
+    "firebat":    dict(name="파이어뱃", race="terran", hp=70, speed=1.30, armor=1, air=False, leak=1, min=2, dps=14),
+    "reaver":     dict(name="리버", race="protoss", hp=150, speed=0.95, armor=3, shield=40, air=False, leak=2, min=6, dps=20),
     # 초중반
-    "hydralisk":  dict(name="히드라리스크", race="zerg", hp=62, speed=1.25, armor=0, air=False, leak=1, min=5, dps=11),
-    "dragoon":    dict(name="드라군", race="protoss", hp=100, speed=1.10, armor=1, shield=50, air=False, leak=1, min=7, dps=15),
-    "vulture":    dict(name="벌쳐", race="terran", hp=55, speed=2.20, armor=1, air=False, leak=1, min=4, dps=9),
-    "scourge":    dict(name="스커지", race="zerg", hp=45, speed=2.30, armor=0, air=True, leak=1, min=7, dps=7),
-    "mutalisk":   dict(name="뮤탈리스크", race="zerg", hp=85, speed=1.75, armor=0, air=True, leak=1, min=9, dps=12),
+    "hydralisk":  dict(name="히드라리스크", race="zerg", hp=62, speed=1.25, armor=0, air=False, leak=1, min=3, dps=11),
+    "dragoon":    dict(name="드라군", race="protoss", hp=100, speed=1.10, armor=1, shield=50, air=False, leak=1, min=4, dps=15),
+    "vulture":    dict(name="벌쳐", race="terran", hp=55, speed=2.20, armor=1, air=False, leak=1, min=2, dps=9),
+    "scourge":    dict(name="스커지", race="zerg", hp=45, speed=2.30, armor=0, air=True, leak=1, min=4, dps=7),
+    "mutalisk":   dict(name="뮤탈리스크", race="zerg", hp=85, speed=1.75, armor=0, air=True, leak=1, min=5, dps=12),
     # 중반
-    "ghost":      dict(name="고스트", race="terran", hp=130, speed=1.35, armor=4, air=False, leak=1, min=12, dps=16),
-    "darktemplar": dict(name="다크 템플러", race="protoss", hp=100, speed=1.45, armor=3, shield=30, air=False, leak=1, min=11, dps=18),
-    "goliath":    dict(name="골리앗", race="terran", hp=240, speed=1.00, armor=4, air=False, leak=2, min=17, dps=20),
-    "siegetank":  dict(name="시즈 탱크", race="terran", hp=300, speed=0.85, armor=5, air=False, leak=2, min=18, dps=26),
-    "hightemplar": dict(name="하이 템플러", race="protoss", hp=90, speed=1.20, armor=2, shield=40, air=False, leak=2, min=11, dps=16),
+    "ghost":      dict(name="고스트", race="terran", hp=130, speed=1.35, armor=4, air=False, leak=1, min=6, dps=16),
+    "darktemplar": dict(name="다크 템플러", race="protoss", hp=100, speed=1.45, armor=3, shield=30, air=False, leak=1, min=6, dps=18),
+    "goliath":    dict(name="골리앗", race="terran", hp=240, speed=1.00, armor=4, air=False, leak=2, min=9, dps=20),
+    "siegetank":  dict(name="시즈 탱크", race="terran", hp=300, speed=0.85, armor=5, air=False, leak=2, min=9, dps=26),
+    "hightemplar": dict(name="하이 템플러", race="protoss", hp=90, speed=1.20, armor=2, shield=40, air=False, leak=2, min=6, dps=16),
     # 후반
-    "ultralisk":  dict(name="울트라리스크", race="zerg", hp=400, speed=0.85, armor=4, air=False, leak=3, min=18, dps=34),
-    "torrasque":  dict(name="토라스크", race="zerg", hp=1200, speed=0.78, armor=6, air=False, leak=4, min=34, boss=True, dps=80),
-    "archon":     dict(name="아콘", race="protoss", hp=200, speed=1.00, armor=2, shield=90, air=False, leak=2, min=16, dps=26),
-    "guardian":   dict(name="가디언", race="zerg", hp=260, speed=0.70, armor=4, air=True, leak=3, min=23, dps=22),
-    "battlecruiser": dict(name="배틀크루저", race="terran", hp=1300, speed=0.78, armor=3, shield=200, air=True, leak=5, min=76, boss=True, dps=80),
-    "hero_archon": dict(name="영웅 아콘", race="protoss", hp=6500, speed=0.62, armor=8, shield=1200, air=False, leak=10, min=320, boss=True, hero=True, dps=140),
+    "ultralisk":  dict(name="울트라리스크", race="zerg", hp=360, speed=0.85, armor=3, air=False, leak=3, min=9, dps=34),
+    "torrasque":  dict(name="토라스크", race="zerg", hp=1100, speed=0.78, armor=5, air=False, leak=4, min=17, boss=True, dps=60),
+    "archon":     dict(name="아콘", race="protoss", hp=200, speed=1.00, armor=2, shield=90, air=False, leak=2, min=8, dps=26),
+    "guardian":   dict(name="가디언", race="zerg", hp=260, speed=0.70, armor=4, air=True, leak=3, min=12, dps=22),
+    "battlecruiser": dict(name="배틀크루저", race="terran", hp=1300, speed=0.78, armor=3, shield=200, air=True, leak=5, min=38, boss=True, dps=80),
+    "hero_archon": dict(name="영웅 아콘", race="protoss", hp=3800, speed=0.62, armor=7, shield=1200, air=False, leak=10, min=320, boss=True, hero=True, dps=80),
 }
 MTYPES = list(MONSTERS.keys())
 MIDX = {k: i for i, k in enumerate(MTYPES)}
@@ -621,10 +621,10 @@ PREP_FIRST = 25.0
 PREP_NEXT = 16.0
 WAVE_MAX = 15            # Round 1 ~ Final 15 (15라운드 압축)
 TICK = 0.05
-SAVE_VERSION = 9         # v9: 5.0 3구역(방어·유닛 선택 비콘·업그레이드 건물) 개편 — 옛 세이브는 새 판(최고 기록 유지)
+SAVE_VERSION = 10        # v10: 5.0 대물량·고난도·정비 시간 추가 뽑기 개편 — 옛 세이브는 새 판(최고 기록 유지)
 SPEED_SCALE = 1.25       # 통로 길이에 맞춘 적 이동속도 배율
-SPAWN_INT_EARLY = 0.32   # 스테이지 1 스폰 간격(초)
-SPAWN_INT_LATE = 0.055   # 후반 대물량 스폰 간격(초) — 250기가 화면에 가득 차도록
+SPAWN_INT_EARLY = 0.14   # 스테이지 1 스폰 간격(초) — 대물량(150기+)이 통로를 쉴 새 없이 채운다
+SPAWN_INT_LATE = 0.025   # 후반 대물량 스폰 간격(초) — 250기가 화면에 가득 차도록
 CIV_PER_KILLS = 14
 ARMOR_STEP = 0.055       # 방어력 업글 1레벨당 생명 건물 피해 -5.5%
 MAX_ARMOR_LV = 10
@@ -635,11 +635,14 @@ MAX_LUCK_LV = 0          # (삭제된 뽑기 확률 업글 — 호환용 0)
 MAX_VITAL_LV = 10        # 체력 업글 최대 (에볼루션 챔버)
 MAX_SPECIAL_LV = 10      # 특수 업글 최대 (사이언스 퍼실리티 — 스톰·광역·관통)
 MAX_BUFF_LV = 8          # 보급 버프 업글 최대 (프로토스 코어·파일런 — 재생·피해 감소)
-MAX_SUPPLY_LV = 4        # 인구수 확장 업글 최대 (20 → 40)
+MAX_SUPPLY_LV = 5        # 인구수 확장 업글 최대 (20 → 45)
 SUPPLY_START = 20        # 시작 인구수 상한 (4세트 × 5기 = 20기)
 SUPPLY_STEP = 5          # 인구수 확장 1레벨당 +5
-SUPPLY_MAX = 40          # 인구수 최대 상한
-SURGE_DMG = 0.012        # 웨이브 n마다 적의 생명 건물 공격력 +1.2%
+SUPPLY_MAX = 45          # 인구수 최대 상한 (추가 뽑기 최대 25기)
+GACHA_COST = 120         # 정비 시간 추가 뽑기 1회 비용 (미네랄)
+GACHA_TH = ((1, 0.50), (2, 0.82), (3, 0.98), (4, 1.01))   # 추가 뽑기 등급 확률 누적 임계값
+SELL_RATE = 0.6          # 판매·중복정리 환급률 (상점 가격 기준)
+SURGE_DMG = 0.014        # 웨이브 n마다 적의 생명 건물 공격력 +1.4%
 # 5.0 밸런스 — 4회 편성(총 20기) + 업그레이드만으로 15라운드를 막을 수 있게 보정
 ALLY_HP_MUL = 1.10       # 아군 유닛 최대 체력 배율
 ALLY_DMG_MUL = 1.05      # 아군 유닛 공격력 배율
@@ -649,10 +652,10 @@ SPECIAL_PIERCE = 1.5     # 특수 업글 1레벨당 모든 공격의 적 방어�
 BUFF_DR = 1.5            # 보급 버프 1레벨당 아군이 받는 피해 -1.5
 BUFF_REGEN = 0.002       # 보급 버프 1레벨당 자동 재생 +0.2%/s
 SUPPLY_HP_STEP = 0.04    # 인구수 확장 1레벨당 전군 최대 체력 +4%
-ALLY_DMG_GROWTH = 0.075   # 웨이브 n마다 적이 아군 유닛에게 주는 피해 +7%
+ALLY_DMG_GROWTH = 0.085   # 웨이브 n마다 적이 아군 유닛에게 주는 피해 +8.5%
 BLOCK_R = 1.30           # 적을 멈춰 세우는 아군 유닛 저지 반경(타일) — 5칸 통로(레인 ±1.85)에서 1기는 중앙만 막고, 5×5 섹터에 2~3기를 가로로 세우면 길목이 꽉 막힌다
 BLOCK_BACK = 0.65        # 진행 방향으로 이미 이만큼 지나친 적도 뒤에서 끌어당겨 교전(헛되이 새지 않게)
-MAX_ATTACKERS = 3        # 한 아군 유닛을 동시에 때릴 수 있는 적 수(앞줄)
+MAX_ATTACKERS = 4        # 한 아군 유닛을 동시에 때릴 수 있는 적 수(앞줄) — 대물량에서 길막이 뚫리지 않으려면 방어 업글이 필요하다
 ALLY_HEAL_ON_CLEAR = 0.28  # 웨이브 클리어 시 생존 유닛 최대 체력 28% 회복
 MAX_UNITS = SUPPLY_MAX   # 하드 상한(인구수 최대 40기 — 실제 제한은 supply_cap())
 
@@ -666,21 +669,21 @@ COLORS = 8
 #   · Final 15 = 영웅 아콘 최종 보스 + 아콘 대물량
 # ---------------------------------------------------------------------------
 STAGES = {
-    1:  dict(name="저글링 물량", comp=[("zergling", 60)]),
-    2:  dict(name="마린 사격", comp=[("marine", 65)]),
-    3:  dict(name="질럿 돌격", comp=[("zealot", 36)]),
-    4:  dict(name="파이어뱃 화염", comp=[("firebat", 60)]),
-    5:  dict(name="리버 포격", comp=[("reaver", 16)], boss=("reaver", 1, 4.0, 1.7, 6)),
-    6:  dict(name="히드라 무리", comp=[("hydralisk", 85)]),
-    7:  dict(name="드라군 대형", comp=[("dragoon", 45)]),
-    8:  dict(name="벌쳐 기습", comp=[("vulture", 110)]),
-    9:  dict(name="뮤탈 떼", comp=[("mutalisk", 80)]),
-    10: dict(name="울트라 돌격", comp=[("ultralisk", 20)], boss=("ultralisk", 1, 4.5, 1.9, 8)),
-    11: dict(name="골리앗 부대", comp=[("goliath", 40)]),
-    12: dict(name="다크 템플러 대군", comp=[("darktemplar", 80)]),
-    13: dict(name="시즈 포격", comp=[("siegetank", 35)]),
-    14: dict(name="토라스크", comp=[("torrasque", 6)]),
-    15: dict(name="Final 15 · 영웅 아콘", comp=[("archon", 18)], boss=("hero_archon", 1, 1.0, 2.2, 18), boss_final=True),
+    1:  dict(name="저글링 물량", comp=[("zergling", 150)]),
+    2:  dict(name="마린 사격", comp=[("marine", 160)]),
+    3:  dict(name="질럿 돌격", comp=[("zealot", 100)]),
+    4:  dict(name="파이어뱃 화염", comp=[("firebat", 140)]),
+    5:  dict(name="리버 포격", comp=[("reaver", 35)], boss=("reaver", 1, 4.0, 1.7, 6)),
+    6:  dict(name="히드라 무리", comp=[("hydralisk", 200)]),
+    7:  dict(name="드라군 대형", comp=[("dragoon", 110)]),
+    8:  dict(name="벌쳐 기습", comp=[("vulture", 250)]),
+    9:  dict(name="뮤탈 떼", comp=[("mutalisk", 180)]),
+    10: dict(name="울트라 돌격", comp=[("ultralisk", 50)], boss=("ultralisk", 1, 4.5, 1.9, 8)),
+    11: dict(name="골리앗 부대", comp=[("goliath", 100)]),
+    12: dict(name="다크 템플러 대군", comp=[("darktemplar", 180)]),
+    13: dict(name="시즈 포격", comp=[("siegetank", 80)]),
+    14: dict(name="토라스크", comp=[("torrasque", 18)]),
+    15: dict(name="Final 15 · 영웅 아콘", comp=[("archon", 45)], boss=("hero_archon", 1, 1.0, 2.2, 10), boss_final=True),
 }
 
 
@@ -727,9 +730,9 @@ def horde_mul(n):
 
 
 def wave_scale(n):
-    """라운드별 적 개체 체력 배율 — 15라운드 압축에 맞춰 후반으로 갈수록 가팔라진다."""
+    """라운드별 적 개체 체력 배율 — 대물량(1,800기+) 15라운드에 맞춰 후반으로 갈수록 가팔라진다."""
     late = 0.045 * max(0, n - 8) ** 2
-    return 1.0 + 0.34 * (n - 1) + late
+    return 1.0 + 0.52 * (n - 1) + late
 
 
 def stage_hp(n):
@@ -1276,7 +1279,7 @@ class Session:
 
     def _supply_err(self):
         if len(self.units) >= self.supply_cap():
-            return "인구수가 가득 찼습니다 (%d/%d) — 업그레이드 탭에서 인구수 확장" % (len(self.units), self.supply_cap())
+            return "인구 부족 — 프로토스 코어·파일런의 인구수 확장 업그레이드 필요 (인구 %d/%d)" % (len(self.units), self.supply_cap())
         return None
 
     # -- 섹터 1/2/3/4 배치 한도 --------------------------------------------
@@ -1448,7 +1451,7 @@ class Session:
             if best is None or score > best[0]:
                 best = (score, gx, gy)
         gx, gy = best[1], best[2]
-        u = Ally(self.next_unit_id(), key, gx + 0.5, gy + 0.5)
+        u = Ally(self.next_unit_id(), key, gx + 0.5, gy + 0.5, 1.0, self.unit_hp_mult())
         self.units[u.id] = u
         self.tower_ver += 1
         return u
@@ -1466,9 +1469,63 @@ class Session:
     def special_mult(self):
         return 1.0 + SPECIAL_STEP * self.special
 
+    def gacha_tier(self, r):
+        """rand(0~1) → 등급(1~4). 등급이 높을수록 비싼 유닛(영웅은 티어4)."""
+        for tier, th in GACHA_TH:
+            if r < th:
+                return tier
+        return 4
+
     def gacha(self, kind="unit", sector=None):
-        """5.0: 뽑기(무한 소환)는 제거 — 편성은 1~4구역 비콘 선택 4회뿐."""
-        return "5.0 개편 — 뽑기는 없습니다. 1~4구역 비콘에서 유닛 세트를 선택하세요 (사이드 💠 유닛 선택)"
+        """정비 시간 추가 뽑기 — Round 1 이후 라운드 돌파 정비 시간(!wave_active && picks_done)에만.
+
+        전투 보상 미네랄(GACHA_COST)로 유닛 1기를 무작위 등급으로 뽑아 지정 섹터(1~4)에 배치한다.
+        지정 섹터가 가득 찼으면 자리가 남은 다른 섹터를 자동 선택한다.
+        인구 상한(supply_cap)이 가득이면 프로토스 코어·파일런의 인구수 확장 업그레이드를 안내한다.
+        """
+        if not self.started or self.over or not self.alive:
+            return "게임이 진행 중이 아닙니다"
+        if self.wave_active:
+            return "전투 중에는 추가 뽑기를 할 수 없습니다 — 스테이지 돌파 후 정비 시간에 뽑으세요"
+        if not self.picks_done():
+            return "1~4구역 비콘 편성을 마친 뒤 정비 시간에 추가 뽑기를 할 수 있습니다"
+        err = self._supply_err()
+        if err:
+            return err
+        cm = GACHA_COST
+        if not self.can_pay(cm):
+            return "미네랄이 부족합니다 (추가 뽑기 %d)" % cm
+        try:
+            sec = int(sector) if sector is not None else 0
+        except Exception:
+            sec = 0
+        if sec not in (1, 2, 3, 4):
+            sec = 0
+        auto_sec = False
+        if sec and not self.sector_free(sec):
+            alt = self._pick_free_sector()
+            if alt is None:
+                return "모든 섹터가 가득 찼습니다 (%d/%d×4) — 판매·인구수 확장으로 자리를 확보하세요" % (self.sector_cap(), self.sector_cap())
+            sec, auto_sec = alt, True
+        elif not sec:
+            sec = self._pick_free_sector()
+            auto_sec = True
+            if sec is None:
+                return "모든 섹터가 가득 찼습니다 (%d/%d×4) — 판매·인구수 확장으로 자리를 확보하세요" % (self.sector_cap(), self.sector_cap())
+        self.pay(cm)
+        tier = self.gacha_tier(random.random())
+        si = random.choice(SHOP_TIERS[tier])
+        u = self.spawn_unit_random(SHOP[si]["key"], sec)
+        if u is None:
+            self.minerals += cm
+            return "섹터 %d에 배치할 빈 타일이 없습니다" % sec
+        name = SHOP[si]["name"]
+        res = dict(kind="hero" if tier == 4 else ("rare" if tier == 3 else "unit"),
+                   text=f"미네랄 {cm} → {name}! ({sec}구역)", name=name, cost=cm,
+                   units=[name], n=1, tier=tier, sec=sec, auto=1 if auto_sec else 0)
+        self.emit({"k": "gacha", "res": res})
+        self.emit({"k": "summon", "x": round(u.x, 2), "y": round(u.y, 2), "uk": si})
+        return None
 
     def remove_unit(self, uid):
         if uid in self.units:
@@ -1477,9 +1534,48 @@ class Session:
             return None
         return "유닛을 선택하세요"
 
+    def sell_unit(self, uid):
+        """정비 시간 판매 — 유닛 1기를 상점 가격의 60%로 환급하고 자리를 비운다."""
+        if not self.started or self.over or not self.alive:
+            return "게임이 진행 중이 아닙니다"
+        if self.wave_active:
+            return "전투 중에는 판매할 수 없습니다 — 스테이지 돌파 후 정비 시간에 판매하세요"
+        u = self.units.get(uid)
+        if u is None:
+            return "판매할 유닛을 선택하세요"
+        rm = int(SHOP[SIDX[u.key]]["cost"] * SELL_RATE)
+        self.add_res(rm)
+        self.emit({"k": "sell", "x": round(u.x, 2), "y": round(u.y, 2), "ty": -1, "m": rm})
+        return self.remove_unit(uid)
+
     def dedupe(self, key=None, keep=2):
-        """5.0: 편성한 유닛은 판매·중복정리하지 않는다."""
-        return dict(sold=0, refund=0)
+        """정비 시간 중복 정리 — 같은 유닛별로 keep 기만 남기고 나머지를 60% 환급 판매한다."""
+        if not self.started or self.over or not self.alive:
+            return "게임이 진행 중이 아닙니다"
+        if self.wave_active:
+            return "전투 중에는 중복정리 할 수 없습니다 — 스테이지 돌파 후 정비 시간에 하세요"
+        try:
+            keep = max(0, min(20, int(keep)))
+        except Exception:
+            keep = 2
+        groups = {}
+        for u in sorted(self.units.values(), key=lambda q: q.id):
+            groups.setdefault(u.key, []).append(u)
+        sold, refund = 0, 0
+        for k, lst in groups.items():
+            if key and k != key:
+                continue
+            for u in lst[keep:]:
+                rm = int(SHOP[SIDX[k]]["cost"] * SELL_RATE)
+                refund += rm
+                self.emit({"k": "sell", "x": round(u.x, 2), "y": round(u.y, 2), "ty": -1, "m": rm})
+                self.units.pop(u.id, None)
+                sold += 1
+        if sold:
+            self.add_res(refund)
+            self.tower_ver += 1
+            self.emit({"k": "dedupe", "n": sold, "m": refund})
+        return dict(sold=sold, refund=refund)
 
     # -- [강제 이동/정리] — 뭉친 적을 통로 위로 강제로 펼친다 -----------------
     def force_push(self):
@@ -1653,7 +1749,7 @@ class Session:
 
     # -- 진행 -----------------------------------------------------------
     def spawn_interval_for(self, n):
-        return max(SPAWN_INT_LATE, SPAWN_INT_EARLY - 0.0088 * max(0, n - 1))
+        return max(SPAWN_INT_LATE, SPAWN_INT_EARLY - 0.0082 * max(0, n - 1))
 
     def next_stage(self):
         self.stage += 1
@@ -1926,7 +2022,7 @@ class Session:
             self.wave_active = False
             self.prep = PREP_NEXT
             self.ready = True
-            bonus_m = 140 + 90 * self.stage
+            bonus_m = 110 + 55 * self.stage
             healed = 0
             for u in self.units.values():
                 if u.hp < u.maxhp:
@@ -2246,7 +2342,12 @@ class Game:
                 ids = [int(i) for i in ids if str(i).lstrip("-").isdigit() and int(i) != 0]
                 return s.focus_units(ids, msg.get("mid", 0))
             if t == "sell":
-                return "5.0 개편 — 편성한 유닛은 판매하지 않습니다"
+                try:
+                    raw = int(msg.get("id", -1))
+                except Exception:
+                    raw = -1
+                uid = -raw if raw < 0 else raw
+                return s.sell_unit(uid)
             if t == "start":
                 return s.begin_stage()
             if t == "auto":
@@ -2268,7 +2369,15 @@ class Game:
             if t == "push":
                 return s.force_push()
             if t == "dedupe":
-                return "5.0 개편 — 편성한 유닛은 판매·중복정리하지 않습니다"
+                key = msg.get("key") or None
+                if key is not None and key not in SIDX:
+                    key = None
+                r = s.dedupe(key, _num(msg.get("keep"), 0, 20, 2))
+                if isinstance(r, str):
+                    return r
+                if not r["sold"]:
+                    return "정리할 중복 유닛이 없습니다"
+                return None
         return "알 수 없는 명령"
 
     def leaderboard(self, n=10, me=None):
