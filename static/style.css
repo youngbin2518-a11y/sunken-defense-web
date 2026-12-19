@@ -706,6 +706,8 @@ body.mobile-land #btnSelectAll{right:6px;left:auto;bottom:34px;font-size:10px;pa
 .fchip.done b{color:#b6ffd0}
 .fchip.done i{color:#8cffc0}
 .fchip.locked{opacity:.6}
+.fchip.gpick{border-color:#ffd27a;background:linear-gradient(#3d3320,#1e180c);box-shadow:0 0 8px rgba(255,200,110,.4)}
+.fchip.gpick i{color:#ffe9b8}
 @keyframes fchipPulse{from{box-shadow:0 0 4px rgba(255,200,110,.2)}to{box-shadow:0 0 12px rgba(255,200,110,.55)}}
 #cmdTabs.zoneTabs .ctab{font-size:9.5px;letter-spacing:-.2px;padding:3px 0;font-weight:800}
 body.mobile-land .fchip{font-size:9px;padding:2px 2px;gap:2px}
