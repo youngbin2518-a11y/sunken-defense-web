@@ -29,9 +29,32 @@ FORMATIONS = {
 }
 DEFAULT_FORMATION = "A_질럿기계화스톰"
 
-# 업그레이드 우선순위 — 화력(공격·특수·화력·공속)을 먼저, 그 다음 생존(체력·방어·보급)
-# (인구수 확장·추가 뽑기는 별도로 정비 시간마다 먼저 챙긴다)
-UPG_ORDER = ("weapon", "special", "crit", "adrenal", "vital", "armor", "buff")
+# 업그레이드 우선순위 — 4종족/분류 × 공격력·방어력.
+# 편성에 실제로 들어 있는 분류(유닛 수가 많은 순)의 공격력 → 방어력 순으로 올린다.
+# (인구는 라운드 돌파마다 +2 자동 확장되므로 추가 뽑기는 정비 시간마다 바로 챙긴다)
+def upg_order(p):
+    cnt = {c: 0 for c in sim.ALLY_CLASSES}
+    for u in p.units.values():
+        cnt[p.cls_of(u.key)] = cnt.get(p.cls_of(u.key), 0) + 1
+    classes = sorted([c for c in sim.ALLY_CLASSES if cnt.get(c, 0) > 0], key=lambda c: -cnt[c])
+    order = []
+    for c in classes:
+        order += [c + "_atk", c + "_def"]
+    return tuple(dict.fromkeys(order))
+
+
+def pick_upgrade(p):
+    """지금 살 수 있는 것 중 레벨 비율이 가장 낮은 업그레이드(공격력·방어력 균형 성장)."""
+    best = None
+    for k in upg_order(p):
+        if p.up_lv(k) >= p.UPG_MAX[k]:
+            continue
+        if p.minerals < p.up_cost(k):
+            continue
+        score = (p.up_lv(k) / float(p.UPG_MAX[k]), 0 if k.endswith("_atk") else 1)
+        if best is None or score < best[0]:
+            best = (score, k)
+    return best[1] if best else None
 
 
 # ---------------------------------------------------------------------------
@@ -92,34 +115,22 @@ def arrange_wall(p, g):
 # 정비 시간 소비 — 인구수 확장 · 추가 뽑기 · 업그레이드
 # ---------------------------------------------------------------------------
 def unit_cap_for(p):
-    """라운드마다 최대 2기씩 추가 뽑기 — Round 시작 전 최대 20 + 2×(진행 라운드-1), 최대 45기."""
-    return min(sim.SUPPLY_MAX, 20 + 2 * max(0, p.stage - 1))
+    """인구 상한 — 기본 20, 라운드 돌파마다 +2 자동 확장 (최대 45기). sim.Session.supply_cap 과 동일."""
+    return p.supply_cap()
 
 
 def spend_smart(p, g):
-    """정비 시간: 길막 배치 → (인구수 확장·추가 뽑기) → 업그레이드 우선순위 구매."""
+    """정비 시간: 길막 배치 → 추가 뽑기(인구 자동 확장) → 4분류 공격력·방어력 업그레이드 구매."""
     arrange_wall(p, g)
-    for _ in range(40):
+    for _ in range(60):
         used, cap = p.supply_used(), p.supply_cap()
-        ucap = unit_cap_for(p)
-        # 인구가 가득 찼고 더 뽑을 예정이면 인구수 확장(+5)
-        if used >= cap and used < ucap and p.supply < p.UPG_MAX["supply"]:
-            if p.minerals >= p.up_cost("supply") and p.global_up("supply") is None:
-                arrange_wall(p, g)
-                continue
         # 추가 뽑기 (정비 시간 · 대상 섹터는 남은 인구 순환)
-        if used < cap and used < ucap and (p.tickets > 0 or p.minerals >= sim.GACHA_COST):
+        if used < cap and (p.tickets > 0 or p.minerals >= sim.GACHA_COST):
             err = g.cmd(p, {"t": "gacha", "sector": (used % 4) + 1})
             if err is None:
                 continue
-        bought = False
-        for k in UPG_ORDER:
-            if p.up_lv(k) >= p.UPG_MAX[k]:
-                continue
-            if p.minerals >= p.up_cost(k) and p.global_up(k) is None:
-                bought = True
-                break
-        if not bought:
+        k = pick_upgrade(p)
+        if k is None or p.global_up(k) is not None:
             break
     arrange_wall(p, g)
 
@@ -152,9 +163,10 @@ def run_seed(seed, form=DEFAULT_FORMATION, verbose=False, strategy="smart"):
             if p.over or (p.ready and not p.wave_active):
                 break
         if verbose:
-            print("  R%2d army %2d→%2d kills %4d lives %4.0f min %5d | w%d sp%d c%d a%d v%d ar%d b%d sup%d | fallen %d" % (
+            print("  R%2d army %2d→%2d kills %4d lives %4.0f min %5d | z%d/%d p%d/%d b%d/%d m%d/%d | fallen %d" % (
                 stage, before, len(p.units), p.kills, p.lives, p.minerals,
-                p.weapon, p.special, p.crit, p.adrenal, p.vital, p.armor_lv, p.buff, p.supply,
+                p.up_lv("zerg_atk"), p.up_lv("zerg_def"), p.up_lv("protoss_atk"), p.up_lv("protoss_def"),
+                p.up_lv("terran_bio_atk"), p.up_lv("terran_bio_def"), p.up_lv("terran_mech_atk"), p.up_lv("terran_mech_def"),
                 len(p.fallen)))
         if p.over:
             break
@@ -195,9 +207,10 @@ if __name__ == "__main__":
             p = run_seed(sd, fm, verbose=verbose, strategy="smart")
             if p.victory:
                 wins += 1
-            print("SMART %s seed %d — Round %2d/%d · 생명 %4.0f/%.0f · 유닛 %2d/%d · 공격 %2d/특수 %d/화력 %d/공속 %d/체력 %d/방어 %d/보급 %d/인구 %d · %s" % (
+            print("SMART %s seed %d — Round %2d/%d · 생명 %4.0f/%.0f · 유닛 %2d/%d · 저그 %d/%d 토스 %d/%d 보병 %d/%d 기계 %d/%d · %s" % (
                 fm, sd, p.cleared, sim.WAVE_MAX, p.lives, sim.BASE_HP, len(p.units), p.supply_cap(),
-                p.weapon, p.special, p.crit, p.adrenal, p.vital, p.armor_lv, p.buff, p.supply,
+                p.up_lv("zerg_atk"), p.up_lv("zerg_def"), p.up_lv("protoss_atk"), p.up_lv("protoss_def"),
+                p.up_lv("terran_bio_atk"), p.up_lv("terran_bio_def"), p.up_lv("terran_mech_atk"), p.up_lv("terran_mech_def"),
                 "승리" if p.victory else "패배"))
         print("== %s: 승리 %d / %d" % (fm, wins, len(seeds)))
         total_w += wins

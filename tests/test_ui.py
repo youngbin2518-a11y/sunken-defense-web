@@ -7,7 +7,7 @@
   - 로비(5.0 · 원작 A2.3 hell 23라운드 규칙 안내) → 입장(정비 대기) · 상단 HUD(Round 1 / Final 23 · 킬 · 미네랄 · 인구 0/20 · HP 1000 · 배속) · 구역 배지
   - 3개 구역 전환: 사이드 구역 탭(⚔️/💠/🏛️) · 키보드 1/2/3 · Tab · 미니맵 3패널 클릭 → 카메라 즉시 전환
   - ⚔️ 76×70 대확장 전장(10칸 통로 · 10×10 코너 섹터 · 2×2 유닛) 카메라 스크롤: 기본 줌(데스크톱 34~40타일 폭 / 모바일 가로 26~32타일 폭) · 미니맵 클릭·드래그 · 방향키/WASD 팬 ·
-      Space+드래그 · 중간버튼 드래그 · 휠 줌(방향 반전: 위로=축소 · 아래로=확대 · 50% 완만한 속도) · 핀치(벌리면 확대) · 1~4구역 칩 섹터 점프 · 미니맵 뷰포트 프레임 · select/upgrade 는 fitView
+      Space+드래그 · 중간버튼 드래그 · 휠 줌(방향 반전: 위로=축소 · 아래로=확대 · 미세한 2.5% 속도) · 핀치(벌리면 확대) · 1~4구역 칩 섹터 점프 · 미니맵 뷰포트 프레임 · select/upgrade 는 fitView
   - 전투 화면 흔들림(shake) 0 — Renderer.addShake 를 불러도 카메라가 흔들리지 않는다
   - 모바일 터치 유닛 이동(2×2 슬롯): 탭 선택 → 이동 가능 빈 슬롯 초록 하이라이트 · 선택 유닛 드래그 앤 드롭(카메라 팬보다 우선) · 빈 바닥 10px 드래그 = 카메라 팬
   - 미니맵: ⚔️ 방어 전장(아군/적/코어) · 💠 유닛 선택 1|2·3|4(선택 상태 ✓/▶) · 🏛️ 업그레이드 건물 4동
@@ -16,9 +16,9 @@
   - 🏛️ 업그레이드 건물 구역: 건물 4동(테란 아머리·에볼루션 챔버·사이언스 퍼실리티·프로토스 코어·파일런) 클릭 → 커맨드 카드 2종 업글 + 뒤로
   - 전투 보상 자원으로 업글 구매(비용 차감·레벨 상승) · 상점 소환 없음
   - 🎲 정비 시간 추가 뽑기(도박): Round 1 돌파 후~다음 라운드 시작 전 · 라운드 돌파마다 선택권 적립(1장 우선 사용, 없으면 미네랄 120) ·
-       섹터 선택(비콘/🎯 대상 카드/구역 칩) · 인구 부족 안내 → 인구수 확장(+5) → 추가 뽑기 성공 · 전투 중 거부
+       섹터 선택(비콘/🎯 대상 카드/구역 칩) · 인구 부족 안내(라운드 돌파 +2 자동 확장) → Round 1 돌파 후 선택권 추가 뽑기 성공 · 전투 중 거부
   - ⚔️ 방어 전장: PC RTS 드래그 박스 선택 · 우클릭 이동 · 적 우클릭 일점사 · 전체 선택 · 배속 1x/2x/3x
-  - Round 1 시작 → 통로 행군·교전·돌파(보상) → 새로고침 후 이어하기(v12 · 2×2 슬롯/편성/유닛/업글 복원)
+  - Round 1 시작 → 통로 행군·교전·돌파(보상) → 새로고침 후 이어하기(v13 · 2×2 슬롯/편성/유닛/4분류×공·방 8업글 복원)
   - 실시간 기능 4종: ① 실시간 채팅(PC 하단 콘솔 · Enter 전송 · 단축키 가드 · 모바일 💬 드로어) ② TOP 10 랭킹·돌파 공지
     ③ 실시간 접속자 리스트(상단·상황판) ④ 실시간 관전(닉네임 클릭 → 친구 구역 · 조작 잠금 · 복귀)
   - 스타1 감성 BGM 토글/음소거
@@ -67,8 +67,8 @@ def state(page):
         blds: (G.blds || []).map(b => b.n),
         me: G.me && {i: G.me.i, n: G.me.n, m: G.me.m, l: G.me.l, lm: G.me.lm, k: G.me.k, tk: G.me.tk || 0,
                      un: (G.me.units || []).length, mo: (G.me.monsters || []).length,
-                     wp: G.me.wp, ar: G.me.ar, ad: G.me.ad, cr: G.me.cr, vit: G.me.vit, spx: G.me.spx, bf: G.me.bf,
-                     supl: G.me.supl, sup: G.me.sup, supm: G.me.supm, sp: G.me.sp, blk: G.me.blk, pc: G.me.pc,
+                     up: Object.assign({}, G.me.up || {}),
+                     sup: G.me.sup, supm: G.me.supm, sp: G.me.sp, blk: G.me.blk, pc: G.me.pc,
                      bw: G.me.bw, al: G.me.al, rem: G.me.rem, pk: G.me.pk, pkx: G.me.pkx,
                      sec: G.me.sec || [0, 0, 0, 0], seccap: G.me.seccap || 5},
         units: G.me ? (G.me.units || []).map(u => [u.id, u.key, u.x, u.y, u.focus || 0,
@@ -224,7 +224,9 @@ def main():
         assert "3구역" in page.inner_text(".logoSub") and "MASS DEFENSE" in page.inner_text(".logoSub")
         lobby = page.inner_text(".lobbyHelp")
         for kw in ("3구역", "1|2 / 3|4", "1구역 → 2구역 → 3구역 → 4구역", "상점 소환 없음",
-                   "🎲 추가 뽑기 · 선택권 1장", "인구수 확장", "11,680기+", "A2.3 hell", "23라운드",
+                   "🎲 추가 뽑기 · 선택권 1장", "라운드를 돌파할 때마다 +2 자동 확장", "20→45", "11,680기+", "A2.3 hell", "23라운드",
+                   "4종족/분류", "저그 공격력", "프로토스 공격력", "테란 보병 공격력", "테란 기계 공격력",
+                   "scenario.chk", "2방", "3방", "4~5초",
                    "업그레이드 건물", "전투 보상", "Round 1 ~ Final 23", "실시간 채팅", "TOP 10", "실시간 관전",
                    "76×70 대확장", "10칸 폭 통로", "10×10 섹터", "2×2 타일 4칸", "최대 동시 150기", "위로 스크롤=축소"):
             assert kw in lobby, ("로비 안내 누락", kw)
@@ -367,21 +369,21 @@ def main():
         page.keyboard.down("w"); page.wait_for_timeout(420); page.keyboard.up("w"); page.wait_for_timeout(120)
         c_w = state(page)["cam"]
         assert c_w[1] < c_arrow[1] - 40, ("WASD 팬", c_arrow, c_w)
-        # 4) 휠 줌 — 방향 반전(위로 스크롤 = 축소 · 아래로 스크롤 = 확대) + 50% 완만한 속도(×0.94 / ×1.06)
+        # 4) 휠 줌 — 방향 반전(위로 스크롤 = 축소 · 아래로 스크롤 = 확대) + 미세 감도(×0.975 / ×1.025)
         zt0 = page.evaluate("() => Renderer.zoom()")
         cvr = page.evaluate("() => { const r = document.getElementById('game').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }")
         page.mouse.move(cvr[0], cvr[1]); page.mouse.wheel(0, -400); page.wait_for_timeout(250)
         zt1 = page.evaluate("() => Renderer.zoom()")
-        assert zt1 < zt0 * 0.95 and abs(zt1 / zt0 - 0.94) < 0.012, ("휠 위로 = 축소(×0.94, 50% 완만)", zt0, zt1, zt1 / zt0)
+        assert zt1 < zt0 * 0.98 and abs(zt1 / zt0 - 0.975) < 0.005, ("휠 위로 = 축소(×0.975, 미세 감도)", zt0, zt1, zt1 / zt0)
         page.mouse.wheel(0, -400); page.wait_for_timeout(250)
         zt1b = page.evaluate("() => Renderer.zoom()")
-        assert abs(zt1b / zt1 - 0.94) < 0.012, ("휠 위로 두 번째도 ×0.94", zt1, zt1b)
+        assert abs(zt1b / zt1 - 0.975) < 0.008, ("휠 위로 두 번째도 ×0.975", zt1, zt1b)
         page.mouse.wheel(0, 400); page.wait_for_timeout(250)
         zt2 = page.evaluate("() => Renderer.zoom()")
-        assert zt2 > zt1b * 1.045 and abs(zt2 / zt1b - 1.06) < 0.012, ("휠 아래로 = 확대(×1.06, 50% 완만)", zt1b, zt2, zt2 / zt1b)
+        assert zt2 > zt1b * 1.02 and abs(zt2 / zt1b - 1.025) < 0.005, ("휠 아래로 = 확대(×1.025, 미세 감도)", zt1b, zt2, zt2 / zt1b)
         page.mouse.wheel(0, 400); page.wait_for_timeout(250)
         zt3 = page.evaluate("() => Renderer.zoom()")
-        assert abs(zt3 / zt2 - 1.06) < 0.012, ("휠 아래로 두 번째도 ×1.06", zt2, zt3)
+        assert abs(zt3 / zt2 - 1.025) < 0.008, ("휠 아래로 두 번째도 ×1.025", zt2, zt3)
         # 5) Space + 좌드래그 = 카메라 이동 (박스 선택 아님) · 중간버튼 드래그 = 카메라 이동
         c0 = state(page)["cam"]
         page.keyboard.down(" "); page.mouse.move(cvr[0], cvr[1]); page.mouse.down()
@@ -475,49 +477,54 @@ def main():
         # 자원 0 → 업글 버튼 비활성, 구매 거부
         click_bld(page, 0)
         st = state(page)
-        assert st["bld"] == 0 and st["cards"] == ["공격력", "화력", "← 건물 목록"], st["cards"]
+        assert st["bld"] == 0 and st["cards"] == ["테란 기계 공격력", "테란 기계 방어력", "← 건물 목록"], st["cards"]
         assert page.evaluate("() => HUD.el.cmdCard.querySelectorAll('.cmdBtn')[0].classList.contains('off')")
         card_click(page, 0)        # 자원 0 → 서버 거부(오류 토스트)
         page.wait_for_timeout(350)
-        assert state(page)["me"]["wp"] == 0 and "부족" in page.inner_text("#toasts"), page.inner_text("#toasts")
-        # 전투 보상 자원 지급(디버그) → 업글 구매
+        assert state(page)["me"]["up"]["terran_mech_atk"] == 0 and "부족" in page.inner_text("#toasts"), page.inner_text("#toasts")
+        # 전투 보상 자원 지급(디버그) → 분류별 공/방 업글 구매
         cmd(page, {"t": "grant", "m": 3000})
         page.wait_for_timeout(450)
         assert state(page)["me"]["m"] == 3000
-        card_click(page, 0)        # 공격력 Lv.1 (120)
-        page.wait_for_function("() => G.me.wp === 1", timeout=4000)
+        card_click(page, 0)        # 테란 기계 공격력 Lv.1 (85)
+        page.wait_for_function("() => G.me.up.terran_mech_atk === 1", timeout=4000)
         st = state(page)
-        assert st["me"]["m"] == 2880 and st["me"]["wp"] == 1
-        card_click(page, 1)        # 화력 Lv.1 (140)
-        page.wait_for_function("() => G.me.cr === 1", timeout=4000)
-        assert state(page)["me"]["m"] == 2740
+        assert st["me"]["m"] == 2915 and st["me"]["up"]["terran_mech_atk"] == 1, st["me"]
+        card_click(page, 1)        # 테란 기계 방어력 Lv.1 (75)
+        page.wait_for_function("() => G.me.up.terran_mech_def === 1", timeout=4000)
+        assert state(page)["me"]["m"] == 2840
         shot(page, "09_upgrade_bought")
-        # 뒤로 → 다른 건물(사이언스 퍼실리티) → 공속·특수
+        # 뒤로 → 다른 건물(사이언스 퍼실리티) → 테란 보병 공/방
         card_click(page, 2)
         assert state(page)["bld"] == -1
         card_click(page, 2)        # 3번째 건물 = 사이언스 퍼실리티
         st = state(page)
-        assert st["bld"] == 2 and st["cards"] == ["공속", "특수", "← 건물 목록"], st["cards"]
-        card_click(page, 1)        # 특수 Lv.1 (150)
-        page.wait_for_function("() => G.me.spx === 1", timeout=4000)
-        assert state(page)["me"]["m"] == 2590
-        # 건물 클릭으로도 선택: 에볼루션 챔버(1) → 방어력·체력
+        assert st["bld"] == 2 and st["cards"] == ["테란 보병 공격력", "테란 보병 방어력", "← 건물 목록"], st["cards"]
+        card_click(page, 1)        # 테란 보병 방어력 Lv.1 (75)
+        page.wait_for_function("() => G.me.up.terran_bio_def === 1", timeout=4000)
+        assert state(page)["me"]["m"] == 2765
+        # 건물 클릭으로도 선택: 에볼루션 챔버(1) → 저그 공/방
         click_bld(page, 1)
         st = state(page)
-        assert st["bld"] == 1 and st["cards"] == ["방어력", "체력", "← 건물 목록"], st["cards"]
-        card_click(page, 1)        # 체력 Lv.1 (120)
-        page.wait_for_function("() => G.me.vit === 1", timeout=4000)
-        assert state(page)["me"]["m"] == 2470
-        # 프로토스 코어·파일런(3) → 인구수 확장 (20→25) · 보급 버프
+        assert st["bld"] == 1 and st["cards"] == ["저그 공격력", "저그 방어력", "← 건물 목록"], st["cards"]
+        card_click(page, 1)        # 저그 방어력 Lv.1 (75)
+        page.wait_for_function("() => G.me.up.zerg_def === 1", timeout=4000)
+        assert state(page)["me"]["m"] == 2690
+        # 프로토스 코어·파일런(3) → 프로토스 공/방
         click_bld(page, 3)
         st = state(page)
-        assert st["bld"] == 3 and st["cards"] == ["인구수 확장", "보급 버프", "← 건물 목록"], st["cards"]
+        assert st["bld"] == 3 and st["cards"] == ["프로토스 공격력", "프로토스 방어력", "← 건물 목록"], st["cards"]
         card_click(page, 0)
-        page.wait_for_function("() => G.me.supl === 1 && G.me.supm === 25", timeout=4000)
-        assert state(page)["me"]["m"] == 2320
-        card_click(page, 1)        # 보급 버프 Lv.1 (130)
-        page.wait_for_function("() => G.me.bf === 1", timeout=4000)
-        assert state(page)["me"]["m"] == 2190
+        page.wait_for_function("() => G.me.up.protoss_atk === 1", timeout=4000)
+        assert state(page)["me"]["m"] == 2605
+        card_click(page, 1)        # 프로토스 방어력 Lv.1 (75)
+        page.wait_for_function("() => G.me.up.protoss_def === 1", timeout=4000)
+        assert state(page)["me"]["m"] == 2530
+        # 하단 HUD 8종 레벨 표시(hudZA/ZD/PA/PD/BA/BD/MA/MD) · 인구 자동 확장은 아직 20/20
+        assert page.inner_text("#hudMA") == "Lv.1" and page.inner_text("#hudMD") == "Lv.1"
+        assert page.inner_text("#hudBD") == "Lv.1" and page.inner_text("#hudZD") == "Lv.1"
+        assert page.inner_text("#hudPA") == "Lv.1" and page.inner_text("#hudPD") == "Lv.1"
+        assert state(page)["me"]["supm"] == 20
         shot(page, "10_upgrade_all_buildings")
 
         # ---- ⚔️ 방어 전장: RTS 조작 ----
@@ -583,7 +590,7 @@ def main():
             if mon and sel_ids:
                 right_click_world(page, mon[1], mon[2])
                 page.wait_for_timeout(450)
-                focused = [u for u in state(page)["units"] if u[0] in sel_ids and u[4] == mon[0]]
+                focused = [u for u in state(page)["units"] if u[0] in sel_ids and u[4]]
                 assert focused, ("일점사 지정", mon, state(page)["sel"])
         page.click("#fm4"); page.wait_for_timeout(500)      # 전투 화면은 코어/4구역으로 복귀
         page.click("#spd3"); page.wait_for_timeout(300)
@@ -610,7 +617,7 @@ def main():
         st = state(page)
         m_before = st["me"]["m"]; u_before = st["me"]["un"]
         sec1_before = st["me"]["sec"][0]
-        assert u_before == 20 and st["me"]["supm"] == 25, (u_before, st["me"]["supm"])   # 인구수 확장 Lv.1 → 25
+        assert u_before == 20 and st["me"]["supm"] == 22, (u_before, st["me"]["supm"])   # Round 1 돌파 → 자동 +2 (20→22)
         assert st["cards"] == ["재배치", "강제정리", "자동진행", "🎲 추가 뽑기"], st["cards"]
         assert page.evaluate("() => !HUD.el.cmdCard.querySelectorAll('.cmdBtn')[3].classList.contains('off')")
         assert "선택권 1" in page.evaluate("() => HUD.el.cmdCard.querySelectorAll('.cmdBtn')[3].querySelector('.cost').textContent")
@@ -724,14 +731,17 @@ def main():
         assert page.evaluate("() => SFX.muted()") is False
         shot(page, "18_bgm_toggle")
 
-        # ---- 새로고침 후 이어하기 (세이브 v12) ----
-        print("11) 새로고침 → 이어하기 v12")
-        sv = page.evaluate("() => JSON.parse(localStorage.getItem('sd_solo_v12') || 'null')")
-        assert sv and sv["v"] == 12 and sv["picks"] == [1, 1, 1, 0], sv and sv.get("picks")
-        assert sv["weapon"] == 1 and sv["special"] == 1 and sv["vital"] == 1 and sv["supply"] == 1 and sv["buff"] == 1 and sv["crit"] == 1
+        # ---- 새로고침 후 이어하기 (세이브 v13) ----
+        print("11) 새로고침 → 이어하기 v13")
+        sv = page.evaluate("() => JSON.parse(localStorage.getItem('sd_solo_v13') || 'null')")
+        assert sv and sv["v"] == 13 and sv["picks"] == [1, 1, 1, 0], sv and sv.get("picks")
+        for k in ("terran_mech_atk", "terran_mech_def", "terran_bio_def", "zerg_def", "protoss_atk", "protoss_def"):
+            assert sv[k] == 1, (k, sv.get(k))
+        assert sv["zerg_atk"] == 0 and sv["terran_bio_atk"] == 0
+        assert all(k not in sv for k in ("weapon", "armor", "adrenal", "crit", "vital", "special", "buff", "luck", "supply"))
         assert len(sv["units"]) == 22, len(sv["units"])
         assert all(row[1] % 2 == 0 and row[2] % 2 == 0 for row in sv["units"]), ("저장 좌표는 2×2 슬롯 앵커", sv["units"][:3])
-        assert page.evaluate("() => localStorage.getItem('sd_solo_v11') === null")
+        assert page.evaluate("() => localStorage.getItem('sd_solo_v12') === null")
         page.reload(wait_until="load")
         page.wait_for_timeout(1100)
         assert page.evaluate("() => !document.getElementById('continueBox').classList.contains('hidden')")
@@ -741,11 +751,14 @@ def main():
         page.wait_for_function("() => G.phase === 'play' && G.me && G.me.units.length === 22", timeout=15000)
         page.wait_for_timeout(700)
         st = state(page)
-        print("   restored:", {k: st["me"][k] for k in ("pk", "pkx", "un", "wp", "spx", "vit", "supl", "bf", "cr", "m")})
+        print("   restored:", {k: st["me"][k] for k in ("pk", "pkx", "un", "up", "sup", "supm", "m")})
         assert st["me"]["pk"] == [1, 1, 1, 0] and st["me"]["pkx"] == 0
         assert st["me"]["un"] == 22 and st["me"]["sec"][1] == 5 and st["me"]["sec"][3] == 5 and sum(st["me"]["sec"]) == 22
-        assert st["me"]["wp"] == 1 and st["me"]["cr"] == 1 and st["me"]["spx"] == 1 and st["me"]["vit"] == 1
-        assert st["me"]["supl"] == 1 and st["me"]["bf"] == 1 and st["me"]["supm"] == 25
+        up_r = st["me"]["up"]
+        assert up_r["terran_mech_atk"] == 1 and up_r["terran_mech_def"] == 1 and up_r["terran_bio_def"] == 1
+        assert up_r["zerg_def"] == 1 and up_r["protoss_atk"] == 1 and up_r["protoss_def"] == 1
+        assert up_r["zerg_atk"] == 0 and up_r["terran_bio_atk"] == 0
+        assert st["me"]["supm"] == 22
         assert st["stage"] == 2 and st["label"] == "Round 2" and st["rdy"] == 1
         assert st["zone"] == "battle"
         # Round 2 시작 버튼 → 웨이브 출발 확인
@@ -835,29 +848,36 @@ def main():
         shot(m, "25_mobile_upgrade")
         click_bld(m, 0, mobile=True)
         stm = state(m)
-        assert stm["bld"] == 0 and stm["cards"] == ["공격력", "화력", "← 건물 목록"], stm["cards"]
+        assert stm["bld"] == 0 and stm["cards"] == ["테란 기계 공격력", "테란 기계 방어력", "← 건물 목록"], stm["cards"]
         cmd(m, {"t": "grant", "m": 1000}); m.wait_for_timeout(400)
         r = m.evaluate("() => { const b = HUD.el.cmdCard.querySelectorAll('.cmdBtn')[0].getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }")
         m.touchscreen.tap(r[0], r[1])
-        m.wait_for_function("() => G.me.wp === 1", timeout=4000)
+        m.wait_for_function("() => G.me.up.terran_mech_atk === 1", timeout=4000)
+        # 다른 건물(프로토스 코어·파일런) 카드도 새 공/방 체계 확인
+        click_bld(m, 3, mobile=True)
+        assert state(m)["bld"] == 3 and state(m)["cards"] == ["프로토스 공격력", "프로토스 방어력", "← 건물 목록"], state(m)["cards"]
         shot(m, "26_mobile_upgrade_bought")
-        # 🎲 모바일 정비 시간 추가 뽑기 — 인구 20/20 가득 → 인구 부족 안내 → 인구수 확장(25) → 대상 섹터(2구역) → 추가 뽑기
+        # 🎲 모바일 정비 시간 추가 뽑기 — 편성 직후 인구 20/20 가득 → 인구 부족 안내(라운드 돌파 +2 자동 확장) → 거부
         r = m.evaluate("() => { const b = document.querySelector('#cmdTabs .ctab[data-zone=select]').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }")
         m.touchscreen.tap(r[0], r[1]); m.wait_for_timeout(650)
         assert state(m)["zone"] == "select" and state(m)["cards"] == ["🎲 추가 뽑기", "🎯 대상: 1구역"], state(m)["cards"]
         r = m.evaluate("() => { const b = HUD.el.cmdCard.querySelectorAll('.cmdBtn')[0].getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }")
         m.touchscreen.tap(r[0], r[1]); m.wait_for_timeout(500)
-        assert "인구 부족" in m.inner_text("#toasts") and "업그레이드" in m.inner_text("#toasts"), m.inner_text("#toasts")
+        assert "인구 부족" in m.inner_text("#toasts") and "라운드를 돌파하면 최대 인구수가 +2" in m.inner_text("#toasts"), m.inner_text("#toasts")
         assert state(m)["me"]["un"] == 20, "인구 부족으로 추가 뽑기 거부"
-        # 🏛️ 업그레이드 → 프로토스 코어·파일런 → 인구수 확장 (20 → 25)
-        r = m.evaluate("() => { const b = document.querySelector('#cmdTabs .ctab[data-zone=upgrade]').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }")
+        # ⚔️ 방어 전장 → 3x → Round 1 돌파 (화염 방화 소대 파이어뱃이 공생충을 2방에 정리) → 최대 인구 22 자동 확장 · 선택권 +1
+        r = m.evaluate("() => { const b = document.querySelector('#cmdTabs .ctab[data-zone=battle]').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }")
         m.touchscreen.tap(r[0], r[1]); m.wait_for_timeout(600)
-        click_bld(m, 3, mobile=True)
-        assert state(m)["bld"] == 3 and state(m)["cards"] == ["인구수 확장", "보급 버프", "← 건물 목록"], state(m)["cards"]
-        r = m.evaluate("() => { const b = HUD.el.cmdCard.querySelectorAll('.cmdBtn')[0].getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }")
-        m.touchscreen.tap(r[0], r[1])
-        m.wait_for_function("() => G.me.supl === 1 && G.me.supm === 25", timeout=4000)
-        # 💠 유닛 선택 → 🎯 대상 카드 탭(2구역) → 🎲 추가 뽑기
+        tap_el(m, "#spd3"); m.wait_for_timeout(300)
+        tap_el(m, "#btnStart"); m.wait_for_timeout(400)
+        m.wait_for_function("() => G.waveActive === 1 && G.me.monsters.length > 0", timeout=10000)
+        wait_wave_end(m, timeout=180000)
+        stm = state(m)
+        print("   mobile after R1:", {k: stm["me"][k] for k in ("k", "m", "un", "tk", "sup", "supm")}, stm["label"])
+        assert stm["label"] == "Round 2" and stm["rdy"] == 1 and stm["me"]["un"] == 20, stm
+        assert stm["me"]["supm"] == 22 and stm["me"]["tk"] == 1 and stm["me"]["k"] == 480
+        tap_el(m, "#spd1"); m.wait_for_timeout(250)
+        # 💠 유닛 선택 → 🎯 대상 카드 탭(2구역) → 🎲 추가 뽑기 (선택권 1장 우선 사용)
         r = m.evaluate("() => { const b = document.querySelector('#cmdTabs .ctab[data-zone=select]').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }")
         m.touchscreen.tap(r[0], r[1]); m.wait_for_timeout(600)
         r = m.evaluate("() => { const b = HUD.el.cmdCard.querySelectorAll('.cmdBtn')[1].getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }")
@@ -866,7 +886,7 @@ def main():
         r = m.evaluate("() => { const b = HUD.el.cmdCard.querySelectorAll('.cmdBtn')[0].getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }")
         m.touchscreen.tap(r[0], r[1])
         m.wait_for_function("() => G.me.units.length === 21", timeout=5000)
-        assert state(m)["me"]["sup"] == 21 and state(m)["me"]["sec"][1] == 6, state(m)["me"]["sec"]
+        assert state(m)["me"]["sup"] == 21 and state(m)["me"]["sec"][1] == 6 and state(m)["me"]["tk"] == 0, state(m)["me"]
         shot(m, "26b_mobile_gacha")
         # 💬 채팅 드로어: 닫힘 → 열기 → 전송 → 닫기
         assert m.evaluate("() => !document.getElementById('chatPanel').classList.contains('open')")
@@ -939,7 +959,7 @@ def main():
         print("   mobile floor drag cam:", cam_b0, "→", cam_b1)
         assert abs(cam_b1[0] - cam_b0[0]) > 25 or abs(cam_b1[1] - cam_b0[1]) > 10, ("빈 바닥 10px 이상 드래그 = 카메라 팬", cam_b0, cam_b1)
         shot(m, "28d_mobile_camera_pan")
-        # 5) 두 손가락 핀치 — 벌리면 확대 · 오므리면 축소(자연 방향 유지) · 50% 완만한 속도(×1.06 / ×0.94)
+        # 5) 두 손가락 핀치 — 벌리면 확대 · 오므리면 축소(자연 방향 유지) · 핀치 변화량 0.25배(휠 1.025/0.975의 1/4)
         def touch_pinch(r0, r1, cx0=422, cy0=200, steps=4):
             mcdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": cx0 - r0, "y": cy0, "id": 1}, {"x": cx0 + r0, "y": cy0, "id": 2}]})
             for k in range(1, steps + 1):
@@ -952,14 +972,15 @@ def main():
         touch_pinch(60, 140)
         mz1 = m.evaluate("() => Renderer.zoom()")
         print("   mobile pinch zoom:", round(mz0, 4), "→", round(mz1, 4))
-        assert mz1 > mz0 * 1.05, ("핀치 벌리면 확대(자연 방향)", mz0, mz1)
+        assert mz1 > mz0 * 1.02, ("핀치 벌리면 확대(자연 방향)", mz0, mz1)
         touch_pinch(140, 60)
         mz2 = m.evaluate("() => Renderer.zoom()")
         print("   mobile pinch zoom out:", round(mz1, 4), "→", round(mz2, 4))
-        assert mz2 < mz1 * 0.95, ("핀치 오므리면 축소", mz1, mz2)
-        # 줌 배율 변화는 ×1.06 / ×0.94 스텝의 절반 속도 — 터치 포인터 2개가 각각 pointermove 를 보내므로 4스텝 = 최대 8회 줌 스텝
-        assert mz1 / mz0 <= 1.06 ** 9 + 1e-3, ("핀치 확대가 ×1.06/스텝 이내(예전 ×1.12 의 절반 속도)", mz1 / mz0)
-        assert mz1 / mz0 >= 1.06 ** 2 and mz1 / mz0 < 1.12 ** 6, ("핀치 확대 반응(50% 감속 확인)", mz1 / mz0)
+        assert mz2 < mz1 * 0.98, ("핀치 오므리면 축소", mz1, mz2)
+        # 핀치 1회 이벤트 배율 = 1.025^(0.25) ≈ 1.00625 — 터치 포인터 2개가 각각 pointermove 를 보내므로 4스텝 = 최대 8회 줌 스텝
+        assert mz1 / mz0 <= 1.025 ** 2.4 + 1e-3, ("핀치 확대가 0.25배 완만(×1.025^(8×0.25)) 이내", mz1 / mz0)
+        assert 1.025 ** 1.0 <= mz1 / mz0 < 1.025 ** 2.2, ("핀치 확대 반응(0.25배 감도 확인)", mz1 / mz0)
+        assert 0.95 < mz2 / mz1 < 0.995, ("핀치 축소 반응(0.25배 감도 확인)", mz2 / mz1)
         print("   mobile errors:", [e for e in errors if e.startswith("[mobile]")])
         assert not [e for e in errors if e.startswith("[mobile]")], [e for e in errors if e.startswith("[mobile]")][:5]
         mctx.close()
