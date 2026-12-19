@@ -41,10 +41,14 @@ const HUD = (() => {
     vital:   { name: '체력',   max: 10, base: 120, step: 80,  icon: 9,  b: 1, desc: '전군 최대 체력 +8% / Lv' },
     adrenal: { name: '공속',   max: 10, base: 120, step: 80,  icon: 9,  b: 2, desc: '전군 공격 속도 +6% / Lv' },
     special: { name: '특수',   max: 10, base: 150, step: 100, icon: 7,  b: 2, desc: '스톰·광역·관통 피해/반경 +7% · 적 방어력 관통 1.5 / Lv' },
-    supply:  { name: '인구수 확장', max: 4, base: 150, step: 130, icon: 11, b: 3, desc: '최대 인구수 +5 · 전군 최대 체력 +4% / Lv' },
+    supply:  { name: '인구수 확장', max: 5, base: 150, step: 130, icon: 11, b: 3, desc: '최대 인구수 +5 (20→45) · 전군 최대 체력 +4% / Lv' },
     buff:    { name: '보급 버프', max: 8, base: 130, step: 90,  icon: 8,  b: 3, desc: '전군 자동 재생 +0.2%/s · 받는 피해 -1.5 / Lv' },
   };
   const UPG_ORDER = ['weapon', 'crit', 'armor', 'vital', 'adrenal', 'special', 'supply', 'buff'];
+  // 정비 시간 추가 뽑기 — 서버 sim.GACHA_COST 와 동일 (1회 1기 · 섹터 지정 배치)
+  const GACHA_COST = 120;
+  const GACHA_SHOW = ['marine', 'firebat', 'zealot', 'hydralisk', 'vulture', 'dragoon', 'goliath', 'mutalisk',
+    'darktemplar', 'hightemplar', 'tank', 'reaver', 'archon', 'torrasque', 'rayner', 'kerrigan', 'battlecruiser'];
   const BLD_FALLBACK = [
     { i: 0, id: 'armory', n: '테란 아머리', s: '테란 아머리', e: 'Armory', r: 'terran', ups: ['weapon', 'crit'], d: '공격력 · 화력' },
     { i: 1, id: 'evo', n: '에볼루션 챔버', s: '에볼루션 챔버', e: 'Evolution Chamber', r: 'zerg', ups: ['armor', 'vital'], d: '방어력 · 체력' },
@@ -127,8 +131,11 @@ const HUD = (() => {
       b.onclick = () => { if (cb.onZone) cb.onZone(b.dataset.zone || 'battle'); };
     });
     if (el.formBar) {
-      el.formBar.querySelectorAll('.fchip').forEach(b => {
-        b.onclick = () => { if (cb.onZone) cb.onZone('select'); };
+      el.formBar.querySelectorAll('.fchip').forEach((b, i) => {
+        b.onclick = () => {
+          if (cb.onSectorChip) cb.onSectorChip(i + 1);
+          else if (cb.onZone) cb.onZone('select');
+        };
       });
     }
     // 접속자 닉네임 클릭/탭 → 실시간 관전
@@ -166,11 +173,15 @@ const HUD = (() => {
     const me = G && G.me;
     const zone = (G && G.zone) || 'battle';
     const out = [];
+    const gsec = (G && G.gachaSec) || 1;
+    const donePick = !!(me && (me.pkx || 0) === 0 && ((me.pk || []).filter(p => p >= 0).length === 4));
     if (zone === 'battle') {
       if (me && (me.pkx || 0) > 0) out.push({ k: 'zone', zone: 'select', label: '비콘 선택', hot: '', icon: null, sub: '💠 유닛 선택 구역으로 이동해 1→2→3→4 비콘을 고르세요' });
       out.push({ k: 'move', label: '재배치', hot: 'M', icon: 7, sub: '선택한 유닛을 다른 섹터 타일로 이동 (우클릭/탭 이동도 가능)' });
       out.push({ k: 'push', label: '강제정리', hot: 'P', icon: 9, sub: '한 지점에 뭉쳐 낀 적을 통로 위로 다시 펼친다' });
       out.push({ k: 'auto', label: '자동진행', hot: '', icon: 10, sub: '켜면 정비 후 자동으로 다음 라운드 시작' });
+      if (donePick) out.push({ k: 'gacha', kind: 'unit', sec: gsec, label: '🎲 추가 뽑기', hot: 'Q', icon: null,
+        sub: `정비 시간 전용 — 미네랄 ${GACHA_COST}로 ${gsec}구역에 랜덤 유닛 1기 배치 (섹터는 💠 유닛 선택 구역에서 변경 · 인구 한도 초과 시 인구수 확장 필요)` });
     } else if (zone === 'select') {
       const nx = (me && me.pkx) || 0;
       const sets = (G && G.sets) || [];
@@ -178,11 +189,11 @@ const HUD = (() => {
         const opts = sets[nx - 1] || [];
         opts.forEach((s, j) => out.push({ k: 'pick', sec: nx, set: j, label: s.n, sub: `${nx}구역 · ${s.tag} — ${s.d}`, units: s.u }));
       } else {
-        for (let sec = 1; sec <= 4; sec++) {
-          const pk = (me && me.pk) ? me.pk[sec - 1] : -1;
-          const s = pk >= 0 ? ((sets[sec - 1] || [])[pk] || null) : null;
-          out.push({ k: 'none', sec, label: s ? s.n : `${sec}구역 미선택`, sub: s ? `${sec}구역 ✓ 편성 완료` : `${sec}구역`, done: !!s });
-        }
+        // 편성 완료(4/4) — 정비 시간 추가 뽑기 대상 섹터 선택 + 추가 뽑기
+        out.push({ k: 'gacha', kind: 'unit', sec: gsec, label: '🎲 추가 뽑기', hot: 'Q', icon: null,
+          sub: `정비 시간 전용 — 미네랄 ${GACHA_COST}로 ${gsec}구역에 랜덤 유닛 1기 배치 (라운드 돌파 후 시작 전에만)` });
+        out.push({ k: 'gsec', sec: gsec, label: `🎯 대상: ${gsec}구역`, hot: '', icon: null,
+          sub: `${gsec}구역 — 클릭해서 추가 뽑기 대상 섹터 변경 (비콘/구역 칩 클릭도 동일 · 정비 시간 전용)` });
       }
     } else {
       const blds = (G && G.blds) || BLD_FALLBACK;
@@ -512,17 +523,22 @@ const HUD = (() => {
     if (el.formBar && me) {
       const pk = me.pk || [-1, -1, -1, -1], nx = me.pkx || 0;
       const sets = G.sets || [];
+      const gs = G.gachaSec || 1;
       for (let i = 1; i <= 4; i++) {
         const b = el['fm' + i]; if (!b) continue;
         const picked = pk[i - 1];
         const q = b.querySelector('i');
         const nm = picked >= 0 ? (((sets[i - 1] || [])[picked] || {}).n || '선택됨') : (nx === i ? '비콘 선택!' : '미선택');
-        const txt = picked >= 0 ? `✓ ${nm}` : nm;
+        const isTarget = nx === 0 && gs === i;
+        const txt = picked >= 0 ? `${isTarget ? '🎲 ' : '✓ '}${nm}` : nm;
         if (q && q.textContent !== txt) q.textContent = txt;
         b.classList.toggle('done', picked >= 0);
         b.classList.toggle('on', nx === i);
+        b.classList.toggle('gpick', isTarget);
         b.classList.toggle('locked', nx > 0 && picked < 0 && i > nx);
-        const tt = `${i}구역 — ${picked >= 0 ? '편성 완료: ' + nm : (nx === i ? '지금 비콘을 선택하세요' : '1→2→3→4 순서로 선택')}`;
+        const tt = nx === 0
+          ? `${i}구역 — 편성 완료: ${nm}${isTarget ? ' · 🎲 추가 뽑기 대상 섹터' : ' (클릭하면 추가 뽑기 대상으로 선택)'}`
+          : `${i}구역 — ${picked >= 0 ? '편성 완료: ' + nm : (nx === i ? '지금 비콘을 선택하세요' : '1→2→3→4 순서로 선택')}`;
         if (b.title !== tt) b.title = tt;
       }
     }
@@ -629,6 +645,29 @@ const HUD = (() => {
         g.fillStyle = 'rgba(255,233,163,0.92)'; g.font = 'bold 26px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
         g.fillText('←', cv.width / 2, cv.height / 2 - 8);
         g.font = 'bold 11px sans-serif'; g.fillStyle = '#ffe9a3'; g.fillText('건물 목록', cv.width / 2, cv.height / 2 + 18);
+      } else if (c.k === 'gacha') {
+        iconBg(g, cv);
+        const key = GACHA_SHOW[Math.floor(t * 1.6 + (c.sec || 0)) % GACHA_SHOW.length];
+        const box = ART.allySize ? ART.allySize(key) : 44;
+        const sc = Math.min(1.35, (cv.width * 0.86) / Math.max(18, box), (cv.height * 0.78) / Math.max(18, box));
+        g.save();
+        g.translate(cv.width / 2, cv.height * 0.9);
+        g.scale(sc, sc);
+        ART.drawAlly(g, key, 0, 0, t, -1.2, 0, 1);
+        g.restore();
+        g.fillStyle = '#ffe9a3'; g.font = 'bold 11px monospace'; g.textAlign = 'center'; g.textBaseline = 'top';
+        g.fillText('🎲', 12, 2);
+        g.fillStyle = '#9fd8ff'; g.font = 'bold 9px monospace';
+        g.fillText((c.sec || 1) + '구역', cv.width - 20, 3);
+      } else if (c.k === 'gsec') {
+        g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
+        const gr = g.createRadialGradient(cv.width / 2, cv.height / 2, 4, cv.width / 2, cv.height / 2, cv.width * 0.66);
+        gr.addColorStop(0, 'rgba(40,70,100,0.65)'); gr.addColorStop(1, 'rgba(8,12,18,0.25)');
+        g.fillStyle = gr; g.fillRect(0, 0, cv.width, cv.height);
+        g.fillStyle = '#ffe9a3'; g.font = 'bold 30px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText(String(c.sec || 1), cv.width / 2, cv.height / 2 - 4);
+        g.font = 'bold 10px sans-serif'; g.fillStyle = '#9fd8ff';
+        g.fillText('구역', cv.width / 2, cv.height / 2 + 20);
       } else if (c.k === 'zone') {
         ART.drawCmdIcon(cv, 7, t);
       } else if (c.icon != null) {
@@ -693,6 +732,23 @@ const HUD = (() => {
         costTxt = G.auto ? 'ON' : 'OFF';
         enabled = true;
         b.title = '자동 진행 토글 — 켜면 정비 시간 후 자동으로 다음 라운드 시작';
+      } else if (c.k === 'gacha') {
+        const cap = (me && me.supm) || 0, used = (me && me.sup) || 0;
+        const secNow = c.sec || 1;
+        const secs = (me && me.sec) || [0, 0, 0, 0], scap = (me && me.seccap) || 5;
+        const hasFreeSec = secs.some(x => x < scap);
+        costTxt = `${GACHA_COST}미네랄`;
+        enabled = alive && !G.waveActive && (nx === 0) && used < cap && me.m >= GACHA_COST && hasFreeSec;
+        b.title = (nx > 0 ? '1~4구역 비콘 편성을 마친 뒤 정비 시간에 추가 뽑기 가능 · '
+          : G.waveActive ? '전투 중에는 추가 뽑기 불가 — 스테이지 돌파 후 정비 시간에 뽑으세요 · '
+          : used >= cap ? `인구 부족 — 프로토스 코어·파일런의 인구수 확장 업그레이드 필요 (${used}/${cap}) · `
+          : me.m < GACHA_COST ? `미네랄 부족 (${GACHA_COST} 필요) · `
+          : !hasFreeSec ? '모든 섹터 가득 참 — 판매·인구수 확장으로 자리를 확보하세요 · ' : '')
+          + `정비 시간 추가 뽑기 — 미네랄 ${GACHA_COST}로 ${secNow}구역(${secs[secNow - 1] || 0}/${scap})에 랜덤 유닛 1기 배치 · 인구 ${used}/${cap} · 빈 섹터가 있으면 자동 이동`;
+      } else if (c.k === 'gsec') {
+        costTxt = '변경 ▸';
+        enabled = alive;
+        b.title = `추가 뽑기 대상 섹터: ${c.sec}구역 (${(me && me.sec ? me.sec[c.sec - 1] : 0) || 0}/${(me && me.seccap) || 5}) — 클릭해서 1→2→3→4구역 순환`;
       } else if (c.k === 'none') {
         costTxt = c.done ? '✓' : '';
         enabled = false;
@@ -912,7 +968,7 @@ const HUD = (() => {
     rebuildCard: () => rebuildCardIfNeeded(true),
     showLobby, hideLobby, renderResult, renderContinue, get tab() { return (typeof G !== 'undefined' && G && G.zone) || 'battle'; },
     chatVisible, setChatOpen, setChatUnread, refreshBgmBtn,
-    el, profile: () => profile, COLORS, SHOP_INFO, STYLE_NAME, UPG_INFO, BLD_FALLBACK, cardModel,
+    el, profile: () => profile, COLORS, SHOP_INFO, STYLE_NAME, UPG_INFO, BLD_FALLBACK, GACHA_COST, cardModel,
     cmdsForTab: () => cardModel((typeof G !== 'undefined' && G) || {}),
   };
 })();

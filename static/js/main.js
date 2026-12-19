@@ -32,6 +32,7 @@ const G = {
   blds: null,            // 서버 BUILDINGS_NET (업그레이드 건물 4동)
   hoverSel: null,        // 유닛 선택 구역 호버 비콘 { sec, set }
   hoverBld: -1,          // 업그레이드 구역 호버 건물
+  gachaSec: 1,           // 정비 시간 추가 뽑기 대상 섹터 (1~4)
   online: [],
   rdy: 0,
   auto: 0,
@@ -59,8 +60,30 @@ const G = {
     const me = G.me;
     if (G.watch) { HUD.toast('관전 중에는 조작할 수 없습니다 — [내 구역으로 돌아가기]', 'warn'); return; }
     const alive = me && me.al && G.phase === 'play';
-    if (c.k === 'summon' || c.k === 'gacha') {
-      HUD.toast('5.0 개편 — 유닛은 💠 유닛 선택 구역의 비콘(세트)으로만 편성합니다', 'warn');
+    if (c.k === 'summon') {
+      HUD.toast('5.0 개편 — 유닛은 💠 유닛 선택 구역의 비콘 편성과 정비 시간 추가 뽑기로만 얻습니다', 'warn');
+      return;
+    }
+    if (c.k === 'gsec') {
+      setGachaSec(((c.sec || G.gachaSec || 1) % 4) + 1);
+      return;
+    }
+    if (c.k === 'gacha') {
+      if (!alive) { HUD.toast('게임 중에만 뽑을 수 있습니다', 'warn'); return; }
+      if (G.waveActive) { HUD.toast('전투 중에는 추가 뽑기를 할 수 없습니다 — 스테이지 돌파 후 정비 시간에 뽑으세요', 'warn'); SFX.play('err'); return; }
+      if ((me.pkx || 0) > 0) { HUD.toast('1~4구역 비콘 편성을 마친 뒤 정비 시간에 추가 뽑기를 할 수 있습니다', 'warn'); SFX.play('err'); return; }
+      if ((me.sup || 0) >= (me.supm || 0)) { HUD.toast(`인구 부족 — 프로토스 코어·파일런의 인구수 확장 업그레이드 필요 (인구 ${me.sup}/${me.supm})`, 'warn'); SFX.play('err'); return; }
+      if ((me.m || 0) < HUD.GACHA_COST) { HUD.toast(`미네랄이 부족합니다 (추가 뽑기 ${HUD.GACHA_COST})`, 'warn'); SFX.play('err'); return; }
+      const secs = me.sec || [0, 0, 0, 0], scap = me.seccap || 5;
+      const target = c.sec || G.gachaSec || 1;
+      if (secFull(target)) {
+        const alt = freeSectorAfter(target);
+        if (!alt) { HUD.toast(`모든 섹터가 가득 찼습니다 (${scap}/${scap}×4) — 판매·인구수 확장으로 자리를 확보하세요`, 'warn'); SFX.play('err'); return; }
+        G.gachaSec = alt;
+        HUD.toast(`섹터 ${target}: 가득 찼습니다 (${secCounts()[target - 1]}/${cap}) → 섹터 ${alt} 자동 선택`, 'warn');
+      }
+      Net.send({ t: 'gacha', kind: c.kind || 'unit', sector: G.gachaSec });
+      SFX.play('gamble');
       return;
     }
     if (c.k === 'start') {
@@ -193,6 +216,14 @@ function setBld(i) {
   if (isNaN(i) || i < 0 || i > 3) i = -1;
   G.bld = i;
   try { HUD.onZoneChanged('upgrade'); } catch (e) { }
+}
+function setGachaSec(n) {
+  n = parseInt(n, 10);
+  if (isNaN(n) || n < 1 || n > 4) n = 1;
+  G.gachaSec = n;
+  HUD.toast(`🎲 추가 뽑기 대상: ${n}구역 (${secCounts()[n - 1] || 0}/${secCap()})`, 'good');
+  try { HUD.rebuildCard(); } catch (e) { }
+  SFX.play('chat');
 }
 function doPick(sec, set) {
   if (G.watch) { HUD.toast('관전 중에는 조작할 수 없습니다', 'warn'); return; }
@@ -493,6 +524,14 @@ function handleEvent(ev) {
       Save.write(G, true);
       break;
     }
+    case 'gacha': {
+      const r = ev.res || {};
+      HUD.toast(`🎲 추가 뽑기: ${r.text || ''}`, r.kind === 'hero' || r.kind === 'rare' ? 'gold' : 'good');
+      SFX.play(r.kind === 'hero' || r.kind === 'rare' ? 'jackpot' : 'sell');
+      if (r.auto) HUD.toast(`섹터가 가득 차 ${r.sec}구역으로 자동 배치했습니다`, '');
+      Save.write(G, true);
+      break;
+    }
     case 'revive':
       HUD.toast(`라운드 돌파 — 전사한 병력 ${ev.n}기 복귀`, 'good');
       break;
@@ -675,6 +714,8 @@ const Input = (() => {
       }
       if (k === 'a' && G.phase === 'play') { selectAllToggle(); e.preventDefault(); return; }
       if (k === 'p' && G.phase === 'play') { G.doCommand({ k: 'push' }); e.preventDefault(); return; }
+      if (k === 'q' && G.phase === 'play') { G.doCommand({ k: 'gacha', kind: 'unit', sec: G.gachaSec }); e.preventDefault(); return; }
+      if (k === 's' && G.phase === 'play') { G.doCommand({ k: 'sell' }); e.preventDefault(); return; }
       if ((k === ' ' || k === 'enter') && G.phase === 'play' && !G.waveActive && G.me && G.me.al) {
         G.doCommand({ k: 'start' });
         e.preventDefault();
@@ -857,6 +898,12 @@ const Input = (() => {
     const zn = Renderer.zoneAtWorld(w.x, w.y);
     if (zn === 'select') {
       const bp = Renderer.beaconAt(w.x, w.y, G.sets);
+      if (G.me && (G.me.pkx || 0) === 0) {
+        // 편성 완료(4/4) — 비콘을 클릭하면 그 구역을 정비 시간 추가 뽑기 대상 섹터로 고른다
+        if (bp) setGachaSec(bp.sec);
+        else HUD.toast('비콘을 클릭해 추가 뽑기를 받을 섹터(1~4구역)를 고르세요 — 커맨드 카드 🎯 대상 변경도 가능', '');
+        return;
+      }
       if (bp) doPick(bp.sec, bp.set);
       else HUD.toast('파란 비콘(또는 아래 세트 카드)을 클릭해 유닛 세트를 고르세요', '');
       return;
@@ -1046,6 +1093,10 @@ window.addEventListener('DOMContentLoaded', () => {
     onSelectAll: () => selectAllToggle(),
     onSector: (n) => setSector(n),
     onZone: (z) => setZone(z),
+    onSectorChip: (sec) => {
+      if (G.me && (G.me.pkx || 0) === 0) { setGachaSec(sec); setZone('select'); }
+      else setZone('select');
+    },
     onPick: (sec, set) => doPick(sec, set),
     onBld: (i) => setBld(i),
     onChat: (text) => { if (!Net.sendChat(text)) HUD.toast('메시지를 보낼 수 없습니다', 'warn'); },
@@ -1129,9 +1180,9 @@ window.addEventListener('DOMContentLoaded', () => {
   window.SFX = SFX; window.MAP = MAP; window.ART = ART; window.Save = Save;
   window.SHOP_KEYS = SHOP_KEYS; window.View = View;
   window.__watchPlayer = watchPlayer; window.__watchBack = watchBack;
-  window.__setZone = setZone; window.__doPick = doPick; window.__setBld = setBld;
+  window.__setZone = setZone; window.__doPick = doPick; window.__setBld = setBld; window.__setGachaSec = setGachaSec;
   G.setSector = (n) => setSector(n); G.secFull = secFull; G.tileSector = tileSector;
-  G.setZone = setZone; G.doPick = doPick; G.setBld = setBld;
+  G.setZone = setZone; G.doPick = doPick; G.setBld = setBld; G.setGachaSec = setGachaSec;
 
   document.addEventListener('visibilitychange', () => { if (!document.hidden) SFX.ensure(); });
 });

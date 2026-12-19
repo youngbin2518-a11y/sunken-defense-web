@@ -747,10 +747,12 @@ const Renderer = (() => {
     const nextPick = (me && me.pkx) || 0;
     const hov = state.hoverSel || null;
     const doneN = picks.filter(p => p >= 0).length;
+    const gsec = state.gachaSec || 1;
     ctx.save();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
     ctx.font = "900 19px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
-    const title = nextPick ? `💠 유닛 선택 구역 — 지금 ${nextPick}구역 차례 (${doneN}/4)` : '💠 유닛 선택 구역 — 1~4구역 편성 완료 (4/4)';
+    const title = nextPick ? `💠 유닛 선택 구역 — 지금 ${nextPick}구역 차례 (${doneN}/4)`
+      : `💠 유닛 선택 구역 — 편성 완료 (4/4) · ${gsec}구역 비콘을 클릭해 추가 뽑기 대상 선택`;
     ctx.strokeStyle = 'rgba(6,12,18,0.92)'; ctx.lineWidth = 6;
     ctx.strokeText(title, zx + zw / 2, zy - 18);
     ctx.fillStyle = nextPick ? '#9fd8ff' : '#a8ffc8';
@@ -807,11 +809,20 @@ const Renderer = (() => {
       ctx.save();
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
       ctx.font = "800 13px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
-      const txt = picked >= 0 ? `${sec}구역 ✓ ${opts[picked] ? opts[picked].n : ''}` : (isNext ? `${sec}구역 — 비콘 선택!` : `${sec}구역`);
+      const gTarget = !nextPick && gsec === sec;
+      const txt = picked >= 0
+        ? (nextPick === 0 ? `${sec}구역 ${gTarget ? '🎲 추가 뽑기 대상' : '✓ ' + (opts[picked] ? opts[picked].n : '')}` : `${sec}구역 ✓ ${opts[picked] ? opts[picked].n : ''}`)
+        : (isNext ? `${sec}구역 — 비콘 선택!` : `${sec}구역`);
       ctx.strokeStyle = 'rgba(6,12,8,0.92)'; ctx.lineWidth = 4;
       ctx.strokeText(txt, padX + 11 * 16, padY + 13);
-      ctx.fillStyle = picked >= 0 ? '#a8ffc8' : (isNext ? '#ffe9a3' : 'rgba(210,238,170,0.78)');
+      ctx.fillStyle = gTarget ? '#ffe9a3' : (picked >= 0 ? '#a8ffc8' : (isNext ? '#ffe9a3' : 'rgba(210,238,170,0.78)'));
       ctx.fillText(txt, padX + 11 * 16, padY + 13);
+      if (gTarget) {
+        ctx.strokeStyle = 'rgba(255,233,163,0.9)'; ctx.lineWidth = 3;
+        ctx.setLineDash([10, 6]); ctx.lineDashOffset = -(t * 24) % 16;
+        ctx.strokeRect(padX + 6, padY + 4, 5 * 32 - 12, 5 * 32 - 8);
+        ctx.setLineDash([]);
+      }
       ctx.restore();
     }
   }

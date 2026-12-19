@@ -5,7 +5,7 @@
 'use strict';
 
 const Save = (() => {
-  const KEY = 'sd_solo_v9';   // v9: 5.0 3구역(방어 전장·유닛 선택 비콘 4회 편성·업그레이드 건물) 개편(옛 세이브는 새 판으로)
+  const KEY = 'sd_solo_v10';  // v10: 5.0 대물량·고난도·정비 시간 추가 뽑기 개편(옛 세이브는 새 판으로)
   const BEST = 'sd_best_v5';  // 최고 기록 키는 유지 — 개편 후에도 역대 최고 기록을 보존한다
   let lastWrite = 0;
   let pending = null;
@@ -44,7 +44,7 @@ const Save = (() => {
     const stage = Math.max(1, Math.min(15, G.stage || 1));
     const units = (me.units || []).map(u => [u.key, Math.floor(u.x), Math.floor(u.y), Math.round((u.hp == null ? 1 : u.hp) * 100) / 100]);
     return {
-      v: 9, stage: Math.min(15, stage),
+      v: 10, stage: Math.min(15, stage),
       best: Math.max(me.bw || 0, G.stage || 0),
       lives: Math.max(1, Math.round(me.l || 1)), minerals: me.m, civ: 0,
       weapon: me.wp || 0, armor: me.ar || 0, adrenal: me.ad || 0,
