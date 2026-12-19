@@ -35,8 +35,8 @@ const HUD = (() => {
   ];
   // 5.0 — 업그레이드 건물 4동 · 8종 업글 (서버 sim.py UPG_COST / UPG_MAX 와 동일)
   const UPG_INFO = {
-    weapon:  { name: '공격력', max: 15, base: 120, step: 80,  icon: 6,  b: 0, desc: '모든 아군 피해 +12% / Lv' },
-    crit:    { name: '화력',   max: 10, base: 140, step: 95,  icon: 10, b: 0, desc: '치명타 확률 +4% · 치명타 피해 +0.08× / Lv' },
+    weapon:  { name: '공격력', max: 15, base: 120, step: 80,  icon: 6,  b: 0, desc: '모든 아군 피해 +22% / Lv' },
+    crit:    { name: '화력',   max: 10, base: 140, step: 95,  icon: 10, b: 0, desc: '치명타 확률 +6% · 치명타 피해 +0.08× / Lv' },
     armor:   { name: '방어력', max: 10, base: 110, step: 75,  icon: 7,  b: 1, desc: '받는 피해 -2.4/Lv · 생명 건물 피해 -5.5% / Lv' },
     vital:   { name: '체력',   max: 10, base: 120, step: 80,  icon: 9,  b: 1, desc: '전군 최대 체력 +8% / Lv' },
     adrenal: { name: '공속',   max: 10, base: 120, step: 80,  icon: 9,  b: 2, desc: '전군 공격 속도 +6% / Lv' },

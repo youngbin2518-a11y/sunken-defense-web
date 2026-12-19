@@ -5,7 +5,7 @@
 'use strict';
 
 const Save = (() => {
-  const KEY = 'sd_solo_v10';  // v10: 5.0 3구역·정비 시간 추가 뽑기 개편 (원작 23라운드 개편도 같은 키 — 진행 유지 + 선택권 필드 추가)
+  const KEY = 'sd_solo_v11';  // v11: 80×56 대확장 전장(섹터 좌표 변경) — 구 v10 세이브는 새 판으로 안전 리셋(최고 기록 유지)
   const BEST = 'sd_best_v5';  // 최고 기록 키는 유지 — 개편 후에도 역대 최고 기록을 보존한다
   let lastWrite = 0;
   let pending = null;
@@ -44,7 +44,7 @@ const Save = (() => {
     const stage = Math.max(1, Math.min(23, G.stage || 1));
     const units = (me.units || []).map(u => [u.key, Math.floor(u.x), Math.floor(u.y), Math.round((u.hp == null ? 1 : u.hp) * 100) / 100]);
     return {
-      v: 10, stage: Math.min(23, stage),
+      v: 11, stage: Math.min(23, stage),
       best: Math.max(me.bw || 0, G.stage || 0),
       lives: Math.max(1, Math.round(me.l || 1)), minerals: me.m, civ: 0,
       weapon: me.wp || 0, armor: me.ar || 0, adrenal: me.ad || 0,

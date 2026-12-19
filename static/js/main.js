@@ -43,6 +43,7 @@ const G = {
   joinedOnce: false,
   next: null,            // 다음 라운드 예고(대표 적·수량) — 서버 스냅샷 snap.nx
   dragSel: null,         // 드래그 박스 선택 사각형 (캔버스 CSS px)
+  dragUnit: null,        // 모바일 드래그 앤 드롭으로 끌고 있는 선택 유닛 { ids, key, sx, sy, wx, wy, gx, gy, ok, kind, dragging }
   // ---- 실시간 관전 ----
   watch: null,           // { id, n } — 관전 중인 다른 플레이어
   specMe: null,          // 관전 중인 상대 구역 (me 와 같은 모양)
@@ -596,6 +597,7 @@ function selectAllToggle() {
   const sel = selectedIds();
   if (sel.length === ids.length && ids.every(i => sel.includes(i))) G.sel = null;
   else G.sel = { kind: 'unit', ids };
+  G.dragUnit = null;
 }
 
 // ---------------------------------------------------------------------------
@@ -603,10 +605,20 @@ function selectAllToggle() {
 //        모바일: 탭 선택 → 빈 칸 탭 이동 · 적 탭 일점사 · 한 손가락 드래그 팬
 // ---------------------------------------------------------------------------
 const Input = (() => {
-  let pointers = new Map();
-  let mode = null;                 // 'selbox' | 'pan' | 'rpan' | null
-  let moved = 0, lastX = 0, lastY = 0, pinchDist = 0, downTime = 0;
+  let pointers = new Map();        // pointerId → { x, y, type }
+  let mode = null;                 // 'selbox' | 'pan' | 'rpan' | 'mpan' | 'spacepan' | 'pantouch' | 'unitdrag' | 'pinch' | null
+  let moved = 0, lastX = 0, lastY = 0, pinchDist = 0, pinchMid = null, downTime = 0;
   let startPt = null;              // 캔버스 CSS 좌표
+  let spaceDown = false;
+  const keyPan = { up: 0, down: 0, left: 0, right: 0 };
+  const KEY_DIR = { w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down', a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right' };
+  const PAN_TILES_PER_SEC = 26;    // 키보드 팬 속도 (타일/초)
+
+  function isTyping(e) {
+    const t = e.target;
+    if (!t) return false;
+    return t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable;
+  }
 
   function init() {
     const cv = document.getElementById('game');
@@ -614,18 +626,36 @@ const Input = (() => {
 
     cv.addEventListener('pointerdown', (e) => {
       cv.setPointerCapture(e.pointerId);
-      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
       if (pointers.size === 2) {
         const [a, b] = [...pointers.values()];
         pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
-        mode = null; G.dragSel = null;
+        const mp = canvasPos(e);
+        pinchMid = { x: mp.x, y: mp.y };
+        mode = 'pinch'; G.dragSel = null; G.dragUnit = null;
         return;
       }
       moved = 0; lastX = e.clientX; lastY = e.clientY; downTime = performance.now();
       startPt = canvasPos(e);
-      if (e.pointerType === 'mouse' && e.button === 2) {
+      const pt = e.pointerType;
+      if (pt === 'mouse' && e.button === 2) {
         mode = 'rpan';
-      } else if (e.pointerType === 'mouse' && e.button === 0 && !G.buildMode && G.phase === 'play' && !G.watch && G.zone === 'battle') {
+      } else if (pt === 'mouse' && e.button === 1) {
+        mode = 'mpan';
+        e.preventDefault();
+      } else if (pt === 'mouse' && e.button === 0 && spaceDown) {
+        mode = 'spacepan';
+      } else if (pt !== 'mouse') {
+        // ---- 모바일 터치 ----
+        if (G.zone === 'battle' && G.phase === 'play' && !G.watch && !G.buildMode) {
+          const w = Renderer.screenToWorld(startPt.x, startPt.y);
+          const hit = nearestSelectedUnit(w.x, w.y, 1.9);
+          if (hit) { mode = 'unitdrag'; startUnitDrag(hit, w); }
+          else mode = 'pantouch';     // 빈 바닥 드래그(10px 이상) = 카메라 팬 · 짧은 탭 = 선택/이동
+        } else {
+          mode = 'pan';
+        }
+      } else if (e.button === 0 && !G.buildMode && G.phase === 'play' && !G.watch && G.zone === 'battle') {
         mode = 'selbox';
         G.dragSel = null;
       } else {
@@ -635,13 +665,33 @@ const Input = (() => {
     });
 
     cv.addEventListener('pointermove', (e) => {
-      if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
       if (pointers.size === 2) {
         const [a, b] = [...pointers.values()];
         const d = Math.hypot(a.x - b.x, a.y - b.y);
-        const r = cv.getBoundingClientRect();
-        if (pinchDist) Renderer.zoomAt((a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top, d > pinchDist ? 1 : -1);
-        pinchDist = d;
+        const mp = canvasPos(e);
+        // 두 손가락 — 벌리면 확대 / 오므리면 축소 + 두 손가락 중심 이동 = 카메라 팬
+        if (pinchMid && (Math.abs(mp.x - pinchMid.x) > 0.5 || Math.abs(mp.y - pinchMid.y) > 0.5)) Renderer.pan(mp.x - pinchMid.x, mp.y - pinchMid.y);
+        if (pinchDist && Math.abs(d - pinchDist) > 1) Renderer.zoomAt(mp.x, mp.y, d > pinchDist ? 1 : -1);
+        pinchDist = d; pinchMid = mp;
+        return;
+      }
+      if (mode === 'unitdrag') {
+        const dx = e.clientX - lastX, dy = e.clientY - lastY;
+        moved += Math.abs(dx) + Math.abs(dy);
+        lastX = e.clientX; lastY = e.clientY;
+        const cur = canvasPos(e);
+        const w = Renderer.screenToWorld(cur.x, cur.y);
+        const d = G.dragUnit;
+        if (d) {
+          if (!d.dragging && moved > 6) { d.dragging = true; SFX.play('chat'); }
+          if (d.dragging) {
+            d.wx = w.x; d.wy = w.y;
+            d.gx = Math.floor(w.x / 32); d.gy = Math.floor(w.y / 32);
+            evalDragUnit(d);
+            Renderer.clearHover();
+          }
+        }
         return;
       }
       if (mode === 'selbox') {
@@ -655,13 +705,25 @@ const Input = (() => {
         lastX = e.clientX; lastY = e.clientY;
         return;
       }
-      if (mode === 'pan' || mode === 'rpan') {
+      if (mode === 'pantouch') {
         const dx = e.clientX - lastX, dy = e.clientY - lastY;
         moved += Math.abs(dx) + Math.abs(dy);
-        if (moved > 7) {
+        if (moved > 10) {           // 10px 이상 = 카메라 스크롤, 10px 미만 탭은 유닛 선택/이동
           Renderer.pan(dx, dy);
           lastX = e.clientX; lastY = e.clientY;
           Renderer.clearHover();
+        }
+        return;
+      }
+      if (mode === 'pan' || mode === 'rpan' || mode === 'mpan' || mode === 'spacepan') {
+        const dx = e.clientX - lastX, dy = e.clientY - lastY;
+        moved += Math.abs(dx) + Math.abs(dy);
+        if (moved > (mode === 'pan' && e.pointerType !== 'mouse' ? 10 : 7)) {
+          Renderer.pan(dx, dy);
+          lastX = e.clientX; lastY = e.clientY;
+          Renderer.clearHover();
+        } else if (mode === 'mpan' || mode === 'spacepan') {
+          Renderer.pan(dx, dy); lastX = e.clientX; lastY = e.clientY;
         }
       }
       updateZoneHover(e);
@@ -671,8 +733,16 @@ const Input = (() => {
     const up = (e) => {
       if (!pointers.has(e.pointerId)) return;
       pointers.delete(e.pointerId);
-      if (pointers.size > 0) { pinchDist = 0; return; }
+      if (pointers.size > 0) { pinchDist = 0; pinchMid = null; return; }
       const m = mode; mode = null;
+      pinchDist = 0; pinchMid = null;
+      if (m === 'unitdrag') {
+        const d = G.dragUnit;
+        if (d && d.dragging) { finishUnitDrag(e); return; }
+        G.dragUnit = null;
+        if (moved <= 10 && performance.now() - downTime < 600) tap(e);
+        return;
+      }
       if (m === 'selbox') {
         if (G.dragSel) {
           const d = G.dragSel; G.dragSel = null;
@@ -682,25 +752,41 @@ const Input = (() => {
         } else { G.dragSel = null; }
       } else if (m === 'rpan') {
         if (moved <= 7 && performance.now() - downTime < 600) rightClick(e);
+      } else if (m === 'mpan' || m === 'spacepan') {
+        if (moved <= 5 && performance.now() - downTime < 500) tap(e);
+      } else if (m === 'pantouch') {
+        if (moved <= 10 && performance.now() - downTime < 600) tap(e);
       } else if (moved <= 7 && performance.now() - downTime < 600) {
         tap(e);
       }
-      pinchDist = 0;
     };
     cv.addEventListener('pointerup', up);
-    cv.addEventListener('pointercancel', (e) => { pointers.delete(e.pointerId); mode = null; G.dragSel = null; });
+    cv.addEventListener('pointercancel', (e) => { pointers.delete(e.pointerId); mode = null; G.dragSel = null; G.dragUnit = null; pinchDist = 0; pinchMid = null; });
 
     cv.addEventListener('wheel', (e) => {
       e.preventDefault();
       const r = cv.getBoundingClientRect();
-      Renderer.zoomAt(e.clientX - r.left, e.clientY - r.top, e.deltaY);
+      // 회전(land-rot) 모드에서도 캔버스 좌표로 변환해 줌 기준점 유지
+      const cp = canvasPos(e);
+      Renderer.zoomAt(cp.x, cp.y, e.deltaY);
       if (G.buildMode) updateHover(e);
     }, { passive: false });
 
     window.addEventListener('keydown', (e) => {
-      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      if (isTyping(e)) return;
       if (!G.joinedOnce) return;
       const k = e.key.toLowerCase();
+      // ---- WASD / 방향키 카메라 팬 (채팅 입력창 포커스 중에는 위 isTyping 으로 비활성화) ----
+      if (k === ' ') { spaceDown = true; e.preventDefault(); return; }
+      const dir = KEY_DIR[k];
+      if (dir) {
+        const wasd = (k === 'w' || k === 'a' || k === 's' || k === 'd');
+        if (!wasd || G.zone === 'battle') {
+          keyPan[dir] = 1;
+          e.preventDefault();
+          if (G.zone === 'battle' || k.startsWith('arrow')) return;
+        }
+      }
       // 5.0 구역 전환 단축키: 1 = ⚔️ 방어 전장 · 2 = 💠 유닛 선택 · 3 = 🏛️ 업그레이드
       const zk = { '1': 'battle', '2': 'select', '3': 'upgrade' };
       if (k in zk) { setZone(zk[k]); e.preventDefault(); return; }
@@ -712,11 +798,12 @@ const Input = (() => {
         e.preventDefault();
         return;
       }
-      if (k === 'a' && G.phase === 'play') { selectAllToggle(); e.preventDefault(); return; }
+      if (k === 'f' && G.phase === 'play') { selectAllToggle(); e.preventDefault(); return; }
+      if (k === 'a' && G.phase === 'play' && G.zone !== 'battle') { selectAllToggle(); e.preventDefault(); return; }
       if (k === 'p' && G.phase === 'play') { G.doCommand({ k: 'push' }); e.preventDefault(); return; }
       if (k === 'q' && G.phase === 'play') { G.doCommand({ k: 'gacha', kind: 'unit', sec: G.gachaSec }); e.preventDefault(); return; }
-      if (k === 's' && G.phase === 'play') { G.doCommand({ k: 'sell' }); e.preventDefault(); return; }
-      if ((k === ' ' || k === 'enter') && G.phase === 'play' && !G.waveActive && G.me && G.me.al) {
+      if ((k === 's' && G.zone !== 'battle' || k === 'delete' || k === 'backspace') && G.phase === 'play') { G.doCommand({ k: 'sell' }); e.preventDefault(); return; }
+      if (k === 'enter' && G.phase === 'play' && !G.waveActive && G.me && G.me.al) {
         G.doCommand({ k: 'start' });
         e.preventDefault();
         return;
@@ -730,11 +817,24 @@ const Input = (() => {
         setZone(order[(order.indexOf(G.zone) + 1) % order.length]);
         e.preventDefault();
       }
-      else if (k === 'arrowleft') Renderer.pan(60, 0);
-      else if (k === 'arrowright') Renderer.pan(-60, 0);
-      else if (k === 'arrowup') Renderer.pan(0, 60);
-      else if (k === 'arrowdown') Renderer.pan(0, -60);
     });
+    window.addEventListener('keyup', (e) => {
+      const k = e.key.toLowerCase();
+      if (k === ' ') { spaceDown = false; return; }
+      const dir = KEY_DIR[k];
+      if (dir) keyPan[dir] = 0;
+    });
+    window.addEventListener('blur', () => { spaceDown = false; keyPan.up = keyPan.down = keyPan.left = keyPan.right = 0; });
+  }
+
+  /** 매 프레임 호출 — 방향키 / WASD 를 누르고 있는 동안 전투 전장 카메라를 부드럽게 팬한다 */
+  function tick(dt) {
+    if (G.zone !== 'battle') return;
+    const hx = (keyPan.right ? 1 : 0) - (keyPan.left ? 1 : 0);
+    const hy = (keyPan.down ? 1 : 0) - (keyPan.up ? 1 : 0);
+    if (!hx && !hy) return;
+    const sp = PAN_TILES_PER_SEC * 32 * dt;
+    Renderer.panTiles(hx * sp, hy * sp);
   }
 
   function canvasPos(e) {
@@ -784,6 +884,20 @@ const Input = (() => {
     return best;
   }
 
+  /** 선택된 유닛 중 터치 지점 근처의 유닛 (넉넉한 판정 반경 — 드래그 앤 드롭 시작용) */
+  function nearestSelectedUnit(wx, wy, rad) {
+    const ids = new Set(selectedIds());
+    if (!ids.size) return null;
+    const tx = wx / 32, ty = wy / 32;
+    let best = null, bd = rad * rad;
+    for (const u of (G.me && G.me.units) || []) {
+      if (!ids.has(u.id)) continue;
+      const d2 = (tx - u.x) ** 2 + (ty - u.y) ** 2;
+      if (d2 <= bd) { bd = d2; best = u; }
+    }
+    return best;
+  }
+
   function pickMonster(wx, wy, rad) {
     const tx = wx / 32, ty = wy / 32;
     let best = null, bd = rad * rad;
@@ -801,6 +915,7 @@ const Input = (() => {
     ids.forEach(i => set.add(i));
     const arr = [...set];
     G.sel = arr.length ? { kind: 'unit', ids: arr } : null;
+    G.dragUnit = null;
   }
 
   function moveUnitsTo(ids, gx, gy) {
@@ -816,6 +931,59 @@ const Input = (() => {
     }
     Net.send({ t: 'move', ids, x: gx, y: gy });
     SFX.play('chat');
+  }
+
+  // ---- 모바일 드래그 앤 드롭 (선택된 유닛을 손가락으로 직접 끌어다 놓기) ----
+  function startUnitDrag(u, w) {
+    const ids = selectedIds().slice();
+    const gx = Math.floor(w.x / 32), gy = Math.floor(w.y / 32);
+    G.dragUnit = { ids, key: u.key, sx: Math.floor(u.x), sy: Math.floor(u.y),
+      wx: w.x, wy: w.y, gx, gy, ok: false, kind: '', dragging: false };
+    evalDragUnit(G.dragUnit);
+  }
+
+  function evalDragUnit(d) {
+    const gx = d.gx, gy = d.gy;
+    const inb = gx >= 0 && gy >= 0 && gx < MAP_GX && gy < MAP_GY;
+    if (!inb || !G.buildable || !G.buildable[gy] || !G.buildable[gy][gx]) { d.ok = false; d.kind = ''; return; }
+    if (gx === d.sx && gy === d.sy) { d.ok = false; d.kind = 'same'; return; }
+    const units = (G.me && G.me.units) || [];
+    const selSet = new Set(d.ids);
+    const occ = units.find(u => Math.floor(u.x) === gx && Math.floor(u.y) === gy);
+    if (occ && selSet.has(occ.id)) { d.ok = false; d.kind = 'same'; return; }
+    const ts = tileSector(gx, gy);
+    if (!ts) { d.ok = false; d.kind = ''; return; }
+    if (occ) {
+      if (d.ids.length > 1) { d.ok = false; d.kind = 'occupied'; return; }
+      d.ok = true; d.kind = 'swap'; d.swapId = occ.id; return;      // 같은 섹터 안 자리 바꾸기
+    }
+    const incoming = movingFromOtherSecs(d.ids, ts);
+    if (incoming > 0 && (secCounts()[ts - 1] || 0) + incoming > secCap()) { d.ok = false; d.kind = 'full'; return; }
+    d.ok = true; d.kind = 'move'; d.swapId = 0;
+  }
+
+  function finishUnitDrag(e) {
+    const d = G.dragUnit; G.dragUnit = null;
+    if (!d) return;
+    const { x, y } = canvasPos(e);
+    const w = Renderer.screenToWorld(x, y);
+    d.gx = Math.floor(w.x / 32); d.gy = Math.floor(w.y / 32);
+    evalDragUnit(d);
+    if (d.gx === d.sx && d.gy === d.sy) return;          // 제자리 = 취소
+    if (!d.ok) {
+      if (d.kind === 'occupied') { HUD.toast('이미 유닛이 있습니다 — 빈 칸으로 끌어다 놓으세요', 'warn'); SFX.play('err'); }
+      else if (d.kind === 'full') { HUD.toast(`섹터 ${tileSector(d.gx, d.gy)}: 자리가 부족합니다 — 다른 섹터로 이동하거나 판매·인구수 확장으로 자리를 확보하세요`, 'warn'); SFX.play('err'); }
+      else if (d.kind === '' && d.gx !== d.sx || d.kind === '' && d.gy !== d.sy) { HUD.toast('유닛은 1~4번 코너 섹터(초록 칸)로만 이동할 수 있습니다', 'warn'); SFX.play('err'); }
+      return;
+    }
+    if (d.kind === 'swap') {
+      // 같은 섹터 안 스왑: 상대 유닛을 원래 자리로 → 선택 유닛을 목표 자리로
+      Net.send({ t: 'move', ids: [d.swapId], x: d.sx, y: d.sy });
+      Net.send({ t: 'move', ids: d.ids, x: d.gx, y: d.gy });
+      SFX.play('unit', { key: d.key });
+      return;
+    }
+    moveUnitsTo(d.ids, d.gx, d.gy);
   }
 
   function focusUnits(ids, mon) {
@@ -863,7 +1031,6 @@ const Input = (() => {
     const atEntrance = inb && ((gx === MAP.SPAWN[0] && gy === MAP.SPAWN[1]) || (gx === MAP.EXIT[0] && gy === MAP.EXIT[1]));
     if (!inb) { ok = false; why = '맵 밖입니다'; }
     else if (G.buildMode.kind === 'unit' || G.buildMode.kind === 'move') {
-      const own = G.buildMode.kind === 'move' ? null : null;
       if (atEntrance) { ok = false; why = '입구·코어 바로 위에는 세울 수 없습니다'; }
       else if (!G.buildable || !G.buildable[gy] || !G.buildable[gy][gx]) { ok = false; why = '코너 섹터(1~4번 녹색 정사각형)에만 배치·이동할 수 있습니다'; }
       else if (G.myUnitsAt.has(gx + ',' + gy)) { ok = false; why = '이미 유닛이 있습니다'; }
@@ -892,6 +1059,7 @@ const Input = (() => {
 
   function tap(e) {
     if (G.watch) { HUD.toast('관전 중에는 조작할 수 없습니다 — [내 구역으로 돌아가기]', 'warn'); return; }
+    const touch = e.pointerType && e.pointerType !== 'mouse';
     const { x, y } = canvasPos(e);
     const w = Renderer.screenToWorld(x, y);
     // ---- 5.0 3구역: 💠 유닛 선택(비콘) · 🏛️ 업그레이드(건물) 구역 클릭 ----
@@ -899,7 +1067,6 @@ const Input = (() => {
     if (zn === 'select') {
       const bp = Renderer.beaconAt(w.x, w.y, G.sets);
       if (G.me && (G.me.pkx || 0) === 0) {
-        // 편성 완료(4/4) — 비콘을 클릭하면 그 구역을 정비 시간 추가 뽑기 대상 섹터로 고른다
         if (bp) setGachaSec(bp.sec);
         else HUD.toast('비콘을 클릭해 추가 뽑기를 받을 섹터(1~4구역)를 고르세요 — 커맨드 카드 🎯 대상 변경도 가능', '');
         return;
@@ -914,11 +1081,11 @@ const Input = (() => {
       return;
     }
     if (zn === null) { G.sel = null; return; }
-    const pick = pickTile(w.x, w.y, 1.0);
+    const pick = pickTile(w.x, w.y, touch ? 1.35 : 1.0);
     const gx = pick.gx, gy = pick.gy;
     const inb = gx >= 0 && gy >= 0 && gx < MAP_GX && gy < MAP_GY;
     if (!inb) {
-      const near0 = nearestUnitTile(w.x, w.y, 1.3);
+      const near0 = nearestUnitTile(w.x, w.y, touch ? 1.9 : 1.3);
       if (near0) { selectUnits([near0.unit.id], e.shiftKey); SFX.play('unit', { key: near0.unit.key }); }
       else G.sel = null;
       return;
@@ -959,7 +1126,6 @@ const Input = (() => {
         return;
       }
       // move
-      const own = (G.me && (G.me.units || []).find(u => u.id === (G.buildMode.ids || [])[0]));
       const selSet = new Set(G.buildMode.ids || []);
       const occupiedByOther = (G.me && (G.me.units || []).some(u => !selSet.has(u.id) && Math.floor(u.x) === tx && Math.floor(u.y) === ty));
       if (occupiedByOther) { HUD.toast('이미 유닛이 있습니다', 'warn'); SFX.play('err'); return; }
@@ -975,8 +1141,16 @@ const Input = (() => {
       return;
     }
 
-    // ---- 1) 아군 유닛 탭 → 선택 ----
-    const own = nearestUnitTile(w.x, w.y, 0.95);
+    // ---- 1) 아군 유닛 탭 → 선택 (모바일은 넉넉한 터치 판정 반경) ----
+    //  선택이 있을 때는 '인접한 목적지 칸' 탭이 유닛 자체 탭보다 가까우면 이동/스왑을 우선한다 (인접 칸 터치 보정)
+    let own = nearestUnitTile(w.x, w.y, touch ? 1.75 : 0.95);
+    if (own && selectedIds().length) {
+      const destOk = G.buildable && G.buildable[gy] && G.buildable[gy][gx]
+        && !(Math.floor(own.unit.x) === gx && Math.floor(own.unit.y) === gy);
+      const dTile = Math.hypot(w.x / 32 - (gx + 0.5), w.y / 32 - (gy + 0.5));
+      const dUnit = Math.hypot(w.x / 32 - own.unit.x, w.y / 32 - own.unit.y);
+      if (destOk && dTile < dUnit) own = null;
+    }
     if (own) {
       if (e.shiftKey) {
         const cur = new Set(selectedIds());
@@ -989,19 +1163,33 @@ const Input = (() => {
       return;
     }
 
-    // ---- 2) 선택된 유닛이 있으면: 적 탭 = 일점사 / 빈 전장 탭 = 이동 (모바일 탭 조작 포함) ----
+    // ---- 2) 선택된 유닛이 있으면: 적 탭 = 일점사 / 빈 섹터 칸 탭 = 이동 ----
     const ids = selectedIds();
     if (ids.length) {
-      const mon = pickMonster(w.x, w.y, 0.75);
+      const mon = pickMonster(w.x, w.y, touch ? 1.25 : 0.75);
       if (mon) { focusUnits(ids, mon); return; }
-      if (G.buildable && G.buildable[gy] && G.buildable[gy][gx]) { moveUnitsTo(ids, gx, gy); return; }
+      if (G.buildable && G.buildable[gy] && G.buildable[gy][gx]) {
+        const occ = (G.me && (G.me.units || []).find(u => Math.floor(u.x) === gx && Math.floor(u.y) === gy));
+        if (occ && !ids.includes(occ.id) && ids.length === 1) {
+          // 같은 섹터 안 다른 유닛 칸 탭 → 자리 바꾸기 (스왑)
+          const su = (G.me.units || []).find(u => u.id === ids[0]);
+          if (su && tileSector(Math.floor(su.x), Math.floor(su.y)) === tileSector(gx, gy)) {
+            Net.send({ t: 'move', ids: [occ.id], x: Math.floor(su.x), y: Math.floor(su.y) });
+            Net.send({ t: 'move', ids: [ids[0]], x: gx, y: gy });
+            SFX.play('unit', { key: su.key });
+            return;
+          }
+        }
+        if (occ && !ids.includes(occ.id)) { HUD.toast('이미 유닛이 있습니다 — 빈 칸을 탭하세요', 'warn'); SFX.play('err'); return; }
+        moveUnitsTo(ids, gx, gy); return;
+      }
       G.sel = null;      // 벽·입구 주변 등으로 탭 → 선택 해제
       return;
     }
     G.sel = null;
   }
 
-  return { init };
+  return { init, tick };
 })();
 
 // ---------------------------------------------------------------------------
@@ -1039,6 +1227,7 @@ function loop(ts) {
       m.dispY += (ty - m.dispY) * k;
     }
   }
+  Input.tick(dt);
   Renderer.draw(G, t, dt);
   G._frames = (G._frames || 0) + 1;
   if (!G._fpsT || t - G._fpsT > 0.5) {
@@ -1094,6 +1283,8 @@ window.addEventListener('DOMContentLoaded', () => {
     onSector: (n) => setSector(n),
     onZone: (z) => setZone(z),
     onSectorChip: (sec) => {
+      // ⚔️ 방어 전장에서는 1~4구역 칩 = 해당 섹터 중심으로 카메라 부드럽게 점프
+      if (G.zone === 'battle') { Renderer.focusSector(sec, true); return; }
       if (G.me && (G.me.pkx || 0) === 0) { setGachaSec(sec); setZone('select'); }
       else setZone('select');
     },
@@ -1137,16 +1328,42 @@ window.addEventListener('DOMContentLoaded', () => {
   };
   Net.onSnapshot = applySnapshot;
 
-  // 미니맵 3패널 클릭 → 해당 구역으로 즉시 전환
+  // 미니맵 3패널 — ⚔️ 전장 패널 클릭·드래그 = 카메라 즉시 이동 · 💠/🏛️ 패널 클릭 = 해당 구역 전환
   const miniEl = document.getElementById('minimap');
   if (miniEl) {
-    miniEl.addEventListener('click', (e) => {
+    let miniBattleDrag = false, miniDownPanel = null;
+    const miniPx = (e) => {
       const r = miniEl.getBoundingClientRect();
-      const px = (e.clientX - r.left) * miniEl.width / Math.max(1, r.width);
-      const py = (e.clientY - r.top) * miniEl.height / Math.max(1, r.height);
-      const z = Renderer.minimapPanelAt(px, py);
-      if (z) setZone(z);
+      return { x: (e.clientX - r.left) * miniEl.width / Math.max(1, r.width), y: (e.clientY - r.top) * miniEl.height / Math.max(1, r.height) };
+    };
+    const gotoMiniBattle = (p) => {
+      const t = Renderer.minimapBattleTile(p.x, p.y);
+      Renderer.centerOnWorld(t.tx * 32, t.ty * 32, null, false);
+    };
+    miniEl.addEventListener('pointerdown', (e) => {
+      try { miniEl.setPointerCapture(e.pointerId); } catch (x) { }
+      const p = miniPx(e);
+      const panel = Renderer.minimapPanelAt(p.x, p.y);
+      miniDownPanel = panel; miniBattleDrag = (panel === 'battle');
+      if (panel === 'battle') {
+        if (G.zone !== 'battle') setZone('battle');
+        gotoMiniBattle(p);
+        e.preventDefault();
+      }
     });
+    miniEl.addEventListener('pointermove', (e) => {
+      if (!miniBattleDrag) return;
+      const p = miniPx(e);
+      if (Renderer.minimapPanelAt(p.x, p.y) === 'battle') gotoMiniBattle(p);
+    });
+    const miniUp = (e) => {
+      const p = miniPx(e);
+      const panel = Renderer.minimapPanelAt(p.x, p.y) || miniDownPanel;
+      if (!miniBattleDrag && panel) setZone(panel);
+      miniBattleDrag = false; miniDownPanel = null;
+    };
+    miniEl.addEventListener('pointerup', miniUp);
+    miniEl.addEventListener('pointercancel', () => { miniBattleDrag = false; miniDownPanel = null; });
   }
   Input.init();
   // 브라우저 자동재생 정책 — 첫 클릭/터치/키 입력에서 AudioContext 를 깨우고 BGM 시작

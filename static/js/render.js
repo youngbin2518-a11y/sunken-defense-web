@@ -17,10 +17,11 @@ function upLvOf(me, k) {
     : k === 'vital' ? (me.vit || 0) : k === 'adrenal' ? (me.ad || 0) : k === 'special' ? (me.spx || 0)
       : k === 'supply' ? (me.supl || 0) : k === 'buff' ? (me.bf || 0) : 0;
 }
+/* 미니맵 3패널 (380×250 캔버스) — ⚔️ 방어 전장(80×56 비율) · 💠 유닛 선택(1|2·3|4) · 🏛️ 업그레이드 건물 */
 const MINI_PANELS = {
-  battle:  { x: 6,   y: 26,  w: 192, h: 122 },
-  select:  { x: 204, y: 26,  w: 170, h: 106 },
-  upgrade: { x: 6,   y: 164, w: 96,  h: 78 },
+  battle:  { x: 6,   y: 24,  w: 204, h: 143 },
+  select:  { x: 216, y: 24,  w: 158, h: 100 },
+  upgrade: { x: 216, y: 134, w: 86,  h: 64 },
 };
 function roundRect(g, x, y, w, h, r) {
   r = Math.min(r, w / 2, h / 2);
@@ -38,6 +39,8 @@ const Renderer = (() => {
   let cv = null, ctx = null, cw = 0, ch = 0, dpr = 1;
   let dprCap = 2, qChanged = 0, qSlow = 0, qFast = 0;   // 적응형 해상도
   let camX = MAP.ZW / 2, camY = MAP.ZH / 2, zoomF = 1;
+  let camTween = null;        // 카메라 부드러운 이동 { x0,y0,z0, x,y,z, t0, dur }
+  let lastBattle = null;      // 마지막 전투 구역 카메라 { x, y, zoom } — 구역 왕복 시 복원
   let fx = [], texts = [], parts = [];
   let hover = { x: -1, y: -1, ok: false };
   let shake = 0, leakFlash = 0;
@@ -141,8 +144,23 @@ const Renderer = (() => {
     return Math.max(0, bottom + 2);
   }
 
+  /* ---- 전투 구역(⚔️) 카메라 — 맵 전체를 한 화면에 축소하지 않고 큰 기본 줌으로 시작해 스크롤한다 ----
+     · 데스크톱: 약 34~40타일 폭 / 모바일 가로: 약 26~32타일 폭이 화면에 들어오는 기본 줌
+     · select / upgrade 구역은 기존처럼 한눈에 들어오는 fitView */
+  function isMobileLand() { return !!(window.View && View.land); }
+  function battleDefaultZoom() {
+    const span = isMobileLand() ? 29 : 37;
+    return Math.max(0.2, cw / (span * 32));
+  }
+  const SECTOR_CENTER = { 1: [77.5, 2.5], 2: [2.5, 53.5], 3: [2.5, 27.5], 4: [28.5, 27.5] };
+  function sectorCenter(sec) {
+    const c = SECTOR_CENTER[sec] || SECTOR_CENTER[4];
+    return { x: c[0] * 32, y: c[1] * 32 };
+  }
+  function battleHomeCam() { const p = sectorCenter(4); return { x: p.x, y: p.y }; }
+
   function autoZoom() {
-    // 현재 구역이 상단 HUD 아래 가용 영역에 한눈에 들어오도록 맞춘다 (핀치/휠로 확대)
+    // select / upgrade 구역이 상단 HUD 아래 가용 영역에 한눈에 들어오도록 맞춘다 (fitView)
     padT = hudTopInset();
     const zp = zonePx(curZone);
     const availW = Math.max(120, cw - padX * 2);
@@ -150,23 +168,54 @@ const Renderer = (() => {
     return Math.min(availW / zp.w, availH / zp.h) * 0.985;
   }
 
-  /** 현재 구역을 상단 HUD 아래 가용 영역의 세로 중앙에 놓는 카메라 y */
-  function autoCenterY() {
+  /** 현재 구역을 상단 HUD 아래 가용 영역의 세로 중앙에 놓는 카메라 y (주어진 줌 기준) */
+  function autoCenterYAt(z) {
     const zp = zonePx(curZone);
     const targetY = (padT + (ch - padB)) / 2;
-    return zp.y + zp.h / 2 - (targetY - ch / 2) / zoomF;
+    return zp.y + zp.h / 2 - (targetY - ch / 2) / (z || zoomF);
+  }
+  function autoCenterY() { return autoCenterYAt(zoomF); }
+
+  /** (x,y,z) 카메라를 현재 구역 경계 안으로 클램프해 반환 (전투 구역은 HUD 여백만큼 위/아래 여유 허용) */
+  function clampTo(x, y, z) {
+    const vw = cw / z, vh = ch / z;
+    const zp = zonePx(curZone);
+    let cx = x, cy = y;
+    if (curZone === 'battle') {
+      const exX = padX / z, exT = padT / z, exB = padB / z;
+      if (vw >= zp.w + exX * 2) cx = zp.x + zp.w / 2;
+      else cx = Math.max(zp.x + vw / 2 - exX, Math.min(zp.x + zp.w - vw / 2 + exX, cx));
+      if (vh >= zp.h + exT + exB) cy = zp.y + zp.h / 2 - (exT - exB) / 2;
+      else cy = Math.max(zp.y + vh / 2 - exT, Math.min(zp.y + zp.h - vh / 2 + exB, cy));
+    } else {
+      if (vw >= zp.w) cx = zp.x + zp.w / 2;
+      else cx = Math.max(zp.x + vw / 2, Math.min(zp.x + zp.w - vw / 2, cx));
+      if (vh >= zp.h) cy = autoCenterYAt(z);
+      else cy = Math.max(zp.y + vh / 2, Math.min(zp.y + zp.h - vh / 2, cy));
+    }
+    return { x: cx, y: cy };
   }
 
-  /** 구역 전환 — 카메라를 해당 구역(방어 전장 / 유닛 선택 / 업그레이드)으로 즉시 옮긴다 */
+  /** 구역 전환 — 방어 전장은 기본 줌(스크롤), 유닛 선택·업그레이드는 fitView */
   function focusZone(name, keepZoom) {
     if (!MAP.ZONES[name]) name = 'battle';
+    if (curZone === 'battle' && name !== 'battle') lastBattle = { x: camX, y: camY, zoom: zoomF };
     curZone = name;
-    const zp = zonePx(name);
-    if (!keepZoom) userZoomed = false;
-    if (!userZoomed) zoomF = autoZoom();
-    camX = zp.x + zp.w / 2;
-    camY = zp.y + zp.h / 2;
-    clampCam();
+    camTween = null;
+    padT = hudTopInset();
+    if (name === 'battle') {
+      if (lastBattle && keepZoom !== 'reset') { zoomF = lastBattle.zoom; camX = lastBattle.x; camY = lastBattle.y; }
+      else { zoomF = battleDefaultZoom(); const h = battleHomeCam(); camX = h.x; camY = h.y; }
+      userZoomed = true;          // 전투 구역 줌은 사용자(휠·핀치) 기준으로 관리
+      clampCam();
+    } else {
+      userZoomed = false;
+      zoomF = autoZoom();
+      const zp = zonePx(name);
+      camX = zp.x + zp.w / 2;
+      camY = zp.y + zp.h / 2;
+      clampCam();
+    }
   }
 
   function resize() {
@@ -176,7 +225,14 @@ const Renderer = (() => {
     cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    if (!userZoomed) { zoomF = autoZoom(); focusZone(curZone, true); }
+    padT = hudTopInset();
+    camTween = null;
+    if (curZone === 'battle') {
+      zoomF = battleDefaultZoom();
+      const h = battleHomeCam();
+      if (!lastBattle) { camX = h.x; camY = h.y; } else { camX = lastBattle.x; camY = lastBattle.y; }
+      clampCam();
+    } else if (!userZoomed) { zoomF = autoZoom(); focusZone(curZone, true); }
     else clampCam();
   }
 
@@ -194,21 +250,34 @@ const Renderer = (() => {
   }
 
   function clampCam() {
-    const vw = cw / zoomF, vh = ch / zoomF;
-    const zp = zonePx(curZone);
-    // 구역 단위 카메라 — 화면이 구역보다 넓으면 구역 중앙 고정, 확대하면 구역 안에서만 이동
-    if (vw >= zp.w) camX = zp.x + zp.w / 2;
-    else camX = Math.max(zp.x + vw / 2, Math.min(zp.x + zp.w - vw / 2, camX));
-    if (vh >= zp.h) camY = autoCenterY();
-    else camY = Math.max(zp.y + vh / 2, Math.min(zp.y + zp.h - vh / 2, camY));
+    const c = clampTo(camX, camY, zoomF);
+    camX = c.x; camY = c.y;
   }
 
-  function pan(dx, dy) { camX -= dx / zoomF; camY -= dy / zoomF; clampCam(); }
+  function pan(dx, dy) {
+    camTween = null;
+    camX -= dx / zoomF; camY -= dy / zoomF; clampCam();
+  }
+
+  /** 화면 픽셀 이동(dx,dy) 대신 월드 타일 단위로 카메라를 옮긴다 (키보드 팬) */
+  function panTiles(tx, ty) {
+    camTween = null;
+    camX += tx; camY += ty; clampCam();
+  }
 
   function zoomAt(mx, my, delta) {
     userZoomed = true;
+    camTween = null;
     const before = zoomF;
-    const lo = fitZoom() * 0.9, hi = Math.max(lo * 3.2, 3.4);
+    let lo, hi;
+    if (curZone === 'battle') {
+      const zp = zonePx('battle');
+      const fit = Math.min(cw / zp.w, ch / zp.h);
+      lo = fit * 0.92;
+      hi = Math.max(battleDefaultZoom() * 3.4, 3.6);
+    } else {
+      lo = fitZoom() * 0.9; hi = Math.max(lo * 3.2, 3.4);
+    }
     zoomF = Math.max(lo, Math.min(hi, zoomF * (delta > 0 ? 0.88 : 1.12)));
     if (zoomF !== before) {
       const k = 1 / before, k2 = 1 / zoomF;
@@ -218,7 +287,36 @@ const Renderer = (() => {
     }
   }
 
-  function focusCenter() { userZoomed = false; focusZone(curZone, false); }
+  /** 월드 좌표(px)를 화면 중앙에 오도록 카메라를 옮긴다 (미니맵 클릭·드래그 / 구역 칩 점프) */
+  function centerOnWorld(wx, wy, z, smooth) {
+    const tz = z || zoomF;
+    const c = clampTo(wx, wy, tz);
+    if (smooth) {
+      camTween = { x0: camX, y0: camY, z0: zoomF, x: c.x, y: c.y, z: tz, t0: performance.now(), dur: 340 };
+    } else {
+      camTween = null;
+      zoomF = tz; camX = c.x; camY = c.y;
+      clampCam();
+    }
+  }
+
+  /** 1~4구역 칩 — 해당 섹터 중심으로 카메라를 부드럽게 점프 (전투 구역에서만) */
+  function focusSector(sec, smooth) {
+    if (curZone !== 'battle') return false;
+    const p = sectorCenter(sec);
+    const def = battleDefaultZoom();
+    const tz = zoomF < def * 0.98 ? def : zoomF;
+    centerOnWorld(p.x, p.y, tz, smooth !== false);
+    return true;
+  }
+
+  function focusCenter() { userZoomed = false; focusZone(curZone, curZone === 'battle' ? undefined : false); }
+
+  /** 현재 화면이 보고 있는 월드 영역 (px) */
+  function viewRect() {
+    const vw = cw / zoomF, vh = ch / zoomF;
+    return { x0: camX - vw / 2, y0: camY - vh / 2, x1: camX + vw / 2, y1: camY + vh / 2, w: vw, h: vh };
+  }
 
   function screenToWorld(sx, sy) { const k = 1 / zoomF; return { x: camX + (sx - cw / 2) * k, y: camY + (sy - ch / 2) * k }; }
   function worldToScreen(wx, wy) { return { x: (wx - camX) * zoomF + cw / 2, y: (wy - camY) * zoomF + ch / 2, z: zoomF }; }
@@ -354,7 +452,16 @@ const Renderer = (() => {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const many = (state.me && state.me.monsters ? state.me.monsters.length : 0) > 90;
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = many ? 'low' : 'high';
+    if (camTween) {
+      const k = Math.min(1, (performance.now() - camTween.t0) / camTween.dur);
+      const e = 1 - Math.pow(1 - k, 3);
+      zoomF = camTween.z0 + (camTween.z - camTween.z0) * e;
+      camX = camTween.x0 + (camTween.x - camTween.x0) * e;
+      camY = camTween.y0 + (camTween.y - camTween.y0) * e;
+      if (k >= 1) camTween = null;
+    }
     clampCam();
+    if (curZone === 'battle' && !camTween) lastBattle = { x: camX, y: camY, zoom: zoomF };
     drawSpaceBg(camX, camY);
 
     const z = zoomF;
@@ -371,7 +478,15 @@ const Renderer = (() => {
     const mark = (k) => { if (window.__prof) { const n = performance.now(); window.__prof[k] = (window.__prof[k] || 0) + (n - (window.__prof.last || n)); window.__prof.last = n; } };
     if (window.__prof) window.__prof.last = PF;
     const terrain = ART.terrain();
-    if (terrain) ctx.drawImage(terrain, 0, 0, MAP.WZW, MAP.WZH);
+    if (terrain) {
+      // 큰 전장(108×56 세계)은 화면에 보이는 타일 구간만 잘라 그린다 — 성능 유지
+      const halfWpx = cw / 2 / z, halfHpx = ch / 2 / z;
+      const tx0 = Math.max(0, Math.floor((camX - halfWpx - 64) / 32) * 32);
+      const ty0 = Math.max(0, Math.floor((camY - halfHpx - 96) / 32) * 32);
+      const tx1 = Math.min(MAP.WZW, Math.ceil((camX + halfWpx + 64) / 32) * 32);
+      const ty1 = Math.min(MAP.WZH, Math.ceil((camY + halfHpx + 64) / 32) * 32);
+      if (tx1 > tx0 && ty1 > ty0) ctx.drawImage(terrain, tx0, ty0, tx1 - tx0, ty1 - ty0, tx0, ty0, tx1 - tx0, ty1 - ty0);
+    }
     mark('terrain');
     if (state.path) ART.drawPath(ctx, state.path, t);
     mark('path');
@@ -405,8 +520,8 @@ const Renderer = (() => {
     mark('base');
     // 화면 밖은 그리지 않는다 — 수백 기 물량에서도 60fps 유지
     const halfW = cw / 2 / z, halfH = ch / 2 / z;
-    const vL = (camX - halfW) * 32 - 72, vR = (camX + halfW) * 32 + 72;
-    const vT = (camY - halfH) * 32 - 90, vB = (camY + halfH) * 32 + 60;
+    const vL = camX - halfW - 72, vR = camX + halfW + 72;
+    const vT = camY - halfH - 90, vB = camY + halfH + 60;
     const nowMs = performance.now();
     // 타일이 작은 화면(모바일 가로)에서 대형 유닛이 이웃 타일·아군을 가리지 않도록 상한을 둔다
     const tilePx = 32 * z;
@@ -417,6 +532,8 @@ const Renderer = (() => {
     // 아군 유닛 (단일 전장 어디에든 배치·길막)
     const allies = me ? (me.units || []) : [];
     allies.sort((a, b) => a.y - b.y);
+    // 선택한 아군 유닛의 이동 가능 칸 하이라이트 (모바일 탭 선택 → 목적지 칸을 바로 보여 준다)
+    if (curZone === 'battle' && !state.watch && !state.buildMode && (state.sel || state.dragUnit)) drawMoveHints(state, t);
     const selIds = (state.sel && state.sel.kind === 'unit') ? new Set(state.sel.ids || []) : null;
     for (const u of allies) {
       const ux = u.x * 32, uy = u.y * 32;
@@ -478,6 +595,7 @@ const Renderer = (() => {
     const nPh = state.specMe ? state.specPhase : state.phase;
     if (nx && nPh !== 'lobby' && !nWa && !nOver) drawNextPreview({ next: nx }, t);
 
+    if (state.specMe == null && state.dragUnit) drawDragDrop(state, t);
     if (state.specMe == null && state.buildMode != null) drawBuildGrid(state);
     if (state.specMe == null && state.buildMode != null && hover.x >= 0) drawGhost(state, t);
     if (state.sets) drawSelectZone(ctx, state, t);
@@ -532,6 +650,116 @@ const Renderer = (() => {
     // 반투명 대표 적
     ctx.globalAlpha = 0.62 + pulse * 0.22;
     ART.drawMonster(ctx, nx.ti, bx, by + 2, t, (t * 6) % 8, 1, nx.boss ? 1.9 : 1.12, 1, false);
+    ctx.restore();
+  }
+
+  /** 선택 유닛이 속한 섹터의 이동 가능 칸(빈 칸 = 초록 / 같은 섹터 다른 유닛 = 주황 ⇄ 스왑) 계산 — 렌더·입력·테스트 공용 */
+  function moveHintInfo(state) {
+    const me = state.me;
+    const ids = (state.sel && state.sel.kind === 'unit') ? (state.sel.ids || []) : [];
+    if (!me || !ids.length || state.buildMode || state.watch) return null;
+    const smap = state.smap, buildable = state.buildable;
+    if (!smap || !buildable) return null;
+    const units = me.units || [];
+    const selSet = new Set(ids);
+    const selUnits = units.filter(u => selSet.has(u.id));
+    if (!selUnits.length) return null;
+    const secs = new Set();
+    for (const u of selUnits) {
+      const gx = Math.floor(u.x), gy = Math.floor(u.y);
+      const sc = (smap[gy] && smap[gy][gx]) || 0;
+      if (sc >= 1 && sc <= 4) secs.add(sc);
+    }
+    if (!secs.size) return null;
+    const occ = new Map();
+    for (const u of units) occ.set(Math.floor(u.x) + ',' + Math.floor(u.y), u);
+    const meSec = me.sec || [0, 0, 0, 0];
+    const tiles = [];
+    for (let y = 0; y < MAP.GY; y++) {
+      const brows = buildable[y], srow = smap[y];
+      if (!brows || !srow) continue;
+      for (let x = 0; x < MAP.GX; x++) {
+        if (!brows[x]) continue;
+        const sec = srow[x] || 0;
+        if (!secs.has(sec)) continue;
+        const owner = occ.get(x + ',' + y);
+        if (owner) {
+          if (selSet.has(owner.id)) continue;              // 자기 자리
+          // 같은 섹터 안의 다른 유닛 자리 — 단일 선택이면 스왑 가능 (섹터 인원 유지)
+          if (selUnits.length === 1) tiles.push({ x, y, sec, kind: 'swap', by: owner.id });
+          continue;
+        }
+        tiles.push({ x, y, sec, kind: 'empty' });
+      }
+    }
+    return { secs: [...secs], tiles, selIds: ids.slice() };
+  }
+
+  /** 선택 유닛 이동 칸 하이라이트 — 유닛 아래에 깔리도록 아군/적 그리기 전에 호출 */
+  function drawMoveHints(state, t) {
+    const info = moveHintInfo(state);
+    if (!info) return;
+    const pulse = 0.72 + 0.28 * Math.sin(t * 4.2);
+    ctx.save();
+    for (const tl of info.tiles) {
+      const px = tl.x * 32, py = tl.y * 32;
+      if (tl.kind === 'empty') {
+        ctx.fillStyle = `rgba(110,255,170,${0.16 + 0.12 * pulse})`;
+        ctx.fillRect(px + 2, py + 2, 28, 28);
+        ctx.strokeStyle = `rgba(150,255,200,${0.72 + 0.25 * pulse})`;
+        ctx.lineWidth = 1.8;
+        ctx.strokeRect(px + 2.5, py + 2.5, 27, 27);
+        // 네 모서리 브래킷 — 터치 목적지가 한눈에 들어오게
+        const c = 6;
+        ctx.strokeStyle = 'rgba(220,255,235,0.95)'; ctx.lineWidth = 2.4; ctx.lineCap = 'square';
+        for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+          const cx = px + (dx > 0 ? 4 : 28), cy = py + (dy > 0 ? 4 : 28);
+          ctx.beginPath(); ctx.moveTo(cx + dx * c, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy + dy * c); ctx.stroke();
+        }
+        // 가운데 목적지 점
+        ctx.fillStyle = 'rgba(210,255,225,0.85)';
+        ctx.beginPath(); ctx.arc(px + 16, py + 16, 2.6, 0, TAU); ctx.fill();
+      } else if (tl.kind === 'swap') {
+        ctx.fillStyle = `rgba(255,200,90,${0.13 + 0.10 * pulse})`;
+        ctx.fillRect(px + 2, py + 2, 28, 28);
+        ctx.strokeStyle = `rgba(255,214,120,${0.70 + 0.25 * pulse})`;
+        ctx.lineWidth = 1.8; ctx.setLineDash([5, 3]);
+        ctx.strokeRect(px + 2.5, py + 2.5, 27, 27);
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(255,236,180,0.95)';
+        ctx.font = "900 15px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('⇄', px + 16, py + 17);
+      }
+    }
+    ctx.restore();
+  }
+
+  /** 드래그 앤 드롭 중 — 손가락 위치의 목적지 타일·드래그 선·유령 표시 */
+  function drawDragDrop(state, t) {
+    const d = state.dragUnit;
+    if (!d || d.gx == null || d.gy == null) return;
+    const px = d.gx * 32, py = d.gy * 32;
+    ctx.save();
+    // 시작 유닛 → 손가락 추적선
+    ctx.strokeStyle = d.ok ? 'rgba(140,255,190,0.75)' : 'rgba(255,120,110,0.8)';
+    ctx.lineWidth = 2; ctx.setLineDash([7, 6]); ctx.lineDashOffset = -(t * 40) % 13;
+    ctx.beginPath();
+    ctx.moveTo((d.sx + 0.5) * 32, (d.sy + 0.5) * 32);
+    ctx.lineTo(d.wx != null ? d.wx : px + 16, d.wy != null ? d.wy : py + 16);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // 목적지 타일 강조
+    ctx.fillStyle = d.ok ? 'rgba(80,255,170,0.30)' : 'rgba(255,70,90,0.28)';
+    ctx.fillRect(px + 1, py + 1, 30, 30);
+    ctx.strokeStyle = d.ok ? '#9dffd0' : '#ff8578';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(px + 1.5, py + 1.5, 29, 29);
+    // 유령 아이콘 (끌고 있는 유닛)
+    if (d.key) {
+      ctx.globalAlpha = 0.72;
+      ART.drawAlly(ctx, d.key, d.wx != null ? d.wx : px + 16, d.wy != null ? d.wy : py + 16, t, -1.2);
+    }
     ctx.restore();
   }
 
@@ -960,7 +1188,7 @@ const Renderer = (() => {
     }
   }
 
-  /** 미니맵 — 3개 구역 패널(⚔️ 방어 전장 / 💠 유닛 선택 1|2·3|4 / 🏛️ 업그레이드 건물)을 모두 표시 */
+  /** 미니맵 — 3개 구역 패널(⚔️ 방어 전장 80×56 / 💠 유닛 선택 1|2·3|4 / 🏛️ 업그레이드 건물) + 현재 카메라 뷰포트 프레임 */
   function drawMinimap(state) {
     const mc = document.getElementById('minimap');
     if (!mc) return;
@@ -985,7 +1213,7 @@ const Renderer = (() => {
       mg.strokeStyle = active ? '#ffe9a3' : 'rgba(110,140,170,0.55)';
       mg.lineWidth = active ? 2.2 : 1;
       mg.strokeRect(P.x - 0.5, P.y - 0.5, P.w + 1, P.h + 1);
-      mg.font = "800 10.5px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
+      mg.font = "800 10px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
       mg.textAlign = 'left'; mg.textBaseline = 'middle';
       mg.fillStyle = active ? '#ffe9a3' : '#b8c8d8';
       mg.fillText(label, P.x, P.y - 10);
@@ -995,29 +1223,44 @@ const Renderer = (() => {
     panel('upgrade', MINI_PANELS.upgrade, '🏛️ 업그레이드 건물');
 
     // ⚔️ 전투 전장 마커 — 적(빨강)·아군(청록)·코어(파랑)·입구(보라)
-    if (me) {
+    {
       const P = MINI_PANELS.battle;
-      const sx = P.w / (38 * 32), sy = P.h / (24 * 32);
+      const sx = P.w / (MAP.GX * 32), sy = P.h / (MAP.GY * 32);
       mg.save();
       mg.beginPath(); mg.rect(P.x, P.y, P.w, P.h); mg.clip();
-      for (const m of (me.monsters || [])) {
-        const mx = P.x + (m.dispX != null ? m.dispX : m.x) * 32 * sx, my = P.y + (m.dispY != null ? m.dispY : m.y) * 32 * sy;
-        const big = (m.sc || 1) > 1.05;
-        mg.fillStyle = big ? '#ffb347' : '#ff5b52';
-        mg.beginPath(); mg.arc(mx, my, big ? 2.6 : 1.4, 0, Math.PI * 2); mg.fill();
+      if (me) {
+        for (const m of (me.monsters || [])) {
+          const mx = P.x + (m.dispX != null ? m.dispX : m.x) * 32 * sx, my = P.y + (m.dispY != null ? m.dispY : m.y) * 32 * sy;
+          const big = (m.sc || 1) > 1.05;
+          mg.fillStyle = big ? '#ffb347' : '#ff5b52';
+          mg.beginPath(); mg.arc(mx, my, big ? 2.4 : 1.3, 0, Math.PI * 2); mg.fill();
+        }
+        for (const u of (me.units || [])) {
+          const ux = P.x + u.x * 32 * sx, uy = P.y + u.y * 32 * sy;
+          mg.fillStyle = '#63f0d0';
+          mg.fillRect(ux - 1.5, uy - 1.5, 3, 3);
+        }
+        const cx = P.x + (MAP.EXIT[0] + 0.5) * 32 * sx, cy = P.y + (MAP.EXIT[1] + 0.5) * 32 * sy;
+        const lr = Math.max(0, Math.min(1, (me.l || 0) / (me.lm || 1000)));
+        mg.strokeStyle = lr > 0.5 ? '#5ae0ff' : lr > 0.25 ? '#ffd76a' : '#ff6a5a';
+        mg.lineWidth = 1.6;
+        mg.beginPath(); mg.arc(cx, cy, 5, 0, Math.PI * 2); mg.stroke();
+        mg.fillStyle = mg.strokeStyle;
+        mg.beginPath(); mg.arc(cx, cy, 2.0, 0, Math.PI * 2); mg.fill();
       }
-      for (const u of (me.units || [])) {
-        const ux = P.x + u.x * 32 * sx, uy = P.y + u.y * 32 * sy;
-        mg.fillStyle = '#63f0d0';
-        mg.fillRect(ux - 1.5, uy - 1.5, 3, 3);
+      // 현재 카메라가 보고 있는 영역 — 하늘색/흰색 사각형 프레임 (미니맵 클릭·드래그로 이동)
+      if (zoneNow === 'battle') {
+        const vr = viewRect();
+        const bx = P.x + Math.max(0, Math.min(1, vr.x0 / (MAP.GX * 32))) * P.w;
+        const by = P.y + Math.max(0, Math.min(1, vr.y0 / (MAP.GY * 32))) * P.h;
+        const bx2 = P.x + Math.max(0, Math.min(1, vr.x1 / (MAP.GX * 32))) * P.w;
+        const by2 = P.y + Math.max(0, Math.min(1, vr.y1 / (MAP.GY * 32))) * P.h;
+        const rw = Math.max(3, bx2 - bx), rh = Math.max(3, by2 - by);
+        mg.fillStyle = 'rgba(180,238,255,0.16)';
+        mg.fillRect(bx, by, rw, rh);
+        mg.strokeStyle = 'rgba(235,252,255,0.96)'; mg.lineWidth = 1.8;
+        mg.strokeRect(bx + 0.8, by + 0.8, rw - 1.6, rh - 1.6);
       }
-      const cx = P.x + (MAP.EXIT[0] + 0.5) * 32 * sx, cy = P.y + (MAP.EXIT[1] + 0.5) * 32 * sy;
-      const lr = Math.max(0, Math.min(1, (me.l || 0) / (me.lm || 1000)));
-      mg.strokeStyle = lr > 0.5 ? '#5ae0ff' : lr > 0.25 ? '#ffd76a' : '#ff6a5a';
-      mg.lineWidth = 1.6;
-      mg.beginPath(); mg.arc(cx, cy, 5.5, 0, Math.PI * 2); mg.stroke();
-      mg.fillStyle = mg.strokeStyle;
-      mg.beginPath(); mg.arc(cx, cy, 2.2, 0, Math.PI * 2); mg.fill();
       mg.restore();
     }
 
@@ -1047,6 +1290,10 @@ const Renderer = (() => {
         }
         mg.restore();
       }
+      if (zoneNow === 'select') {
+        mg.strokeStyle = 'rgba(235,252,255,0.96)'; mg.lineWidth = 1.8;
+        mg.strokeRect(P.x + 1, P.y + 1, P.w - 2, P.h - 2);
+      }
     }
 
     // 🏛️ 업그레이드 패널 — 건물 4동 표시 + 선택 링
@@ -1065,24 +1312,32 @@ const Renderer = (() => {
       }
     }
 
-    // 범례 + 편성 현황 (오른쪽 아래)
+    // 범례 + 편성 현황 (아래쪽)
     {
-      const X = 112, Y = 152;
-      mg.font = "700 10px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
+      const X = 6, Y = 182;
+      mg.font = "700 9.5px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
       mg.textAlign = 'left'; mg.textBaseline = 'middle';
       mg.fillStyle = '#8fa8c0';
-      mg.fillText('● 아군   ● 적   ◎ 코어 — 패널 클릭 = 구역 전환', X, Y);
-      mg.fillStyle = '#8fa8c0';
-      mg.fillText('1~4구역 편성 (1→2→3→4 순서):', X, Y + 18);
+      mg.fillText('● 아군  ● 적  ◎ 코어 · 패널 클릭/드래그 = 카메라·구역 전환', X, Y);
+      mg.fillText('1~4구역 편성 (1→2→3→4 순서 · 전투 중 칩 = 섹터 점프):', X, Y + 14);
       for (let sec = 1; sec <= 4; sec++) {
         const picked = picks[sec - 1];
         const nm = picked >= 0 ? (sets[sec - 1] && sets[sec - 1][picked] ? sets[sec - 1][picked].n : '선택됨') : '미선택';
         const col = picked >= 0 ? '#a8ffc8' : (nextPick === sec ? '#ffe9a3' : '#6f8498');
         mg.fillStyle = col;
-        mg.font = "800 10.5px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
-        mg.fillText(`${sec}구역 ${picked >= 0 ? '✓' : (nextPick === sec ? '▶' : '·')} ${nm}`, X, Y + 36 + (sec - 1) * 15);
+        mg.font = "800 9.5px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
+        const cx = X + ((sec - 1) % 2) * 120, cy = Y + 29 + Math.floor((sec - 1) / 2) * 14;
+        mg.fillText(`${sec}구역 ${picked >= 0 ? '✓' : (nextPick === sec ? '▶' : '·')} ${nm}`, cx, cy);
       }
     }
+  }
+
+  /** 미니맵 배틀 패널 좌표(px) → 전장 타일 좌표 (클릭·드래그 카메라 이동용) */
+  function minimapBattleTile(px, py) {
+    const P = MINI_PANELS.battle;
+    const tx = ((px - P.x) / P.w) * MAP.GX;
+    const ty = ((py - P.y) / P.h) * MAP.GY;
+    return { tx: Math.max(0, Math.min(MAP.GX, tx)), ty: Math.max(0, Math.min(MAP.GY, ty)) };
   }
 
   // ---- 3구역 클릭/호버 판정 도우미 (main.js 입력 처리 · 테스트용) ----
@@ -1132,7 +1387,10 @@ const Renderer = (() => {
   function clearHover() { hover.x = -1; hover.y = -1; }
 
   return {
-    init, resize, draw, pan, zoomAt, focusCenter, focusZone, screenToWorld, worldToScreen, adaptQuality,
+    init, resize, draw, pan, panTiles, zoomAt, focusCenter, focusZone, focusSector, centerOnWorld,
+    screenToWorld, worldToScreen, adaptQuality, viewRect, sectorCenter, battleDefaultZoom, minimapBattleTile,
+    tileSpan: () => cw / (zoomF * 32),
+    moveHintInfo,
     addFx, burst, putHover, clearHover, drawMinimap, drawSelectZone, drawUpgradeZone,
     zoneAtWorld, beaconAt, buildingAt, minimapPanelAt, zonePx,
     get zone() { return curZone; },
@@ -1140,6 +1398,7 @@ const Renderer = (() => {
     get hover() { return hover; },
     get camX() { return camX; }, set camX(v) { camX = v; clampCam(); },
     get camY() { return camY; }, set camY(v) { camY = v; clampCam(); },
+    get tweening() { return !!camTween; },
     addShake(v) { shake = Math.max(shake, v); },
     flashLeak(v) { leakFlash = Math.max(leakFlash, v); },
     zoom: () => zoomF,
