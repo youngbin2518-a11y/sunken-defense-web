@@ -4,15 +4,15 @@
   python3 tests/test_ui.py [base_url]
 
 검증 항목 (개인 물량막기 5.0 · 3구역: ⚔️ 방어 전장 / 💠 유닛 선택 비콘 / 🏛️ 업그레이드 건물)
-  - 로비(5.0 규칙 안내) → 입장(정비 대기) · 상단 HUD(Round 1 / Final 15 · 킬 · 미네랄 · 인구 0/20 · HP 1000 · 배속) · 구역 배지
+  - 로비(5.0 · 원작 A2.3 hell 23라운드 규칙 안내) → 입장(정비 대기) · 상단 HUD(Round 1 / Final 23 · 킬 · 미네랄 · 인구 0/20 · HP 1000 · 배속) · 구역 배지
   - 3개 구역 전환: 사이드 구역 탭(⚔️/💠/🏛️) · 키보드 1/2/3 · Tab · 미니맵 3패널 클릭 → 카메라 즉시 전환
   - 미니맵: ⚔️ 방어 전장(아군/적/코어) · 💠 유닛 선택 1|2·3|4(선택 상태 ✓/▶) · 🏛️ 업그레이드 건물 4동
   - 💠 유닛 선택 구역: 1|2/3|4 초록 패드 + 파란 비콘 16개(구역별 4세트 × 5기) · 1→2→3→4 순서 강제 · 중복/순서 위반 거부
   - 비콘 클릭(캔버스) / 커맨드 카드 세트 클릭으로 4회 편성 → 20기·섹터 5/5/5/5 배치 · 편성 완료 후 5번째 선택 거부
   - 🏛️ 업그레이드 건물 구역: 건물 4동(테란 아머리·에볼루션 챔버·사이언스 퍼실리티·프로토스 코어·파일런) 클릭 → 커맨드 카드 2종 업글 + 뒤로
   - 전투 보상 자원으로 업글 구매(비용 차감·레벨 상승) · 상점 소환 없음
-  - 🎲 정비 시간 추가 뽑기: Round 1 돌파 후~다음 라운드 시작 전 · 섹터 선택(비콘/🎯 대상 카드/구역 칩) · 미네랄 120 ·
-       인구 부족 안내 → 인구수 확장(+5) → 추가 뽑기 성공 · 전투 중 거부
+  - 🎲 정비 시간 추가 뽑기(도박): Round 1 돌파 후~다음 라운드 시작 전 · 라운드 돌파마다 선택권 적립(1장 우선 사용, 없으면 미네랄 120) ·
+       섹터 선택(비콘/🎯 대상 카드/구역 칩) · 인구 부족 안내 → 인구수 확장(+5) → 추가 뽑기 성공 · 전투 중 거부
   - ⚔️ 방어 전장: PC RTS 드래그 박스 선택 · 우클릭 이동 · 적 우클릭 일점사 · 전체 선택 · 배속 1x/2x/3x
   - Round 1 시작 → 통로 행군·교전·돌파(보상) → 새로고침 후 이어하기(v9 · 편성/유닛/업글 복원)
   - 실시간 기능 4종: ① 실시간 채팅(PC 하단 콘솔 · Enter 전송 · 단축키 가드 · 모바일 💬 드로어) ② TOP 10 랭킹·돌파 공지
@@ -61,7 +61,7 @@ def state(page):
         cards: HUD.cardModel(G).map(c => c.label),
         sets: (G.sets || []).map(a => a.map(s => s.n)),
         blds: (G.blds || []).map(b => b.n),
-        me: G.me && {i: G.me.i, n: G.me.n, m: G.me.m, l: G.me.l, lm: G.me.lm, k: G.me.k,
+        me: G.me && {i: G.me.i, n: G.me.n, m: G.me.m, l: G.me.l, lm: G.me.lm, k: G.me.k, tk: G.me.tk || 0,
                      un: (G.me.units || []).length, mo: (G.me.monsters || []).length,
                      wp: G.me.wp, ar: G.me.ar, ad: G.me.ad, cr: G.me.cr, vit: G.me.vit, spx: G.me.spx, bf: G.me.bf,
                      supl: G.me.supl, sup: G.me.sup, supm: G.me.supm, sp: G.me.sp, blk: G.me.blk, pc: G.me.pc,
@@ -208,8 +208,8 @@ def main():
         assert "3구역" in page.inner_text(".logoSub") and "MASS DEFENSE" in page.inner_text(".logoSub")
         lobby = page.inner_text(".lobbyHelp")
         for kw in ("3구역", "1|2 / 3|4", "1구역 → 2구역 → 3구역 → 4구역", "상점 소환 없음",
-                   "🎲 추가 뽑기 · 120미네랄", "인구수 확장", "1,800기+",
-                   "업그레이드 건물", "전투 보상", "Round 1 ~ Final 15", "실시간 채팅", "TOP 10", "실시간 관전"):
+                   "🎲 추가 뽑기 · 선택권 1장", "인구수 확장", "11,680기+", "A2.3 hell", "23라운드",
+                   "업그레이드 건물", "전투 보상", "Round 1 ~ Final 23", "실시간 채팅", "TOP 10", "실시간 관전"):
             assert kw in lobby, ("로비 안내 누락", kw)
 
         # ---- 입장 ----
@@ -250,7 +250,7 @@ def main():
             panels: Object.keys(MINI_PANELS).sort()
         })""")
         print("   HUD:", hud)
-        assert "Round 1" in hud["badge"] and "Final 15" in hud["badge"]
+        assert "Round 1" in hud["badge"] and "Final 23" in hud["badge"]
         assert hud["zoneNow"] == "⚔️ 방어 전장"
         assert hud["tabs"] == [["battle", "⚔️ 방어 전장", True], ["select", "💠 유닛 선택", False], ["upgrade", "🏛️ 업그레이드", False]], hud["tabs"]
         assert hud["form"] == ["1구역 비콘 선택!", "2구역 미선택", "3구역 미선택", "4구역 미선택"], hud["form"]
@@ -478,8 +478,9 @@ def main():
         st = state(page)
         print("   after R1:", {k: st["me"][k] for k in ("k", "m", "l", "un", "bw", "sp")})
         assert st["phase"] == "play" and st["wa"] == 0 and st["rdy"] == 1 and st["me"]["bw"] >= 1
-        assert st["me"]["k"] == 150 and st["me"]["un"] == 20, "R1 저글링 150기 · 전사 병력 복귀 포함 20기 유지"
-        assert st["me"]["m"] > 400, "전투 보상 자원 획득"
+        assert st["me"]["k"] == 480 and st["me"]["un"] == 20, "원작 R1 공생충 480기 · 전사 병력 복귀 포함 20기 유지"
+        assert st["me"]["m"] > 500, "전투 보상 자원 획득"
+        assert st["me"]["tk"] == 1, "라운드 돌파 → 선택권 1장 적립"
         assert st["label"] == "Round 2"
         page.wait_for_timeout(800)
         shot(page, "14_after_round1")
@@ -497,11 +498,12 @@ def main():
         assert u_before == 20 and st["me"]["supm"] == 25, (u_before, st["me"]["supm"])   # 인구수 확장 Lv.1 → 25
         assert st["cards"] == ["재배치", "강제정리", "자동진행", "🎲 추가 뽑기"], st["cards"]
         assert page.evaluate("() => !HUD.el.cmdCard.querySelectorAll('.cmdBtn')[3].classList.contains('off')")
-        assert "120미네랄" in page.evaluate("() => HUD.el.cmdCard.querySelectorAll('.cmdBtn')[3].querySelector('.cost').textContent")
-        card_click(page, 3)      # 🎲 추가 뽑기 → 1구역 배치
+        assert "선택권 1" in page.evaluate("() => HUD.el.cmdCard.querySelectorAll('.cmdBtn')[3].querySelector('.cost').textContent")
+        card_click(page, 3)      # 🎲 추가 뽑기 → 적립된 선택권 1장을 먼저 쓴다(미네랄 그대로) → 1구역 배치
         page.wait_for_function("() => G.me.units.length === 21", timeout=5000)
         st = state(page)
-        assert st["me"]["m"] == m_before - st["gachaCost"], (st["me"]["m"], m_before, st["gachaCost"])
+        assert st["me"]["m"] == m_before, (st["me"]["m"], m_before)
+        assert st["me"]["tk"] == 0, "선택권 소진"
         assert st["me"]["sup"] == 21 and st["me"]["un"] == 21
         assert st["me"]["sec"][0] == sec1_before + 1, st["me"]["sec"]
         assert "추가 뽑기" in page.inner_text("#toasts"), page.inner_text("#toasts")
@@ -510,11 +512,12 @@ def main():
         assert state(page)["cards"] == ["🎲 추가 뽑기", "🎯 대상: 1구역"], state(page)["cards"]
         click_beacon(page, 3, 0)
         assert state(page)["gachaSec"] == 3
-        card_click(page, 0)      # 🎲 추가 뽑기
+        assert "120미네랄" in page.evaluate("() => HUD.el.cmdCard.querySelectorAll('.cmdBtn')[0].querySelector('.cost').textContent")
+        card_click(page, 0)      # 🎲 추가 뽑기 — 선택권 소진 후에는 미네랄 120
         page.wait_for_function("() => G.me.units.length === 22", timeout=5000)
         assert state(page)["me"]["sec"][2] >= 6, state(page)["me"]["sec"]
         shot(page, "14b_gacha_prep")
-        assert state(page)["me"]["m"] == m_before - 2 * st["gachaCost"]
+        assert state(page)["me"]["m"] == m_before - st["gachaCost"]
         switch_zone(page, "battle")
 
         # ---- TOP 10 랭킹 · 돌파 공지 ----

@@ -1,12 +1,12 @@
-"""개인 물량막기 5.0 밸런스 검증 봇 — 「대물량(1,800기+) · 고난이도 · 정비 시간 추가 뽑기」 개편판.
+"""개인 물량막기 5.0 밸런스 검증 봇 — 원작 《개인 물량 막기 1 A2.3 hell》 23라운드(총 11,680기+) 정합 개편판.
 
 두 가지 전략을 검증한다:
   · smart — ① 1→2→3→4 비콘 편성(20기) ② 각 코너 섹터 앞줄에 탱커를 세우는 길막 배치
             ③ 전투 보상 업그레이드(공격력→특수→화력→공속→체력→방어→보급)
             ④ 라운드 돌파 후 정비 시간에 인구수 확장 + 추가 뽑기(최대 45기)
-            → Round 1 ~ Final 15 클리어 가능
+            → Round 1 ~ Final 23 클리어 가능 (선택권 적립 추가 뽑기 포함)
   · lazy  — 20기 자동 배치 그대로 방치(업글·추가 뽑기·재배치 없음)
-            → 중반 이전에 생명 건물이 무너진다
+            → Round 8~12(중반 이전)에 생명 건물이 무너진다
 
 실행: python3 tests/balance.py [seed...] [--lazy] [-v]
   기본: 5개 편성 × seed 0,1,2 = 15판 smart + 5편성 seed 0 lazy
@@ -107,7 +107,7 @@ def spend_smart(p, g):
                 arrange_wall(p, g)
                 continue
         # 추가 뽑기 (정비 시간 · 대상 섹터는 남은 인구 순환)
-        if used < cap and used < ucap and p.minerals >= sim.GACHA_COST:
+        if used < cap and used < ucap and (p.tickets > 0 or p.minerals >= sim.GACHA_COST):
             err = g.cmd(p, {"t": "gacha", "sector": (used % 4) + 1})
             if err is None:
                 continue
@@ -178,12 +178,13 @@ if __name__ == "__main__":
             died_round = p.cleared + 1
             print("LAZY %s seed %d — Round %d/%d 패배 · 생명 %.0f · 유닛 %d · 킬 %d" % (
                 fm, sd, died_round, sim.WAVE_MAX, p.lives, len(p.units), p.kills))
-            if p.victory or p.cleared >= 10:
+            half = (sim.WAVE_MAX + 1) // 2          # 23라운드 중반 = Round 12
+            if p.victory or p.cleared >= half:
                 ok = False
                 print("   !! 방치했는데 Round %d 까지 버텼습니다 — 난이도 상향 필요" % p.cleared)
-            elif fm == DEFAULT_FORMATION and p.cleared > sim.WAVE_MAX // 2 - 1:
+            elif fm == DEFAULT_FORMATION and p.cleared > 8:
                 ok = False
-                print("   !! 대표 편성이 중반(Round 8) 이전에 패배해야 합니다 (현재 Round %d 패배)" % died_round)
+                print("   !! 대표 편성이 Round 9 이전에 패배해야 합니다 (현재 Round %d 패배)" % died_round)
 
     # 2) smart — 길막 배치 + 업글 + 정비 시간 추가 뽑기: Final 15 클리어
     total_w = total_n = 0

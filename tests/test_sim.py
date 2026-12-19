@@ -1,4 +1,4 @@
-"""개인 물량막기 5.0 서버 시뮬레이션 자동 테스트 — 대물량·고난도·정비 시간 추가 뽑기 개편판.
+"""개인 물량막기 5.0 서버 시뮬레이션 자동 테스트 — 원작 《개인 물량 막기 1 A2.3 hell》 23라운드 정합 개편판.
 
 실행: python3 tests/test_sim.py
 
@@ -9,8 +9,13 @@
        사이언스 퍼실리티(공속·특수) · 프로토스 코어·파일런(인구수 확장 +5·최대 45기, 보급 버프) — 전투 보상 자원만 사용
   · 🎲 정비 시간 추가 뽑기: Round 1 돌파 후 다음 라운드 시작 전(!wave_active && picks_done)에 미네랄 120으로 유닛 1기
        (지정 섹터/자동 섹터 배치) · 인구 부족 시 인구수 확장 안내 · 정비 시간 판매·중복정리(60% 환급)
-  · 대물량 1,801기(저글링 150 ~ 아콘 45+영웅 아콘) · 상점 소환 없음 · 패시브 수입 없음 · 전사 병력은 라운드 돌파 시 복귀
-  · Round 1~Final 15 · 세이브 v10
+  · 원작 scenario.chk 그대로 23라운드 · 라운드마다 480기(12기 배치·동시 47기 상한) · 11라운드만 1,120기 → 총 11,680기
+    R1 공생충 → R2 저글링 → R3 히드라 → R4 질럿 → R5 드라군 → R6 골리앗 → R7 아콘 → R8 시즈탱크 → R9 울트라 →
+    R10 포식자 → R11 추적 도살자 → R12 아이어 광전사 → R13 불멸자 → R14 암흑 기사 → R15 스파르타 중대 →
+    R16 공성 파괴단 → R17 토라스크 → R18 사라 케리건 → R19 황혼 집정관 → R20 심판관 → R21 감염된 케리건 →
+    R22 감염된 듀란 → Final 23 짐 레이너 (UNIx HP·armor·무기 데미지 → MONSTERS)
+  · 상점 소환 없음 · 패시브 수입 없음 · 전사 병력은 라운드 돌파 시 복귀 · 라운드 돌파마다 선택권(🎫) +1 적립 → 추가 뽑기(도박)
+  · Round 1~Final 23 · 세이브 v10
 """
 import os
 import random
@@ -197,14 +202,15 @@ def test_no_infinite_summon():
     p.minerals = 0
     run(g, 10)
     assert p.minerals == 0, p.minerals
-    # 라운드 시작 → 킬·돌파 보상으로만 자원이 늘어난다 (R1 저글링 150기)
+    # 라운드 시작 → 킬·돌파 보상으로만 자원이 늘어난다 (원작 R1 공생충 480기)
     assert g.cmd(p, {"t": "start"}) is None
     finish_round(g, p)
     assert not p.over and p.cleared == 1
-    assert p.kills == 150 and p.minerals > 0, (p.kills, p.minerals)
+    assert p.kills == 480 and p.minerals > 0, (p.kills, p.minerals)
     m_after = p.minerals
-    assert m_after >= 110 + 55 * 1, m_after      # 돌파 보너스 이상
-    assert m_after == 150 * 2 + (110 + 55), m_after   # 저글링 2 × 150 + R1 돌파 165
+    assert m_after >= 60 + 22 * 1, m_after      # 돌파 보너스 이상
+    assert m_after == 480 * 1 + (60 + 22), m_after   # 공생충 1 × 480(킬보상 0.65배) + R1 돌파 82
+    assert p.tickets == 1, p.tickets                # 원작 "선택권 적립" — 라운드 돌파 +1
     # 정비 중에도 자원이 저절로 늘지 않는다
     run(g, 5)
     assert abs(p.minerals - m_after) < 1e-6, (p.minerals, m_after)
@@ -238,31 +244,40 @@ def test_gacha_between_stages_and_supply():
     # 인구수 확장(프로토스 코어·파일런)으로 인구 상한 +5 (20 → 25)
     assert g.cmd(p, {"t": "up", "kind": "supply"}) is None
     assert p.supply_cap() == 25
-    # 자원 0 → 미네랄 부족
+    # 선택권 0 + 자원 0 → 미네랄 부족
+    assert p.tickets >= 1, p.tickets
     m_keep = p.minerals
     p.minerals = 0
+    p.tickets = 0
     err = g.cmd(p, {"t": "gacha", "sector": 1})
     assert err and "미네랄" in err, err
     p.minerals = m_keep
+    # 선택권 1장 복원 → 추가 뽑기는 선택권을 먼저 쓰고 미네랄은 그대로 둔다
+    p.tickets = 1
     m0 = p.minerals
-    # 지정 섹터(3구역)에 추가 뽑기 → 유닛 1기 · 미네랄 120 차감 · 그 섹터에 배치
     cnt3 = p.sector_count(3)
     assert g.cmd(p, {"t": "gacha", "sector": 3}) is None
     assert len(p.units) == 21
     assert p.sector_count(3) == cnt3 + 1
-    assert abs(p.minerals - (m0 - sim.GACHA_COST)) < 1e-6, (p.minerals, m0)
+    assert p.tickets == 0 and abs(p.minerals - m0) < 1e-6, (p.tickets, p.minerals, m0)
     newu = [u for u in p.units.values() if sim.sector_of(int(u.x), int(u.y)) == 3]
     assert len(newu) == cnt3 + 1
     assert any(e["k"] == "gacha" for e in p.events[-5:])
+    # 선택권이 없으면 미네랄 120 차감 (지정 섹터 3구역)
+    cnt3 = p.sector_count(3)
+    assert g.cmd(p, {"t": "gacha", "sector": 3}) is None
+    assert len(p.units) == 22
+    assert abs(p.minerals - (m0 - sim.GACHA_COST)) < 1e-6, (p.minerals, m0)
     # 섹터 생략 → 자리가 남은 섹터 자동 배치
-    n21 = len(p.units)
+    n22 = len(p.units)
     assert g.cmd(p, {"t": "gacha"}) is None
-    assert len(p.units) == n21 + 1
+    assert len(p.units) == n22 + 1
     # 선택 섹터가 가득 차면 -> 다른 빈 섹터 자동 선택 (섹터 한도 7: 6 -> 7)
     sec = 1
     while p.sector_count(sec) >= p.sector_cap():
         sec = sec % 4 + 1
     # 그 섹터를 가득 채운다 (공짜로 채우기 위해 units 직접 추가)
+    p.supply = max(p.supply, 2)          # 인구 여유(선택권 추가 뽑기 1회분 더) — 섹터 가득 참 자동 선택 검증용
     while p.sector_count(sec) < p.sector_cap():
         u = p.spawn_unit_random("marine", sec)
         assert u is not None
@@ -281,7 +296,7 @@ def test_gacha_between_stages_and_supply():
     assert err and "최대" in err, err
     # 섹터 한도: 40→10, 45→12
     assert sim.sector_cap_for(40) == 10 and sim.sector_cap_for(45) == 12
-    print("  gacha OK — 정비 시간 전용 · 섹터 지정/자동 · 미네랄 %d · 인구수 확장 20→45" % sim.GACHA_COST)
+    print("  gacha OK — 정비 시간 전용 · 선택권 적립 우선/미네랄 %d · 섹터 지정/자동 · 인구수 확장 20→45" % sim.GACHA_COST)
 
 
 def test_prep_sell_and_dedupe():
@@ -331,7 +346,7 @@ def test_battle_clear_and_revive():
     assert p.cleared == 1 and not p.over and p.lives > 0
     assert len(p.units) == 20, len(p.units)
     assert len(p.fallen) == 0
-    assert p.kills == 150, p.kills
+    assert p.kills == 480, p.kills
     # 강제로 병력 2기를 전사 처리 → 다음 라운드 클리어 시 복귀
     us = sorted(p.units.values(), key=lambda u: u.id)[:2]
     for u in us:
@@ -347,7 +362,7 @@ def test_battle_clear_and_revive():
     finish_round(g, p)
     assert not p.over and p.cleared == 2
     assert len(p.units) == 20 and len(p.fallen) == 0, (len(p.units), len(p.fallen))
-    assert p.kills == 150 + 160, p.kills
+    assert p.kills == 480 + 480, p.kills
     print("  battle/revive OK — R1·R2 돌파 · 전사 2기 복귀(20기 유지) · 킬 %d · 생명 %.0f" % (p.kills, p.lives))
 
 
@@ -418,8 +433,9 @@ def test_save_restore():
     assert g.cmd(p, {"t": "up", "kind": "special"}) is None
     p.minerals = 123
     p.kills = 77
+    p.tickets = 3
     sv = p.save_state()
-    assert sv["v"] == 10 and sv["picks"] == [1, 1, 1, 0]
+    assert sv["v"] == 10 and sv["picks"] == [1, 1, 1, 0] and sv["tickets"] == 3
     assert sv["weapon"] == 1 and sv["special"] == 1
     assert len(sv["units"]) == 20
     norm = sim.normalize_save(sv)
@@ -429,7 +445,7 @@ def test_save_restore():
     p2 = one_player(g2, "복원")
     g2.new_run(p2, 1, norm)
     assert p2.picks == [1, 1, 1, 0] and p2.picks_done() and len(p2.units) == 20
-    assert p2.weapon == 1 and p2.special == 1 and p2.minerals == 123
+    assert p2.weapon == 1 and p2.special == 1 and p2.minerals == 123 and p2.tickets == 3
     # 복원 후 편성 완료 상태 → 바로 라운드 시작 가능
     assert g2.cmd(p2, {"t": "start"}) is None
     # 옛 v9 세이브 → 새 판(진행 초기화, 최고 기록 유지) — v10 대물량·고난도 밸런스 개편
@@ -508,37 +524,48 @@ def test_move_focus_speed_push_spectate():
     print("  rts/spectate OK — 이동·일점사·강제정리·배속 · 관전 스냅샷 · TOP10/온라인 · 채팅")
 
 
-def test_fifteen_rounds():
-    """15라운드 구성: Round 1~Final 15 · 5·10·15 보스 · Final 15 영웅 아콘."""
-    assert sim.WAVE_MAX == 15
-    r1 = sum(c for _k, c in sim._wave_def(1))
-    assert 140 <= r1 <= 160, r1                       # Round 1 저글링 150기
-    total = sum(sum(c for _k, c in sim._wave_def(n)) for n in range(1, 16))
-    assert total >= 1800, total                       # 대물량 1,801기
-    # 라운드별 대물량 (브리프 예시)
-    cnt = {n: sum(c for _k, c in sim._wave_def(n)) for n in range(1, 16)}
-    assert cnt[2] == 160 and cnt[3] == 100 and cnt[4] == 140 and cnt[6] == 200 and cnt[7] == 110
-    assert cnt[8] == 250 and cnt[9] == 180 and cnt[11] == 100 and cnt[12] == 180 and cnt[13] == 80 and cnt[14] == 18
-    assert cnt[5] == 36 and cnt[10] == 51 and cnt[15] == 46     # 리버 35+보스 · 울트라 50+보스 · 아콘 45+영웅 아콘
-    for n in (5, 10, 15):
-        assert sim.stage_info(n)["boss"] and sim._boss_def(n)
-    for n in (1, 2, 3, 4, 6, 7, 8, 9, 11, 12, 13, 14):
-        assert not sim.stage_info(n)["boss"]
-    assert sim.stage_info(15)["final"] and sim._boss_def(15)[0][0] == "hero_archon"
-    assert sim.stage_info(15)["label"] == "Final 15" and sim.stage_info(1)["label"] == "Round 1"
-    assert sim.stage_hp(15) > sim.stage_hp(1) * 30      # 161,829 vs 4,500 (36배)
-    assert sum(sim.stage_hp(n) for n in range(1, 16)) > 1_000_000   # 총 체력 125만+
+def test_twentythree_rounds():
+    """원작 A2.3 hell 23라운드 구성 — TRIG "N Wave" 유닛 순서·수량, UNIx 스탯 반영, 보스 없음(전 라운드 단일 웨이브)."""
+    assert sim.WAVE_MAX == 23
+    names = [sim._wave_def(n)[0][0] for n in range(1, 24)]
+    assert names == ["broodling", "zergling", "hydralisk", "zealot", "dragoon", "goliath", "archon",
+                     "siegetank", "ultralisk", "devouring_one", "hunter_killer", "fenix_zealot",
+                     "fenix_dragoon", "darktemplar", "alan_goliath", "edmund_tank", "torrasque",
+                     "kerrigan_ghost", "twilight_archon", "tassadar", "infested_kerrigan",
+                     "infested_duran", "jim_vulture"], names
+    cnt = {n: sum(c for _k, c in sim._wave_def(n)) for n in range(1, 24)}
+    for n in range(1, 24):
+        assert cnt[n] == (1120 if n == 11 else 480), (n, cnt[n])      # 40배치×12기, 11라운드만 12+44기
+    total = sum(cnt.values())
+    assert total == 23 * 480 + 640 == 11680, total
+    for n in range(1, 24):
+        assert not sim.stage_info(n)["boss"] and not sim._boss_def(n)
+    assert sim.stage_info(23)["final"] and sim.stage_info(23)["label"] == "Final 23"
+    assert sim.stage_info(1)["label"] == "Round 1"
+    # UNIx 원문 스탯 표와 MONSTERS 가 같은 유닛 키를 공유
+    for k, (hp, sh, ar, wd, _w) in sim.A23_ORIG.items():
+        assert k in sim.MIDX, k
+        assert abs(sim.MONSTERS[k]["hp"] - max(8, round((hp + sh) ** 0.55 * 0.50))) <= 1, (k, sim.MONSTERS[k]["hp"])
+    # 원작 UNIx 순서대로 체력이 커진다(공생충 < 저글링 < 히드라 … < 짐 레이너)
+    assert sim.MONSTERS["broodling"]["hp"] < sim.MONSTERS["zergling"]["hp"] < sim.MONSTERS["hydralisk"]["hp"]
+    assert sim.MONSTERS["jim_vulture"]["hp"] > sim.MONSTERS["infested_duran"]["hp"] > sim.MONSTERS["torrasque"]["hp"]
+    assert sim.MONSTERS["jim_vulture"]["armor"] == 10 and sim.MONSTERS["torrasque"]["armor"] == 7
+    # 난이도 경사: 총 체력이 크고 Final 23 이 가장 무겁다
+    assert sim.stage_hp(23) > sim.stage_hp(1) * 30
+    assert sum(sim.stage_hp(n) for n in range(1, 24)) > 8_000_000
+    # 스폰 상한(원작 "at most 47 AnyUnit")·12기 배치
+    assert sim.SPAWN_CAP == 47 and sim.SPAWN_BURST == 12
     # 다음 라운드 예고
     g = new_game()
     p = start(g)
     nxt = p.next_wave_info()
-    assert nxt["n"] == 1 and nxt["key"] == "zergling" and nxt["cnt"] == 150 and nxt["label"] == "Round 1"
-    assert nxt["total"] == 150
-    print("  rounds OK — Round 1~Final 15 · 보스 5/10/15 · 총 %d기 · 다음 예고(저글링 ×150)" % total)
+    assert nxt["n"] == 1 and nxt["key"] == "broodling" and nxt["cnt"] == 480 and nxt["label"] == "Round 1"
+    assert nxt["total"] == 480
+    print("  rounds OK — 원작 23라운드 · 총 %d기 · Final 23 짐 레이너 · UNIx 스탯 반영" % total)
 
 
 def test_defeat_when_life_zero():
-    """라이프 0 → 패배(over) · Final 15 돌파 → 승리(victory)."""
+    """라이프 0 → 패배(over) · Final 23 돌파 → 승리(victory)."""
     g = new_game()
     p = start(g)
     pick_all(g, p)
@@ -553,14 +580,14 @@ def test_defeat_when_life_zero():
     g2 = new_game()
     q = start(g2)
     pick_all(g2, q)
-    q.stage = 15
+    q.stage = 23
     q.wave_active = True
     q.queue = []
     q.monsters = []
     q.ready = False
     g2.tick(0.05)
-    assert q.over and q.victory and q.stage == 15
-    print("  win/lose OK — 생명 0 패배 · Final 15 돌파 승리")
+    assert q.over and q.victory and q.stage == 23
+    print("  win/lose OK — 생명 0 패배 · Final 23 돌파 승리")
 
 
 def test_layout_matches_js():
@@ -649,7 +676,7 @@ def test_layout_matches_js():
     assert "fm1" in hud and "formBar" in hud and "hudForm" in hud and "zoneNow" in hud
     assert "renderSpeed" in hud and "spd1" in hud and "watchable" in hud and "data-wid" in hud
     assert "initChat" in hud and "renderChat" in hud and "tx.textContent" in hud        # 실시간 채팅 유지
-    assert "renderRank" in hud and "renderOnline" in hud and "spRound" in hud and "Final 15" in hud
+    assert "renderRank" in hud and "renderOnline" in hud and "spRound" in hud and "Final 23" in hud and "선택권" in hud
     assert "refreshBgmBtn" in hud
 
     mainjs = open(os.path.join(ROOT, "static/js/main.js"), encoding="utf-8").read()
@@ -684,8 +711,8 @@ def test_layout_matches_js():
     assert '<canvas id="minimap" width="380" height="250"></canvas>' in html
     assert html.index('id="formBar"') < html.index('id="cmdTabs"') < html.index('id="cmdCard"')
     assert "1|2 / 3|4 비콘 패드" in html and "1구역 → 2구역 → 3구역 → 4구역" in html
-    assert "5.0" in html and "Round 1 ~ Final 15" in html
-    assert "추가 뽑기" in html and "🎲 추가 뽑기 · 120미네랄" in html and "인구수 확장" in html and "1,800기+" in html
+    assert "5.0" in html and "Round 1 ~ Final 23" in html
+    assert "추가 뽑기" in html and "선택권 1장" in html and "인구수 확장" in html and "11,680기+" in html and "A2.3 hell" in html
     assert "실시간 채팅" in html and "실시간 관전" in html and "TOP 10" in html and "접속자" in html
 
     css = open(os.path.join(ROOT, "static/style.css"), encoding="utf-8").read()
@@ -694,7 +721,7 @@ def test_layout_matches_js():
     assert "#speedBar" in css and "#miniWrap" in css and "#btnSelectAll" in css and "#specBar" in css
 
     save = open(os.path.join(ROOT, "static/js/save.js"), encoding="utf-8").read()
-    assert "sd_solo_v10" in save and "v: 10" in save and "picks:" in save and "special: me.spx" in save
+    assert "sd_solo_v10" in save and "v: 10" in save and "picks:" in save and "special: me.spx" in save and "tickets: me.tk" in save
     net = open(os.path.join(ROOT, "static/js/net.js"), encoding="utf-8").read()
     assert "function sendChat" in net
     audio = open(os.path.join(ROOT, "static/js/audio.js"), encoding="utf-8").read()
@@ -705,24 +732,24 @@ def test_layout_matches_js():
 
 
 def test_balance_formations():
-    """밸런스 봇: ① 방치(20기·업글/추가뽑기/길막 없음) → 중반 이전 패배, ② 길막 배치+업글+정비 시간 추가 뽑기 → Final 15 클리어."""
+    """밸런스 봇: ① 방치(20기·업글/추가뽑기/길막 없음) → 중반 이전 패배, ② 길막 배치+업글+선택권 추가 뽑기 → Final 23 클리어."""
     import balance
     # ① lazy — 20기 방치. 대표 편성 A 는 Round 8 이전(중반 이전)에 무너진다
     pa = balance.run_seed(0, "A_질럿기계화스톰", strategy="lazy")
     assert not pa.victory and pa.cleared <= 7, ("lazy A", pa.cleared, pa.lives)
     for form in ("C_벌쳐다크리버영웅", "D_히드라뮤탈러커함대"):
         pl = balance.run_seed(0, form, strategy="lazy")
-        assert not pl.victory and pl.cleared < sim.WAVE_MAX // 2 + 3, (form, pl.cleared, pl.lives)
+        assert not pl.victory and pl.cleared < (sim.WAVE_MAX + 1) // 2, (form, pl.cleared, pl.lives)
     # ② smart — 길막 배치 + 업그레이드 + 정비 시간 추가 뽑기(인구수 확장) → Final 15 클리어
     for form in ("A_질럿기계화스톰", "C_벌쳐다크리버영웅"):
         p = balance.run_seed(0, form)
-        assert p.victory and p.cleared == sim.WAVE_MAX == 15, (form, p.cleared, p.lives)
+        assert p.victory and p.cleared == sim.WAVE_MAX == 23, (form, p.cleared, p.lives)
         assert p.picks == list(balance.FORMATIONS[form])
         assert len(p.units) > 20, len(p.units)              # 정비 시간 추가 뽑기로 20기 초과
         assert p.supply > 0 and p.supply_cap() > sim.SUPPLY_START
         assert p.supply_cap() == sim.SUPPLY_MAX == 45 and len(p.units) == 45
         assert p.weapon >= 5 and p.special >= 2
-    print("  balance OK — lazy 방치 A Round %d 패배 · smart 길막+업글+추가뽑기 2편성 Final 15 클리어(45기)" % (pa.cleared + 1))
+    print("  balance OK — lazy 방치 A Round %d 패배 · smart 길막+업글+선택권 추가뽑기 2편성 Final 23 클리어(45기)" % (pa.cleared + 1))
 
 
 if __name__ == "__main__":
