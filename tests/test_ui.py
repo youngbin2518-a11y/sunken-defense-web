@@ -6,9 +6,10 @@
 검증 항목 (개인 물량막기 5.0 · 3구역: ⚔️ 방어 전장 / 💠 유닛 선택 비콘 / 🏛️ 업그레이드 건물)
   - 로비(5.0 · 원작 A2.3 hell 23라운드 규칙 안내) → 입장(정비 대기) · 상단 HUD(Round 1 / Final 23 · 킬 · 미네랄 · 인구 0/20 · HP 1000 · 배속) · 구역 배지
   - 3개 구역 전환: 사이드 구역 탭(⚔️/💠/🏛️) · 키보드 1/2/3 · Tab · 미니맵 3패널 클릭 → 카메라 즉시 전환
-  - ⚔️ 80×56 대확장 전장 카메라 스크롤: 기본 줌(데스크톱 34~40타일 폭 / 모바일 가로 26~32타일 폭) · 미니맵 클릭·드래그 · 방향키/WASD 팬 ·
-      Space+드래그 · 중간버튼 드래그 · 휠 줌 · 1~4구역 칩 섹터 점프 · 미니맵 뷰포트 프레임 · select/upgrade 는 fitView
-  - 모바일 터치 유닛 이동: 탭 선택 → 이동 가능 빈 칸 초록 하이라이트 · 선택 유닛 드래그 앤 드롭(카메라 팬보다 우선) · 빈 바닥 10px 드래그 = 카메라 팬
+  - ⚔️ 76×70 대확장 전장(10칸 통로 · 10×10 코너 섹터 · 2×2 유닛) 카메라 스크롤: 기본 줌(데스크톱 34~40타일 폭 / 모바일 가로 26~32타일 폭) · 미니맵 클릭·드래그 · 방향키/WASD 팬 ·
+      Space+드래그 · 중간버튼 드래그 · 휠 줌(방향 반전: 위로=축소 · 아래로=확대 · 50% 완만한 속도) · 핀치(벌리면 확대) · 1~4구역 칩 섹터 점프 · 미니맵 뷰포트 프레임 · select/upgrade 는 fitView
+  - 전투 화면 흔들림(shake) 0 — Renderer.addShake 를 불러도 카메라가 흔들리지 않는다
+  - 모바일 터치 유닛 이동(2×2 슬롯): 탭 선택 → 이동 가능 빈 슬롯 초록 하이라이트 · 선택 유닛 드래그 앤 드롭(카메라 팬보다 우선) · 빈 바닥 10px 드래그 = 카메라 팬
   - 미니맵: ⚔️ 방어 전장(아군/적/코어) · 💠 유닛 선택 1|2·3|4(선택 상태 ✓/▶) · 🏛️ 업그레이드 건물 4동
   - 💠 유닛 선택 구역: 1|2/3|4 초록 패드 + 파란 비콘 16개(구역별 4세트 × 5기) · 1→2→3→4 순서 강제 · 중복/순서 위반 거부
   - 비콘 클릭(캔버스) / 커맨드 카드 세트 클릭으로 4회 편성 → 20기·섹터 5/5/5/5 배치 · 편성 완료 후 5번째 선택 거부
@@ -17,7 +18,7 @@
   - 🎲 정비 시간 추가 뽑기(도박): Round 1 돌파 후~다음 라운드 시작 전 · 라운드 돌파마다 선택권 적립(1장 우선 사용, 없으면 미네랄 120) ·
        섹터 선택(비콘/🎯 대상 카드/구역 칩) · 인구 부족 안내 → 인구수 확장(+5) → 추가 뽑기 성공 · 전투 중 거부
   - ⚔️ 방어 전장: PC RTS 드래그 박스 선택 · 우클릭 이동 · 적 우클릭 일점사 · 전체 선택 · 배속 1x/2x/3x
-  - Round 1 시작 → 통로 행군·교전·돌파(보상) → 새로고침 후 이어하기(v9 · 편성/유닛/업글 복원)
+  - Round 1 시작 → 통로 행군·교전·돌파(보상) → 새로고침 후 이어하기(v12 · 2×2 슬롯/편성/유닛/업글 복원)
   - 실시간 기능 4종: ① 실시간 채팅(PC 하단 콘솔 · Enter 전송 · 단축키 가드 · 모바일 💬 드로어) ② TOP 10 랭킹·돌파 공지
     ③ 실시간 접속자 리스트(상단·상황판) ④ 실시간 관전(닉네임 클릭 → 친구 구역 · 조작 잠금 · 복귀)
   - 스타1 감성 BGM 토글/음소거
@@ -224,7 +225,8 @@ def main():
         lobby = page.inner_text(".lobbyHelp")
         for kw in ("3구역", "1|2 / 3|4", "1구역 → 2구역 → 3구역 → 4구역", "상점 소환 없음",
                    "🎲 추가 뽑기 · 선택권 1장", "인구수 확장", "11,680기+", "A2.3 hell", "23라운드",
-                   "업그레이드 건물", "전투 보상", "Round 1 ~ Final 23", "실시간 채팅", "TOP 10", "실시간 관전"):
+                   "업그레이드 건물", "전투 보상", "Round 1 ~ Final 23", "실시간 채팅", "TOP 10", "실시간 관전",
+                   "76×70 대확장", "10칸 폭 통로", "10×10 섹터", "2×2 타일 4칸", "최대 동시 150기", "위로 스크롤=축소"):
             assert kw in lobby, ("로비 안내 누락", kw)
 
         # ---- 입장 ----
@@ -275,7 +277,7 @@ def main():
         assert hud["chatVisible"] is True and hud["bgm"] is True and hud["bgmOn"] is True
         assert int(hud["online"]) >= 1 and int(hud["spOnline"]) >= 1
         assert st["view"]["land"] is False and st["view"]["phone"] is False and st["view"]["rotated"] is False
-        # 배틀 카메라: 80×56 대확장 전장을 축소하지 않고 기본 줌(데스크톱 약 34~40타일 폭)으로 시작 — 코어/4구역 중심
+        # 배틀 카메라: 76×70 대확장 전장을 축소하지 않고 기본 줌(데스크톱 약 34~40타일 폭)으로 시작 — 코어/4구역 중심
         bz = page.evaluate("""() => { const cv = document.getElementById('game');
             const o = View.layoutOffset(cv), a = Renderer.worldToScreen(0, 0), b = Renderer.worldToScreen(MAP.ZW, MAP.ZH);
             const e = Renderer.worldToScreen((MAP.EXIT[0] + 0.5) * 32, (MAP.EXIT[1] + 0.5) * 32);
@@ -284,14 +286,19 @@ def main():
                      cam: [Renderer.camX, Renderer.camY], zone: Renderer.zone }; }""")
         print("   battle view:", {k: round(v, 1) if isinstance(v, float) else v for k, v in bz.items()})
         assert bz["zone"] == "battle"
-        assert (bz["gx"], bz["gy"]) == (80, 56)
+        assert (bz["gx"], bz["gy"]) == (76, 70)
         assert 34 <= bz["span"] <= 40, ("데스크톱 기본 줌 타일 폭 34~40", bz["span"])
-        assert abs(bz["cam"][0] - 28.5 * 32) < 2 and abs(bz["cam"][1] - 27.5 * 32) < 2, ("처음엔 4구역·코어 중심", bz["cam"])
+        assert abs(bz["cam"][0] - 35 * 32) < 2 and abs(bz["cam"][1] - 35 * 32) < 2, ("처음엔 4구역·코어 중심 (35,35)", bz["cam"])
         assert bz["ax"] < bz["ox"] or bz["bx"] > bz["ox"] + bz["ow"], "맵 전체를 한 화면에 축소하지 않는다(스크롤)"
         assert bz["ox"] < bz["ex"] < bz["ox"] + bz["ow"] and bz["ey"] > bz["oy"] + 30, "코어가 캔버스 안·상단 HUD 아래"
         # 미니맵에 현재 카메라 뷰포트 프레임이 전장 패널 대비 축소된 사각형으로 그려지는지 (픽셀 검사 대신 viewRect 좌표 검사)
         vr0 = page.evaluate("() => Renderer.viewRect()")
-        assert vr0["w"] < 80 * 32 and vr0["h"] < 56 * 32, "뷰포트가 전장보다 작다(스크롤)"
+        assert vr0["w"] < 76 * 32 and vr0["h"] < 70 * 32, "뷰포트가 전장보다 작다(스크롤)"
+        # 전투 화면 흔들림 제거 — addShake 를 세게 불러도 카메라·shake() 가 그대로다
+        assert page.evaluate("() => Renderer.shake() === 0")
+        shk = page.evaluate("""() => { Renderer.addShake(1.0); Renderer.addShake(0.5);
+            return { shake: Renderer.shake(), cx: Renderer.camX, cy: Renderer.camY }; }""")
+        assert shk["shake"] == 0 and abs(shk["cx"] - bz["cam"][0]) < 1e-6 and abs(shk["cy"] - bz["cam"][1]) < 1e-6, shk
         page.wait_for_timeout(2600)      # 입장 배너가 사라진 깔끔한 화면
         shot(page, "02_battle_zone")
 
@@ -304,9 +311,9 @@ def main():
         assert page.evaluate("() => document.getElementById('btnStart').classList.contains('hidden')"), "전장 밖에서는 시작 버튼 숨김"
         assert page.evaluate("() => document.getElementById('nextWave').classList.contains('hidden')")
         sel_cam = st["cam"]
-        assert abs(sel_cam[0] - (84 + 12) * 32) < 2, sel_cam       # 선택 구역 중앙 (84..107 타일 · fitView)
+        assert abs(sel_cam[0] - (80 + 12) * 32) < 2, sel_cam       # 선택 구역 중앙 (80..103 타일 · fitView)
         assert abs(sel_cam[1] - 12 * 32) < 90, sel_cam     # 상단 HUD 아래 세로 중앙 보정
-        sel_fit = page.evaluate("() => { const a = Renderer.worldToScreen(84 * 32, 0), b = Renderer.worldToScreen(108 * 32, 24 * 32); return [a.x, b.x, Renderer.zoom()]; }")
+        sel_fit = page.evaluate("() => { const a = Renderer.worldToScreen(80 * 32, 0), b = Renderer.worldToScreen(104 * 32, 24 * 32); return [a.x, b.x, Renderer.zoom()]; }")
         assert sel_fit[0] > -4 and sel_fit[1] < page.evaluate("() => document.getElementById('game').offsetWidth") + 4, ("select fitView", sel_fit)
         assert 16 == page.evaluate("() => { let n = 0; for (let s = 1; s <= 4; s++) for (let j = 0; j < 4; j++) { const bp = beaconPos(s, j); if (Renderer.zoneAtWorld(bp.x, bp.y) === 'select') n++; } return n; }")
         shot(page, "03_select_zone")
@@ -314,7 +321,7 @@ def main():
         page.keyboard.press("3"); page.wait_for_timeout(420)
         assert state(page)["zone"] == "upgrade"
         up_cam = state(page)["cam"]
-        assert abs(up_cam[0] - (84 + 6) * 32) < 2, up_cam       # 업그레이드 구역 중앙 (84..95 타일 · fitView)
+        assert abs(up_cam[0] - (80 + 6) * 32) < 2, up_cam       # 업그레이드 구역 중앙 (80..91 타일 · fitView)
         assert abs(up_cam[1] - (28 + 6) * 32) < 60, up_cam
         page.keyboard.press("1"); page.wait_for_timeout(420)
         assert state(page)["zone"] == "battle"
@@ -329,7 +336,7 @@ def main():
             page.wait_for_timeout(420)
             assert state(page)["zone"] == z, (z, state(page)["zone"])
         shot(page, "04_minimap_select")
-        # ---- ⚔️ 80×56 확장 전장 카메라 스크롤 (미니맵 클릭·드래그 · 방향키/WASD · 휠 · Space+드래그 · 중간버튼 드래그 · 1~4구역 칩) ----
+        # ---- ⚔️ 76×70 확장 전장 카메라 스크롤 (미니맵 클릭·드래그 · 방향키/WASD · 휠 · Space+드래그 · 중간버튼 드래그 · 1~4구역 칩) ----
         print("3b) 카메라 스크롤 · 미니맵 드래그 · 구역 칩 점프")
         page.keyboard.press("1"); page.wait_for_timeout(420)
         assert state(page)["zone"] == "battle"
@@ -360,15 +367,21 @@ def main():
         page.keyboard.down("w"); page.wait_for_timeout(420); page.keyboard.up("w"); page.wait_for_timeout(120)
         c_w = state(page)["cam"]
         assert c_w[1] < c_arrow[1] - 40, ("WASD 팬", c_arrow, c_w)
-        # 4) 휠 줌 인/아웃
+        # 4) 휠 줌 — 방향 반전(위로 스크롤 = 축소 · 아래로 스크롤 = 확대) + 50% 완만한 속도(×0.94 / ×1.06)
         zt0 = page.evaluate("() => Renderer.zoom()")
         cvr = page.evaluate("() => { const r = document.getElementById('game').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }")
         page.mouse.move(cvr[0], cvr[1]); page.mouse.wheel(0, -400); page.wait_for_timeout(250)
         zt1 = page.evaluate("() => Renderer.zoom()")
-        assert zt1 > zt0 * 1.05, ("휠 줌 인", zt0, zt1)
+        assert zt1 < zt0 * 0.95 and abs(zt1 / zt0 - 0.94) < 0.012, ("휠 위로 = 축소(×0.94, 50% 완만)", zt0, zt1, zt1 / zt0)
+        page.mouse.wheel(0, -400); page.wait_for_timeout(250)
+        zt1b = page.evaluate("() => Renderer.zoom()")
+        assert abs(zt1b / zt1 - 0.94) < 0.012, ("휠 위로 두 번째도 ×0.94", zt1, zt1b)
         page.mouse.wheel(0, 400); page.wait_for_timeout(250)
         zt2 = page.evaluate("() => Renderer.zoom()")
-        assert zt2 < zt1 * 0.98, ("휠 줌 아웃", zt1, zt2)
+        assert zt2 > zt1b * 1.045 and abs(zt2 / zt1b - 1.06) < 0.012, ("휠 아래로 = 확대(×1.06, 50% 완만)", zt1b, zt2, zt2 / zt1b)
+        page.mouse.wheel(0, 400); page.wait_for_timeout(250)
+        zt3 = page.evaluate("() => Renderer.zoom()")
+        assert abs(zt3 / zt2 - 1.06) < 0.012, ("휠 아래로 두 번째도 ×1.06", zt2, zt3)
         # 5) Space + 좌드래그 = 카메라 이동 (박스 선택 아님) · 중간버튼 드래그 = 카메라 이동
         c0 = state(page)["cam"]
         page.keyboard.down(" "); page.mouse.move(cvr[0], cvr[1]); page.mouse.down()
@@ -519,27 +532,29 @@ def main():
         page.screenshot(path=os.path.join(SHOT, "11_all_selected.png"))
         page.keyboard.press("f"); page.wait_for_timeout(250)
         assert state(page)["sel"] is None
-        # 좌드래그 박스 선택: 1구역(오른쪽 위 x 75..79, y 0..4) — 먼저 칩으로 1구역 카메라 점프
+        # 좌드래그 박스 선택: 1구역(오른쪽 위 x 66..75, y 0..9 — 10×10) — 먼저 칩으로 1구역 카메라 점프
         page.click("#fm1"); page.wait_for_timeout(620)
-        a = client_xy_world(page, 75.0, 0.0); b = client_xy_world(page, 80.0, 5.0)
+        a = client_xy_world(page, 66.0, 0.0); b = client_xy_world(page, 76.0, 10.0)
         page.mouse.move(a["x"], a["y"]); page.mouse.down()
         page.mouse.move((a["x"] + b["x"]) / 2, (a["y"] + b["y"]) / 2, steps=4)
         page.mouse.move(b["x"], b["y"], steps=4); page.mouse.up()
         page.wait_for_timeout(320)
         sel = state(page)["sel"]
         assert sel and len(sel["ids"]) == 5, sel
-        # 우클릭 이동: 1구역 빈 타일로
-        free = page.evaluate("""() => { const used = new Set((G.me.units || []).map(u => Math.floor(u.x) + ',' + Math.floor(u.y)));
-            const out = []; for (let y = 0; y < 5; y++) for (let x = 75; x < 80; x++) if (G.buildable[y][x] && !used.has(x + ',' + y)) out.push([x, y]);
+        # 우클릭 이동: 1구역 빈 2×2 슬롯으로 (슬롯 앵커는 짝수 정렬)
+        free = page.evaluate("""() => { const used = new Set(); for (const u of (G.me.units || [])) used.add((Math.round(u.x) - 1) + ',' + (Math.round(u.y) - 1));
+            const out = []; for (let y = 0; y < 10; y += 2) for (let x = 66; x < 76; x += 2) { const b = G.buildable;
+              if (b[y] && b[y][x] && b[y][x + 1] && b[y + 1] && b[y + 1][x + 1] && !used.has(x + ',' + y)) out.push([x, y]); }
             return out; }""")
-        assert free, "1구역 빈 타일"
+        assert free, "1구역 빈 슬롯"
         tx, ty = free[0]
         before_pos = {u[0]: (u[2], u[3]) for u in state(page)["units"] if u[0] in sel["ids"]}
-        right_click_world(page, tx + 0.5, ty + 0.5)
-        page.wait_for_function("""([tx, ty]) => (G.me.units || []).some(u => Math.floor(u.x) === tx && Math.floor(u.y) === ty)""",
+        right_click_world(page, tx + 1.0, ty + 1.0)      # 슬롯 중심(ax+1, ay+1)
+        page.wait_for_function("""([tx, ty]) => (G.me.units || []).some(u => Math.round(u.x) - 1 === tx && Math.round(u.y) - 1 === ty)""",
                                arg=[tx, ty], timeout=4000)
         after_pos = {u[0]: (u[2], u[3]) for u in state(page)["units"] if u[0] in sel["ids"]}
         assert before_pos != after_pos
+        assert list(after_pos[sel["ids"][0]]) == [tx + 1, ty + 1], ("슬롯 중심(ax+1, ay+1)에 선다", after_pos[sel["ids"][0]], [tx + 1, ty + 1])
         shot(page, "12_units_selected_moved")
         page.click("#fm4"); page.wait_for_timeout(620)
 
@@ -709,13 +724,14 @@ def main():
         assert page.evaluate("() => SFX.muted()") is False
         shot(page, "18_bgm_toggle")
 
-        # ---- 새로고침 후 이어하기 (세이브 v9) ----
-        print("11) 새로고침 → 이어하기 v11")
-        sv = page.evaluate("() => JSON.parse(localStorage.getItem('sd_solo_v11') || 'null')")
-        assert sv and sv["v"] == 11 and sv["picks"] == [1, 1, 1, 0], sv and sv.get("picks")
+        # ---- 새로고침 후 이어하기 (세이브 v12) ----
+        print("11) 새로고침 → 이어하기 v12")
+        sv = page.evaluate("() => JSON.parse(localStorage.getItem('sd_solo_v12') || 'null')")
+        assert sv and sv["v"] == 12 and sv["picks"] == [1, 1, 1, 0], sv and sv.get("picks")
         assert sv["weapon"] == 1 and sv["special"] == 1 and sv["vital"] == 1 and sv["supply"] == 1 and sv["buff"] == 1 and sv["crit"] == 1
         assert len(sv["units"]) == 22, len(sv["units"])
-        assert page.evaluate("() => localStorage.getItem('sd_solo_v10')") is None
+        assert all(row[1] % 2 == 0 and row[2] % 2 == 0 for row in sv["units"]), ("저장 좌표는 2×2 슬롯 앵커", sv["units"][:3])
+        assert page.evaluate("() => localStorage.getItem('sd_solo_v11') === null")
         page.reload(wait_until="load")
         page.wait_for_timeout(1100)
         assert page.evaluate("() => !document.getElementById('continueBox').classList.contains('hidden')")
@@ -775,7 +791,7 @@ def main():
         mspan = m.evaluate("() => Renderer.tileSpan()")
         print("   mobile battle tile span:", round(mspan, 1), "zoom", round(m.evaluate("() => Renderer.zoom()"), 3))
         assert 26 <= mspan <= 32, ("모바일 가로 기본 줌 타일 폭 26~32", mspan)
-        assert abs(m.evaluate("() => Renderer.camX") - 28.5 * 32) < 2 and abs(m.evaluate("() => Renderer.camY") - 27.5 * 32) < 2
+        assert abs(m.evaluate("() => Renderer.camX") - 35 * 32) < 2 and abs(m.evaluate("() => Renderer.camY") - 35 * 32) < 2
         # 레일 구역 탭 표시 · 미니맵 숨김
         layout = m.evaluate("""() => {
             const vis = (id) => { const el = document.getElementById(id); if (!el) return null; const r = el.getBoundingClientRect();
@@ -880,32 +896,34 @@ def main():
         print("   mobile chip 2 cam:", cam_sec2)
         assert state(m)["zone"] == "battle"
         assert cam_sec2[0] < 24 * 32 and cam_sec2[1] > 38 * 32, ("모바일 구역 칩 → 2구역(왼쪽 아래)", cam_sec2)
-        # 2구역 유닛 탭 → 선택 + 이동 가능 빈 칸 하이라이트
-        u2 = m.evaluate("""() => { const u = (G.me.units || []).find(u => G.smap[Math.floor(u.y)][Math.floor(u.x)] === 2); return u ? [u.id, u.x, u.y, u.key] : null; }""")
+        # 2구역 유닛 탭 → 선택 + 이동 가능 빈 슬롯 하이라이트
+        u2 = m.evaluate("""() => { const u = (G.me.units || []).find(u => G.smap[Math.round(u.y) - 1][Math.round(u.x) - 1] === 2); return u ? [u.id, u.x, u.y, u.key] : null; }""")
         assert u2, "2구역 유닛"
         up = client_xy_world(m, u2[1], u2[2])
         m.touchscreen.tap(up["x"], up["y"]); m.wait_for_timeout(350)
         selm = state(m)["sel"]
         assert selm and selm["ids"] == [u2[0]], ("모바일 유닛 탭 선택", selm, u2)
-        hint = m.evaluate("() => { const i = Renderer.moveHintInfo(G); return i ? { secs: i.secs, empty: i.tiles.filter(t => t.kind === 'empty').length, swap: i.tiles.filter(t => t.kind === 'swap').length } : null; }")
+        hint = m.evaluate("() => { const i = Renderer.moveHintInfo(G); return i ? { secs: i.secs, empty: i.tiles.filter(t => t.kind === 'empty').length, swap: i.tiles.filter(t => t.kind === 'swap').length, slot: i.slot, sample: i.tiles[0] } : null; }")
         print("   mobile move hint:", hint)
-        assert hint and hint["secs"] == [2] and hint["empty"] > 0, ("선택 유닛 섹터 이동 칸 하이라이트", hint)
+        assert hint and hint["secs"] == [2] and hint["empty"] > 0 and hint["slot"] == 2, ("선택 유닛 섹터 2×2 슬롯 하이라이트", hint)
+        assert all(t[0] % 2 == 0 and t[1] % 2 == 0 for t in m.evaluate("() => Renderer.moveHintInfo(G).tiles.map(t => [t.x, t.y])")), "슬롯 앵커는 짝수 정렬"
         shot(m, "28b_mobile_tap_select_highlight")
-        # 2) 빈 칸 탭 = 이동 (기존 방식 유지)
+        # 2) 빈 슬롯 탭 = 이동 (기존 방식 유지) — 슬롯 중심(ax+1, ay+1)을 탭
         tgt1 = m.evaluate("() => { const i = Renderer.moveHintInfo(G); const t = i.tiles.find(t => t.kind === 'empty'); return [t.x, t.y]; }")
-        tp1 = client_xy(m, tgt1[0], tgt1[1])
+        tp1 = client_xy_world(m, tgt1[0] + 1.0, tgt1[1] + 1.0)
         m.touchscreen.tap(tp1["x"], tp1["y"]); m.wait_for_timeout(650)
-        moved1 = m.evaluate("""([id]) => { const u = (G.me.units || []).find(u => u.id === id); return u ? [Math.floor(u.x), Math.floor(u.y)] : null; }""", [u2[0]])
-        assert moved1 == tgt1, ("모바일 빈 칸 탭 이동", tgt1, moved1)
+        moved1 = m.evaluate("""([id]) => { const u = (G.me.units || []).find(u => u.id === id); return u ? [Math.round(u.x) - 1, Math.round(u.y) - 1] : null; }""", [u2[0]])
+        assert moved1 == tgt1, ("모바일 빈 슬롯 탭 이동", tgt1, moved1)
+        assert m.evaluate("""([id]) => { const u = (G.me.units || []).find(u => u.id === id); return [u.x, u.y]; }""", [u2[0]]) == [tgt1[0] + 1, tgt1[1] + 1], "유닛 중심 = 슬롯 중심(ax+1, ay+1)"
         # 3) 선택된 유닛 위에서 바로 드래그 = 드래그 앤 드롭 (카메라 스크롤보다 우선)
-        src = client_xy_world(m, moved1[0] + 0.5, moved1[1] + 0.5)
+        src = client_xy_world(m, moved1[0] + 1.0, moved1[1] + 1.0)
         tgt2 = m.evaluate("""([sx, sy]) => { const i = Renderer.moveHintInfo(G); const t = i.tiles.find(t => t.kind === 'empty' && Math.abs(t.x - sx) + Math.abs(t.y - sy) >= 2); return t ? [t.x, t.y] : null; }""", moved1)
-        assert tgt2, "드래그 목표 빈 칸"
-        dst = client_xy_world(m, tgt2[0] + 0.5, tgt2[1] + 0.5)
+        assert tgt2, "드래그 목표 빈 슬롯"
+        dst = client_xy_world(m, tgt2[0] + 1.0, tgt2[1] + 1.0)
         cam_before = state(m)["cam"]
         touch_drag(m, mcdp, src["x"], src["y"], dst["x"], dst["y"], steps=7, hold=35)
         m.wait_for_timeout(650)
-        moved2 = m.evaluate("""([id]) => { const u = (G.me.units || []).find(u => u.id === id); return u ? [Math.floor(u.x), Math.floor(u.y)] : null; }""", [u2[0]])
+        moved2 = m.evaluate("""([id]) => { const u = (G.me.units || []).find(u => u.id === id); return u ? [Math.round(u.x) - 1, Math.round(u.y) - 1] : null; }""", [u2[0]])
         cam_after = state(m)["cam"]
         print("   mobile drag-drop:", moved1, "→", moved2, "cam", cam_before, "→", cam_after)
         assert moved2 == tgt2, ("모바일 유닛 드래그 앤 드롭 이동", tgt2, moved2)
@@ -921,6 +939,27 @@ def main():
         print("   mobile floor drag cam:", cam_b0, "→", cam_b1)
         assert abs(cam_b1[0] - cam_b0[0]) > 25 or abs(cam_b1[1] - cam_b0[1]) > 10, ("빈 바닥 10px 이상 드래그 = 카메라 팬", cam_b0, cam_b1)
         shot(m, "28d_mobile_camera_pan")
+        # 5) 두 손가락 핀치 — 벌리면 확대 · 오므리면 축소(자연 방향 유지) · 50% 완만한 속도(×1.06 / ×0.94)
+        def touch_pinch(r0, r1, cx0=422, cy0=200, steps=4):
+            mcdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": cx0 - r0, "y": cy0, "id": 1}, {"x": cx0 + r0, "y": cy0, "id": 2}]})
+            for k in range(1, steps + 1):
+                rr = r0 + (r1 - r0) * k / steps
+                mcdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": cx0 - rr, "y": cy0, "id": 1}, {"x": cx0 + rr, "y": cy0, "id": 2}]})
+                m.wait_for_timeout(45)
+            mcdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+            m.wait_for_timeout(180)
+        mz0 = m.evaluate("() => Renderer.zoom()")
+        touch_pinch(60, 140)
+        mz1 = m.evaluate("() => Renderer.zoom()")
+        print("   mobile pinch zoom:", round(mz0, 4), "→", round(mz1, 4))
+        assert mz1 > mz0 * 1.05, ("핀치 벌리면 확대(자연 방향)", mz0, mz1)
+        touch_pinch(140, 60)
+        mz2 = m.evaluate("() => Renderer.zoom()")
+        print("   mobile pinch zoom out:", round(mz1, 4), "→", round(mz2, 4))
+        assert mz2 < mz1 * 0.95, ("핀치 오므리면 축소", mz1, mz2)
+        # 줌 배율 변화는 ×1.06 / ×0.94 스텝의 절반 속도 — 터치 포인터 2개가 각각 pointermove 를 보내므로 4스텝 = 최대 8회 줌 스텝
+        assert mz1 / mz0 <= 1.06 ** 9 + 1e-3, ("핀치 확대가 ×1.06/스텝 이내(예전 ×1.12 의 절반 속도)", mz1 / mz0)
+        assert mz1 / mz0 >= 1.06 ** 2 and mz1 / mz0 < 1.12 ** 6, ("핀치 확대 반응(50% 감속 확인)", mz1 / mz0)
         print("   mobile errors:", [e for e in errors if e.startswith("[mobile]")])
         assert not [e for e in errors if e.startswith("[mobile]")], [e for e in errors if e.startswith("[mobile]")][:5]
         mctx.close()

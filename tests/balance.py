@@ -35,15 +35,16 @@ UPG_ORDER = ("weapon", "special", "crit", "adrenal", "vital", "armor", "buff")
 
 
 # ---------------------------------------------------------------------------
-# 길막 배치 — 섹터마다 진행 방향 맨 앞의 '길을 막는' 타일 3칸에 가장 단단한 유닛을 세운다
+# 길막 배치 — 섹터마다 진행 방향 맨 앞의 '길을 막는' 2×2 슬롯 3개에 가장 단단한 유닛을 세운다
+#   (섹터 10×10 = 5×5 슬롯 · 유닛 1기 = 2×2 타일 · BLOCK_R 2.8타일)
 # ---------------------------------------------------------------------------
 def _blocking_tiles(sec):
     out = []
-    for (gx, gy) in sim.SECTOR_TILES[sec]:
-        cx, cy = gx + 0.5, gy + 0.5
+    for (ax, ay) in sim.SECTOR_SLOTS[sec]:
+        cx, cy = sim.slot_center(ax, ay)
         d = min(math.hypot(cx - sim.CL_PTS[i][0], cy - sim.CL_PTS[i][1]) for i in range(sim.CL_N))
         if d <= sim.BLOCK_R:
-            out.append((sim.TILE_S[(gx, gy)], gx, gy))
+            out.append((sim.TILE_S.get((int(cx), int(cy)), 0.0), ax, ay))
     return out
 
 
@@ -52,7 +53,7 @@ def _front_wall(sec):
     if not bl:
         return []
     mn = bl[0][0]
-    return [(gx, gy) for s, gx, gy in bl if s <= mn + 0.75][:3]
+    return [(ax, ay) for s, ax, ay in bl if s <= mn + 0.9][:3]
 
 
 FRONT_WALL = {sec: _front_wall(sec) for sec in (1, 2, 3, 4)}
@@ -66,9 +67,9 @@ def _front_score(u):
 
 
 def arrange_wall(p, g):
-    """섹터 앞줄 3칸에 탱커를 세우고, 밀려난 유닛은 섹터 안 빈 타일로 보낸다 (정비 시간 재배치)."""
+    """섹터 앞줄 3슬롯에 탱커를 세우고, 밀려난 유닛은 섹터 안 빈 슬롯으로 보낸다 (정비 시간 재배치)."""
     for sec in (1, 2, 3, 4):
-        units = [u for u in p.units.values() if sim.sector_of(int(u.x), int(u.y)) == sec]
+        units = [u for u in p.units.values() if sim.sector_of(*sim.unit_anchor(u)) == sec]
         if not units:
             continue
         units.sort(key=_front_score, reverse=True)
@@ -76,11 +77,11 @@ def arrange_wall(p, g):
             if i >= len(units):
                 break
             u = units[i]
-            if int(u.x) == tx and int(u.y) == ty:
+            if sim.unit_anchor(u) == (tx, ty):
                 continue
             other = p.unit_at(tx, ty)
             if other is not None and other.id != u.id:
-                free = [t for t in sim.SECTOR_TILES[sec] if not p.unit_at(*t)]
+                free = [t for t in sim.SECTOR_SLOTS[sec] if not p.unit_at(*t)]
                 if not free:
                     continue
                 g.cmd(p, {"t": "move", "ids": [other.id], "x": free[0][0], "y": free[0][1]})
