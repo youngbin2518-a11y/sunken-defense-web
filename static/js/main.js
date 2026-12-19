@@ -81,7 +81,7 @@ const G = {
         const alt = freeSectorAfter(target);
         if (!alt) { HUD.toast(`모든 섹터가 가득 찼습니다 (${scap}/${scap}×4) — 판매·인구수 확장으로 자리를 확보하세요`, 'warn'); SFX.play('err'); return; }
         G.gachaSec = alt;
-        HUD.toast(`섹터 ${target}: 가득 찼습니다 (${secCounts()[target - 1]}/${cap}) → 섹터 ${alt} 자동 선택`, 'warn');
+        HUD.toast(`섹터 ${target}: 가득 찼습니다 (${secCounts()[target - 1]}/${scap}) → 섹터 ${alt} 자동 선택`, 'warn');
       }
       Net.send({ t: 'gacha', kind: c.kind || 'unit', sector: G.gachaSec });
       SFX.play('gamble');
@@ -143,6 +143,15 @@ function selectedIds() {
 }
 
 // ---------------------------------------------------------------------------
+// 2×2 유닛 슬롯 모델 — 유닛 1기 = 2×2 타일(4칸) · 슬롯 앵커 = 짝수 정렬 좌표 · 유닛 중심 = (ax+1, ay+1)
+// ---------------------------------------------------------------------------
+function unitSlot(u) { return [Math.round(u.x) - 1, Math.round(u.y) - 1]; }
+function slotAnchor(gx, gy) { return [gx - (((gx % 2) + 2) % 2), gy - (((gy % 2) + 2) % 2)]; }
+function unitAtSlot(gx, gy) {
+  return ((G.me && G.me.units) || []).find(u => { const s = unitSlot(u); return s[0] === gx && s[1] === gy; }) || null;
+}
+
+// ---------------------------------------------------------------------------
 // 섹터 1/2/3/4 — 타일 소속 섹터 · 섹터별 배치 한도
 // ---------------------------------------------------------------------------
 function tileSector(gx, gy) {
@@ -160,7 +169,7 @@ function freeSectorAfter(start) {
   }
   return 0;
 }
-function unitSector(u) { return u ? tileSector(Math.floor(u.x), Math.floor(u.y)) : 0; }
+function unitSector(u) { if (!u) return 0; const s = unitSlot(u); return tileSector(s[0], s[1]); }
 function movingFromOtherSecs(ids, ts) {
   const units = (G.me && G.me.units) || [];
   let n = 0;
@@ -261,6 +270,7 @@ function buildZone(np, old) {
       shotT: ou.shotT,
     };
   });
+  // (2×2 슬롯) 유닛 중심 좌표는 정수(ax+1, ay+1) — myUnitsAt 에는 슬롯 앵커 키를 넣는다
   const cur = new Map(((old && old.monsters) || []).map(m => [m.id, m]));
   const list = [];
   const nowMs = performance.now();
@@ -364,7 +374,7 @@ function applySnapshot(snap) {
   if (np) {
     G.me = buildZone(np, G.me);
     G.myUnitsAt = new Set();
-    for (const u of G.me.units) G.myUnitsAt.add(Math.floor(u.x) + ',' + Math.floor(u.y));
+    for (const u of G.me.units) { const s = unitSlot(u); G.myUnitsAt.add(s[0] + ',' + s[1]); }
     if (G.sel && G.sel.kind === 'unit') {
       const ids = (G.sel.ids || []).filter(id => G.me.units.find(u => u.id === id));
       G.sel = ids.length ? { kind: 'unit', ids } : null;
@@ -649,7 +659,7 @@ const Input = (() => {
         // ---- 모바일 터치 ----
         if (G.zone === 'battle' && G.phase === 'play' && !G.watch && !G.buildMode) {
           const w = Renderer.screenToWorld(startPt.x, startPt.y);
-          const hit = nearestSelectedUnit(w.x, w.y, 1.9);
+          const hit = nearestSelectedUnit(w.x, w.y, 2.4);   // 2×2 유닛(64px) 판정 반경
           if (hit) { mode = 'unitdrag'; startUnitDrag(hit, w); }
           else mode = 'pantouch';     // 빈 바닥 드래그(10px 이상) = 카메라 팬 · 짧은 탭 = 선택/이동
         } else {
@@ -670,7 +680,8 @@ const Input = (() => {
         const [a, b] = [...pointers.values()];
         const d = Math.hypot(a.x - b.x, a.y - b.y);
         const mp = canvasPos(e);
-        // 두 손가락 — 벌리면 확대 / 오므리면 축소 + 두 손가락 중심 이동 = 카메라 팬
+        // 두 손가락 — 벌리면 확대 / 오므리면 축소(자연 방향 유지) + 두 손가락 중심 이동 = 카메라 팬
+        // 확대/축소 속도는 Renderer.zoomAt 에서 50% 감속(0.94/1.06)된다.
         if (pinchMid && (Math.abs(mp.x - pinchMid.x) > 0.5 || Math.abs(mp.y - pinchMid.y) > 0.5)) Renderer.pan(mp.x - pinchMid.x, mp.y - pinchMid.y);
         if (pinchDist && Math.abs(d - pinchDist) > 1) Renderer.zoomAt(mp.x, mp.y, d > pinchDist ? 1 : -1);
         pinchDist = d; pinchMid = mp;
@@ -687,7 +698,8 @@ const Input = (() => {
           if (!d.dragging && moved > 6) { d.dragging = true; SFX.play('chat'); }
           if (d.dragging) {
             d.wx = w.x; d.wy = w.y;
-            d.gx = Math.floor(w.x / 32); d.gy = Math.floor(w.y / 32);
+            const an = slotAnchor(Math.floor(w.x / 32), Math.floor(w.y / 32));   // 2×2 슬롯 앵커로 스냅
+            d.gx = an[0]; d.gy = an[1];
             evalDragUnit(d);
             Renderer.clearHover();
           }
@@ -768,6 +780,8 @@ const Input = (() => {
       const r = cv.getBoundingClientRect();
       // 회전(land-rot) 모드에서도 캔버스 좌표로 변환해 줌 기준점 유지
       const cp = canvasPos(e);
+      // 휠 확대/축소 방향 반전(사용자 요청): 위로 스크롤(deltaY<0) = 축소 · 아래로 스크롤(deltaY>0) = 확대
+      // Renderer.zoomAt 은 delta>0 = 확대(×1.06) · delta<0 = 축소(×0.94) — 기존 대비 50% 완만한 속도.
       Renderer.zoomAt(cp.x, cp.y, e.deltaY);
       if (G.buildMode) updateHover(e);
     }, { passive: false });
@@ -878,8 +892,8 @@ const Input = (() => {
     const tx = wx / 32, ty = wy / 32;
     let best = null, bd = rad * rad;
     for (const u of (G.me && G.me.units) || []) {
-      const d2 = (tx - u.x) ** 2 + (ty - u.y) ** 2;
-      if (d2 <= bd) { bd = d2; best = { gx: Math.floor(u.x), gy: Math.floor(u.y), unit: u }; }
+      const d2 = (tx - u.x) ** 2 + (ty - u.y) ** 2;   // 2×2 슬롯 중심(ax+1, ay+1) 기준
+      if (d2 <= bd) { const s = unitSlot(u); bd = d2; best = { gx: s[0], gy: s[1], unit: u }; }
     }
     return best;
   }
@@ -919,7 +933,8 @@ const Input = (() => {
   }
 
   function moveUnitsTo(ids, gx, gy) {
-    const ts = tileSector(gx, gy);
+    const [ax, ay] = slotAnchor(gx, gy);   // 2×2 슬롯 앵커
+    const ts = tileSector(ax, ay);
     if (ts >= 1) {
       const incoming = movingFromOtherSecs(ids, ts);
       const cnt = secCounts()[ts - 1] || 0;
@@ -929,32 +944,35 @@ const Input = (() => {
       }
       if (ts !== G.sector) G.sector = ts;
     }
-    Net.send({ t: 'move', ids, x: gx, y: gy });
+    Net.send({ t: 'move', ids, x: ax, y: ay });
     SFX.play('chat');
   }
 
   // ---- 모바일 드래그 앤 드롭 (선택된 유닛을 손가락으로 직접 끌어다 놓기) ----
   function startUnitDrag(u, w) {
     const ids = selectedIds().slice();
+    const s0 = unitSlot(u);
     const gx = Math.floor(w.x / 32), gy = Math.floor(w.y / 32);
-    G.dragUnit = { ids, key: u.key, sx: Math.floor(u.x), sy: Math.floor(u.y),
-      wx: w.x, wy: w.y, gx, gy, ok: false, kind: '', dragging: false };
+    const an = slotAnchor(gx, gy);
+    G.dragUnit = { ids, key: u.key, sx: s0[0], sy: s0[1],
+      wx: w.x, wy: w.y, gx: an[0], gy: an[1], ok: false, kind: '', dragging: false };
     evalDragUnit(G.dragUnit);
   }
 
   function evalDragUnit(d) {
     const gx = d.gx, gy = d.gy;
     const inb = gx >= 0 && gy >= 0 && gx < MAP_GX && gy < MAP_GY;
-    if (!inb || !G.buildable || !G.buildable[gy] || !G.buildable[gy][gx]) { d.ok = false; d.kind = ''; return; }
+    if (!inb || !G.buildable || !G.buildable[gy] || !G.buildable[gy][gx]
+        || !G.buildable[gy][gx + 1] || !G.buildable[gy + 1] || !G.buildable[gy + 1][gx + 1]) { d.ok = false; d.kind = ''; return; }
     if (gx === d.sx && gy === d.sy) { d.ok = false; d.kind = 'same'; return; }
-    const units = (G.me && G.me.units) || [];
     const selSet = new Set(d.ids);
-    const occ = units.find(u => Math.floor(u.x) === gx && Math.floor(u.y) === gy);
+    const occ = unitAtSlot(gx, gy);
     if (occ && selSet.has(occ.id)) { d.ok = false; d.kind = 'same'; return; }
     const ts = tileSector(gx, gy);
     if (!ts) { d.ok = false; d.kind = ''; return; }
     if (occ) {
-      if (d.ids.length > 1) { d.ok = false; d.kind = 'occupied'; return; }
+      const os = unitSlot(occ);
+      if (d.ids.length > 1 || tileSector(os[0], os[1]) !== ts) { d.ok = false; d.kind = 'occupied'; return; }
       d.ok = true; d.kind = 'swap'; d.swapId = occ.id; return;      // 같은 섹터 안 자리 바꾸기
     }
     const incoming = movingFromOtherSecs(d.ids, ts);
@@ -967,23 +985,19 @@ const Input = (() => {
     if (!d) return;
     const { x, y } = canvasPos(e);
     const w = Renderer.screenToWorld(x, y);
-    d.gx = Math.floor(w.x / 32); d.gy = Math.floor(w.y / 32);
+    const an = slotAnchor(Math.floor(w.x / 32), Math.floor(w.y / 32));
+    d.gx = an[0]; d.gy = an[1];
     evalDragUnit(d);
     if (d.gx === d.sx && d.gy === d.sy) return;          // 제자리 = 취소
     if (!d.ok) {
-      if (d.kind === 'occupied') { HUD.toast('이미 유닛이 있습니다 — 빈 칸으로 끌어다 놓으세요', 'warn'); SFX.play('err'); }
+      if (d.kind === 'occupied') { HUD.toast('이미 유닛이 있습니다 — 빈 슬롯으로 끌어다 놓으세요', 'warn'); SFX.play('err'); }
       else if (d.kind === 'full') { HUD.toast(`섹터 ${tileSector(d.gx, d.gy)}: 자리가 부족합니다 — 다른 섹터로 이동하거나 판매·인구수 확장으로 자리를 확보하세요`, 'warn'); SFX.play('err'); }
-      else if (d.kind === '' && d.gx !== d.sx || d.kind === '' && d.gy !== d.sy) { HUD.toast('유닛은 1~4번 코너 섹터(초록 칸)로만 이동할 수 있습니다', 'warn'); SFX.play('err'); }
+      else if (d.kind === '' && (d.gx !== d.sx || d.gy !== d.sy)) { HUD.toast('유닛은 1~4번 코너 섹터(초록 슬롯)로만 이동할 수 있습니다', 'warn'); SFX.play('err'); }
       return;
     }
-    if (d.kind === 'swap') {
-      // 같은 섹터 안 스왑: 상대 유닛을 원래 자리로 → 선택 유닛을 목표 자리로
-      Net.send({ t: 'move', ids: [d.swapId], x: d.sx, y: d.sy });
-      Net.send({ t: 'move', ids: d.ids, x: d.gx, y: d.gy });
-      SFX.play('unit', { key: d.key });
-      return;
-    }
+    // 자리 바꾸기(스왑)도 단일 move 명령으로 — 서버가 같은 섹터의 다른 유닛과 자리를 맞바꿔 준다
     moveUnitsTo(d.ids, d.gx, d.gy);
+    if (d.kind === 'swap') SFX.play('unit', { key: d.key });
   }
 
   function focusUnits(ids, mon) {
@@ -1016,7 +1030,8 @@ const Input = (() => {
     const mon = pickMonster(w.x, w.y, 0.75);
     if (mon) { focusUnits(ids, mon); return; }
     const pick = pickTile(w.x, w.y, 0.6);
-    if (G.buildable && G.buildable[pick.gy] && G.buildable[pick.gy][pick.gx]) moveUnitsTo(ids, pick.gx, pick.gy);
+    const an = slotAnchor(pick.gx, pick.gy);
+    if (G.buildable && G.buildable[an[1]] && G.buildable[an[1]][an[0]] && G.buildable[an[1] + 1] && G.buildable[an[1] + 1][an[0] + 1]) moveUnitsTo(ids, an[0], an[1]);
     else HUD.toast('이동할 수 없는 지형입니다 (코너 섹터 1~4 녹색 정사각형으로만 이동)', 'warn');
   }
 
@@ -1029,10 +1044,12 @@ const Input = (() => {
     let ok = true, why = '';
     const inb = gx >= 0 && gy >= 0 && gx < MAP_GX && gy < MAP_GY;
     const atEntrance = inb && ((gx === MAP.SPAWN[0] && gy === MAP.SPAWN[1]) || (gx === MAP.EXIT[0] && gy === MAP.EXIT[1]));
+    const slotOk = (x2, y2) => G.buildable && G.buildable[y2] && G.buildable[y2][x2]
+      && G.buildable[y2][x2 + 1] && G.buildable[y2 + 1] && G.buildable[y2 + 1][x2 + 1];
     if (!inb) { ok = false; why = '맵 밖입니다'; }
     else if (G.buildMode.kind === 'unit' || G.buildMode.kind === 'move') {
       if (atEntrance) { ok = false; why = '입구·코어 바로 위에는 세울 수 없습니다'; }
-      else if (!G.buildable || !G.buildable[gy] || !G.buildable[gy][gx]) { ok = false; why = '코너 섹터(1~4번 녹색 정사각형)에만 배치·이동할 수 있습니다'; }
+      else if (!slotOk(gx, gy)) { ok = false; why = '코너 섹터(1~4번 녹색 정사각형) 2×2 자리에만 배치·이동할 수 있습니다'; }
       else if (G.myUnitsAt.has(gx + ',' + gy)) { ok = false; why = '이미 유닛이 있습니다'; }
       else if (G.buildMode.kind === 'unit' && G.me && G.me.m < G.buildMode.cost) { ok = false; why = '미네랄이 부족합니다'; }
       else if (G.buildMode.kind === 'unit' && G.me && G.me.sup >= G.me.supm) { ok = false; why = '인구수가 가득 찼습니다'; }
@@ -1053,8 +1070,8 @@ const Input = (() => {
     const secH = tileSector(gx, gy);
     const secMsg = secH ? `섹터 ${secH} (${(secCounts()[secH - 1] || 0)}/${secCap()})` : '';
     HUD.hint(ok ? (G.buildMode.kind === 'move'
-      ? `${G.buildMode.name} 재배치 — ${secMsg} 타일로 이동`
-      : `${G.buildMode.name} — ${secMsg}에 배치 (클릭/터치) · 앞줄일수록 확실한 길막`) : why, !ok);
+      ? `${G.buildMode.name} 재배치 — ${secMsg} 2×2 슬롯으로 이동`
+      : `${G.buildMode.name} — ${secMsg} 2×2 슬롯에 배치 (클릭/터치) · 앞줄일수록 확실한 길막`) : why, !ok);
   }
 
   function tap(e) {
@@ -1082,10 +1099,13 @@ const Input = (() => {
     }
     if (zn === null) { G.sel = null; return; }
     const pick = pickTile(w.x, w.y, touch ? 1.35 : 1.0);
-    const gx = pick.gx, gy = pick.gy;
+    const gx0 = pick.gx, gy0 = pick.gy;
+    const gx = gx0 - (((gx0 % 2) + 2) % 2), gy = gy0 - (((gy0 % 2) + 2) % 2);   // 2×2 슬롯 앵커 스냅
     const inb = gx >= 0 && gy >= 0 && gx < MAP_GX && gy < MAP_GY;
+    const slotOk = (x2, y2) => G.buildable && G.buildable[y2] && G.buildable[y2][x2]
+      && G.buildable[y2][x2 + 1] && G.buildable[y2 + 1] && G.buildable[y2 + 1][x2 + 1];
     if (!inb) {
-      const near0 = nearestUnitTile(w.x, w.y, touch ? 1.9 : 1.3);
+      const near0 = nearestUnitTile(w.x, w.y, touch ? 2.4 : 1.5);
       if (near0) { selectUnits([near0.unit.id], e.shiftKey); SFX.play('unit', { key: near0.unit.key }); }
       else G.sel = null;
       return;
@@ -1093,24 +1113,24 @@ const Input = (() => {
 
     // ---- 배치/재배치 모드 (상점에서 유닛 고른 뒤 / 재배치 버튼) ----
     if (G.buildMode && (G.buildMode.kind === 'unit' || G.buildMode.kind === 'move')) {
-      const ok = (x2, y2) => G.buildable && G.buildable[y2] && G.buildable[y2][x2];
       let tx = gx, ty = gy;
-      if (!ok(tx, ty)) {
-        let found = null, bd = 1.7 * 1.7;
-        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      if (!slotOk(tx, ty)) {
+        let found = null, bd = 2.6 * 2.6;
+        for (let dy = -2; dy <= 2; dy += 2) for (let dx = -2; dx <= 2; dx += 2) {
           const x2 = gx + dx, y2 = gy + dy;
-          if (x2 < 0 || y2 < 0 || x2 >= MAP_GX || y2 >= MAP_GY) continue;
-          if (!ok(x2, y2)) continue;
-          const d2 = (w.x - (x2 + 0.5)) ** 2 + (w.y - (y2 + 0.5)) ** 2;
+          if (x2 < 0 || y2 < 0 || x2 + 1 >= MAP_GX || y2 + 1 >= MAP_GY) continue;
+          if (!slotOk(x2, y2)) continue;
+          const d2 = (w.x / 32 - (x2 + 1)) ** 2 + (w.y / 32 - (y2 + 1)) ** 2;
           if (d2 <= bd) { bd = d2; found = { x: x2, y: y2 }; }
         }
         if (found) { tx = found.x; ty = found.y; }
       }
       const atEnt = (tx === MAP.SPAWN[0] && ty === MAP.SPAWN[1]) || (tx === MAP.EXIT[0] && ty === MAP.EXIT[1]);
       if (atEnt) { HUD.toast('입구·코어 바로 위에는 세울 수 없습니다', 'warn'); SFX.play('err'); return; }
-      if (!ok(tx, ty)) {
-        const isFloor = G.walkable && G.walkable[ty] && G.walkable[ty][tx];
-        HUD.toast(isFloor ? '유닛은 1~4번 코너 섹터(녹색 정사각형)에만 배치할 수 있습니다' : '회색 절벽 벽에는 놓을 수 없습니다', 'warn');
+      if (!slotOk(tx, ty)) {
+        const s0 = slotAnchor(gx0, gy0);
+        const isFloor = G.walkable && G.walkable[s0[1]] && G.walkable[s0[1]][s0[0]];
+        HUD.toast(isFloor ? '유닛은 1~4번 코너 섹터(녹색 정사각형) 2×2 자리에만 배치할 수 있습니다' : '회색 절벽 벽에는 놓을 수 없습니다', 'warn');
         SFX.play('err'); return;
       }
       const tSec = tileSector(tx, ty);
@@ -1127,7 +1147,8 @@ const Input = (() => {
       }
       // move
       const selSet = new Set(G.buildMode.ids || []);
-      const occupiedByOther = (G.me && (G.me.units || []).some(u => !selSet.has(u.id) && Math.floor(u.x) === tx && Math.floor(u.y) === ty));
+      const occT = unitAtSlot(tx, ty);
+      const occupiedByOther = !!(occT && !selSet.has(occT.id));
       if (occupiedByOther) { HUD.toast('이미 유닛이 있습니다', 'warn'); SFX.play('err'); return; }
       const mvIds = G.buildMode.ids || [];
       const incoming = movingFromOtherSecs(mvIds, tSec);
@@ -1141,13 +1162,13 @@ const Input = (() => {
       return;
     }
 
-    // ---- 1) 아군 유닛 탭 → 선택 (모바일은 넉넉한 터치 판정 반경) ----
-    //  선택이 있을 때는 '인접한 목적지 칸' 탭이 유닛 자체 탭보다 가까우면 이동/스왑을 우선한다 (인접 칸 터치 보정)
-    let own = nearestUnitTile(w.x, w.y, touch ? 1.75 : 0.95);
+    // ---- 1) 아군 유닛 탭 → 선택 (모바일은 넉넉한 터치 판정 반경 — 2×2 유닛은 1타일 판정 반경 2.4/1.5)
+    //  선택이 있을 때는 '인접한 목적지 슬롯' 탭이 유닛 자체 탭보다 가까우면 이동/스왑을 우선한다 (인접 칸 터치 보정)
+    let own = nearestUnitTile(w.x, w.y, touch ? 2.4 : 1.5);
     if (own && selectedIds().length) {
-      const destOk = G.buildable && G.buildable[gy] && G.buildable[gy][gx]
-        && !(Math.floor(own.unit.x) === gx && Math.floor(own.unit.y) === gy);
-      const dTile = Math.hypot(w.x / 32 - (gx + 0.5), w.y / 32 - (gy + 0.5));
+      const destOk = slotOk(gx, gy)
+        && !(own.gx === gx && own.gy === gy);
+      const dTile = Math.hypot(w.x / 32 - (gx + 1), w.y / 32 - (gy + 1));
       const dUnit = Math.hypot(w.x / 32 - own.unit.x, w.y / 32 - own.unit.y);
       if (destOk && dTile < dUnit) own = null;
     }
@@ -1163,24 +1184,23 @@ const Input = (() => {
       return;
     }
 
-    // ---- 2) 선택된 유닛이 있으면: 적 탭 = 일점사 / 빈 섹터 칸 탭 = 이동 ----
+    // ---- 2) 선택된 유닛이 있으면: 적 탭 = 일점사 / 빈 섹터 슬롯 탭 = 이동 ----
     const ids = selectedIds();
     if (ids.length) {
       const mon = pickMonster(w.x, w.y, touch ? 1.25 : 0.75);
       if (mon) { focusUnits(ids, mon); return; }
-      if (G.buildable && G.buildable[gy] && G.buildable[gy][gx]) {
-        const occ = (G.me && (G.me.units || []).find(u => Math.floor(u.x) === gx && Math.floor(u.y) === gy));
+      if (slotOk(gx, gy)) {
+        const occ = unitAtSlot(gx, gy);
         if (occ && !ids.includes(occ.id) && ids.length === 1) {
-          // 같은 섹터 안 다른 유닛 칸 탭 → 자리 바꾸기 (스왑)
+          // 같은 섹터 안 다른 유닛 슬롯 탭 → 자리 바꾸기(스왑) — 단일 move 명령으로 서버가 맞바꾼다
           const su = (G.me.units || []).find(u => u.id === ids[0]);
-          if (su && tileSector(Math.floor(su.x), Math.floor(su.y)) === tileSector(gx, gy)) {
-            Net.send({ t: 'move', ids: [occ.id], x: Math.floor(su.x), y: Math.floor(su.y) });
-            Net.send({ t: 'move', ids: [ids[0]], x: gx, y: gy });
+          if (su && unitSector(su) === tileSector(gx, gy)) {
+            moveUnitsTo([ids[0]], gx, gy);
             SFX.play('unit', { key: su.key });
             return;
           }
         }
-        if (occ && !ids.includes(occ.id)) { HUD.toast('이미 유닛이 있습니다 — 빈 칸을 탭하세요', 'warn'); SFX.play('err'); return; }
+        if (occ && !ids.includes(occ.id)) { HUD.toast('이미 유닛이 있습니다 — 빈 슬롯을 탭하세요', 'warn'); SFX.play('err'); return; }
         moveUnitsTo(ids, gx, gy); return;
       }
       G.sel = null;      // 벽·입구 주변 등으로 탭 → 선택 해제

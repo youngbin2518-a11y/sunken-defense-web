@@ -17,9 +17,9 @@ function upLvOf(me, k) {
     : k === 'vital' ? (me.vit || 0) : k === 'adrenal' ? (me.ad || 0) : k === 'special' ? (me.spx || 0)
       : k === 'supply' ? (me.supl || 0) : k === 'buff' ? (me.bf || 0) : 0;
 }
-/* 미니맵 3패널 (380×250 캔버스) — ⚔️ 방어 전장(80×56 비율) · 💠 유닛 선택(1|2·3|4) · 🏛️ 업그레이드 건물 */
+/* 미니맵 3패널 (380×250 캔버스) — ⚔️ 방어 전장(76×70 비율) · 💠 유닛 선택(1|2·3|4) · 🏛️ 업그레이드 건물 */
 const MINI_PANELS = {
-  battle:  { x: 6,   y: 24,  w: 204, h: 143 },
+  battle:  { x: 6,   y: 24,  w: 168, h: 155 },
   select:  { x: 216, y: 24,  w: 158, h: 100 },
   upgrade: { x: 216, y: 134, w: 86,  h: 64 },
 };
@@ -43,9 +43,10 @@ const Renderer = (() => {
   let lastBattle = null;      // 마지막 전투 구역 카메라 { x, y, zoom } — 구역 왕복 시 복원
   let fx = [], texts = [], parts = [];
   let hover = { x: -1, y: -1, ok: false };
-  let shake = 0, leakFlash = 0;
+  let leakFlash = 0;          // 화면 흔들림(shake)은 사용자 요청으로 제거 — 피격 시 붉은 테두리(leakFlash)만 유지
   let backdrop = null;
   let userZoomed = false;
+  let camPlaced = false;      // 카메라가 한 번이라도 구역 기준으로 자리 잡았는지 — 해상도 적응 resize 때 보던 화면을 유지한다
 
   function init() {
     cv = document.getElementById('game');
@@ -152,7 +153,7 @@ const Renderer = (() => {
     const span = isMobileLand() ? 29 : 37;
     return Math.max(0.2, cw / (span * 32));
   }
-  const SECTOR_CENTER = { 1: [77.5, 2.5], 2: [2.5, 53.5], 3: [2.5, 27.5], 4: [28.5, 27.5] };
+  const SECTOR_CENTER = { 1: [71.0, 5.0], 2: [5.0, 65.0], 3: [5.0, 35.0], 4: [35.0, 35.0] };
   function sectorCenter(sec) {
     const c = SECTOR_CENTER[sec] || SECTOR_CENTER[4];
     return { x: c[0] * 32, y: c[1] * 32 };
@@ -202,6 +203,7 @@ const Renderer = (() => {
     if (curZone === 'battle' && name !== 'battle') lastBattle = { x: camX, y: camY, zoom: zoomF };
     curZone = name;
     camTween = null;
+    camPlaced = true;
     padT = hudTopInset();
     if (name === 'battle') {
       if (lastBattle && keepZoom !== 'reset') { zoomF = lastBattle.zoom; camX = lastBattle.x; camY = lastBattle.y; }
@@ -228,9 +230,11 @@ const Renderer = (() => {
     padT = hudTopInset();
     camTween = null;
     if (curZone === 'battle') {
-      zoomF = battleDefaultZoom();
+      // 사용자가 확대·축소한 배율과 보던 위치는 유지한다 (적응형 해상도 전환·창 크기 변경 때도 튀지 않게)
+      if (!userZoomed || !camPlaced) zoomF = battleDefaultZoom();
       const h = battleHomeCam();
-      if (!lastBattle) { camX = h.x; camY = h.y; } else { camX = lastBattle.x; camY = lastBattle.y; }
+      if (lastBattle) { camX = lastBattle.x; camY = lastBattle.y; }
+      else if (!camPlaced) { camX = h.x; camY = h.y; camPlaced = true; }
       clampCam();
     } else if (!userZoomed) { zoomF = autoZoom(); focusZone(curZone, true); }
     else clampCam();
@@ -278,7 +282,9 @@ const Renderer = (() => {
     } else {
       lo = fitZoom() * 0.9; hi = Math.max(lo * 3.2, 3.4);
     }
-    zoomF = Math.max(lo, Math.min(hi, zoomF * (delta > 0 ? 0.88 : 1.12)));
+    // 확대/축소 속도 50% 감속 — 기존 대비 절반(×1.06 / ×0.94, delta>0 = 확대 · delta<0 = 축소)
+    // 마우스 휠 방향 반전은 main.js wheel 핸들러에서 delta 부호를 뒤집어 전달한다.
+    zoomF = Math.max(lo, Math.min(hi, zoomF * (delta > 0 ? 1.06 : 0.94)));
     if (zoomF !== before) {
       const k = 1 / before, k2 = 1 / zoomF;
       const wx = camX + (mx - cw / 2) * k, wy = camY + (my - ch / 2) * k;
@@ -337,7 +343,6 @@ const Renderer = (() => {
     }
     if (e.k === 'push') {
       fx.push({ k: 'scan', t: 0, dur: 0.9 });
-      shake = Math.max(shake, 0.24);
       SFX.play('scan');
       return;
     }
@@ -402,7 +407,7 @@ const Renderer = (() => {
       fx.push({ k: 'boom', x: e.x * 32, y: e.y * 32, r: e.r * 32 * (scarab ? 1.15 : 1), t: 0, dur: storm ? 0.55 : 0.4,
         col: storm ? '#7fd6ff' : '#ff9a3c', core: storm ? '#e8fbff' : '#fff2c0' });
       burst(e.x * 32, e.y * 32, storm ? '#7fd6ff' : '#ff8a2c', storm ? 14 : (scarab ? 30 : 18));
-      if (scarab) { shake = Math.max(shake, 0.42); SFX.play('tank'); }
+      if (scarab) { SFX.play('tank'); }
     } else if (e.k === 'die') {
       fx.push({ k: 'death', x: e.x * 32, y: e.y * 32, ti: e.ti, t: 0, dur: 0.68, dir: 1 });
       // 선명한 주황색 폭발/체액 파편
@@ -412,14 +417,14 @@ const Renderer = (() => {
       fx.push({ k: 'flare', x: e.x * 32, y: e.y * 32 - 8, t: 0, dur: 0.26, r: dz.boss || dz.sc ? 46 : 24 });
       if (e.m) texts.push({ k: 'dmg', x: e.x * 32, y: e.y * 32 - 24, txt: '+' + e.m, t: 0, dur: 0.7, col: '#8fd6ff' });
       SFX.play('die', { v: dz.boss ? 1.4 : 1 });
-      if (dz.sc) { shake = Math.max(shake, 0.5); SFX.play('boss'); }
+      if (dz.sc) { SFX.play('boss'); }
     } else if (e.k === 'scan') {
       fx.push({ k: 'scan', t: 0, dur: 1.1 });
       SFX.play('scan');
     } else if (e.k === 'leak') {
       leakFlash = 0.7;
       fx.push({ k: 'leak', x: e.x * 32, y: e.y * 32, t: 0, dur: 0.5, d: e.d });
-      shake = Math.max(shake, 0.5);
+      // 화면 흔들림 없음 — 코어 피격은 붉은 테두리(leakFlash)와 자원 숫자로만 알린다
     } else if (e.k === 'built') {
       fx.push({ k: 'dust', x: e.x * 32, y: e.y * 32 + 6, t: 0, dur: 0.55 });
       SFX.play('build');
@@ -465,12 +470,10 @@ const Renderer = (() => {
     drawSpaceBg(camX, camY);
 
     const z = zoomF;
-    const sx = shake > 0 ? (Math.random() - 0.5) * shake * 10 : 0;
-    const sy = shake > 0 ? (Math.random() - 0.5) * shake * 10 : 0;
-    if (shake > 0) shake = Math.max(0, shake - dt * 1.6);
+    // 전투·폭발·피격시에도 화면 흔들림 없음 — 카메라 좌표는 항상 고정이다 (sx=sy=0)
 
     ctx.save();
-    ctx.translate(cw / 2 + sx, ch / 2 + sy);
+    ctx.translate(cw / 2, ch / 2);
     ctx.scale(z, z);
     ctx.translate(-camX, -camY);
 
@@ -479,7 +482,7 @@ const Renderer = (() => {
     if (window.__prof) window.__prof.last = PF;
     const terrain = ART.terrain();
     if (terrain) {
-      // 큰 전장(108×56 세계)은 화면에 보이는 타일 구간만 잘라 그린다 — 성능 유지
+      // 큰 전장(104×70 세계)은 화면에 보이는 타일 구간만 잘라 그린다 — 성능 유지
       const halfWpx = cw / 2 / z, halfHpx = ch / 2 / z;
       const tx0 = Math.max(0, Math.floor((camX - halfWpx - 64) / 32) * 32);
       const ty0 = Math.max(0, Math.floor((camY - halfHpx - 96) / 32) * 32);
@@ -526,9 +529,10 @@ const Renderer = (() => {
     // 타일이 작은 화면(모바일 가로)에서 대형 유닛이 이웃 타일·아군을 가리지 않도록 상한을 둔다
     const tilePx = 32 * z;
     const tileCap = Math.max(18, tilePx);
-    // 23라운드 대물량 개편: 유닛을 1.4배 크게 보이게 하되 (타일 기준 상한) 서로 완전히 뭉개지지 않게 조절
-    const capMon = (big) => (big ? 3.40 : 2.45) * tileCap;
-    const capAlly = (big) => (big ? 3.00 : 2.20) * tileCap;
+    // 10×10 섹터·2×2 유닛(4칸) 개편: 아군이 2×2 타일을 꽉 채우고, 적도 10칸 통로에서 작아 보이지 않게
+    // 타일 기준 상한을 키운다 (아군 일반 3.2타일 · 대형 4.2타일 / 적 일반 3.0타일 · 대형 4.4타일)
+    const capMon = (big) => (big ? 4.40 : 3.00) * tileCap;
+    const capAlly = (big) => (big ? 4.20 : 3.20) * tileCap;
     // 아군 유닛 (단일 전장 어디에든 배치·길막)
     const allies = me ? (me.units || []) : [];
     allies.sort((a, b) => a.y - b.y);
@@ -539,21 +543,21 @@ const Renderer = (() => {
       const ux = u.x * 32, uy = u.y * 32;
       if (ux < vL || ux > vR || uy < vT || uy > vB) continue;
       const rc = u.shotT ? Math.max(0, 1 - (nowMs - u.shotT) / 170) : 0;
-      // 발밑의 옅은 모래빛 링 — 아군 위치 표시
+      // 발밑의 옅은 모래빛 링 — 2×2 슬롯(64px) 발자국에 맞춘 아군 위치 표시
       ctx.save();
-      ctx.strokeStyle = 'rgba(255,226,160,0.45)'; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.ellipse(ux, uy + 3.5, 10.5, 4.6, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,226,160,0.45)'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.ellipse(ux, uy + 6, 18, 7.5, 0, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
       const abox = ART.allySize(u.key);
       const acap = capAlly(abox > 70);
       const aboxDrawn = abox > acap ? acap : abox;
       ART.drawAlly(ctx, u.key, ux, uy, t, u.aim, rc, abox > acap ? acap / abox : 1);
-      // 아군 체력바 — 길막 유닛이 얼마나 버티는지 한눈에 (커진 스프라이트 위에 붙게)
+      // 아군 체력바 — 2×2 유닛 위에 붙게 넓게
       if (u.hp != null && u.hp < 0.999) {
-        const bw = 22, by = uy - Math.max(26, aboxDrawn * 0.62);
-        ctx.fillStyle = 'rgba(0,0,0,0.72)'; ctx.fillRect(ux - bw / 2 - 0.5, by - 0.5, bw + 1, 4);
+        const bw = 40, by = uy - Math.max(36, aboxDrawn * 0.62);
+        ctx.fillStyle = 'rgba(0,0,0,0.72)'; ctx.fillRect(ux - bw / 2 - 0.5, by - 0.5, bw + 1, 5.5);
         ctx.fillStyle = u.hp > 0.5 ? '#6ff58f' : u.hp > 0.25 ? '#ffd76a' : '#ff7a6a';
-        ctx.fillRect(ux - bw / 2, by, bw * Math.max(0, Math.min(1, u.hp)), 3);
+        ctx.fillRect(ux - bw / 2, by, bw * Math.max(0, Math.min(1, u.hp)), 4.5);
       }
       if (selIds && selIds.has(u.id)) drawSelection(u, t, 'unit');
     }
@@ -566,7 +570,7 @@ const Renderer = (() => {
     for (const m of ms) {
       const mwx = (m.dispX != null ? m.dispX : SPAWN_PT[0]) * 32;
       const mwy = (m.dispY != null ? m.dispY : SPAWN_PT[1]) * 32;
-      if (mwx < vL || mwx > vR || mwy < vT || mwy > vB) continue;
+      if (mwx < 0 || mwx < vL || mwx > vR || mwy < vT || mwy > vB) continue;   // 입구 밖(맵 바깥) 대기 행렬은 그리지 않는다
       const dirX = (m.faceX || 0) < -0.01 ? -1 : 1;
       const phase = (m.ph || 0) + (m.id || 0) * 0.37;
       const barHp = (many && !(m.sc > 1.05)) ? 1 : m.hp;
@@ -653,7 +657,9 @@ const Renderer = (() => {
     ctx.restore();
   }
 
-  /** 선택 유닛이 속한 섹터의 이동 가능 칸(빈 칸 = 초록 / 같은 섹터 다른 유닛 = 주황 ⇄ 스왑) 계산 — 렌더·입력·테스트 공용 */
+  /** 선택 유닛이 속한 섹터의 이동 가능 2×2 슬롯(빈 슬롯 = 초록 / 다른 유닛 슬롯 = 주황 ⇄ 스왑) 계산 — 렌더·입력·테스트 공용
+   *  유닛 1기 = 2×2 타일(4칸) · 슬롯 앵커 = 짝수 정렬 좌표 · 유닛 중심 = (ax+1, ay+1) */
+  function slotOfUnit(u) { return [Math.round(u.x) - 1, Math.round(u.y) - 1]; }
   function moveHintInfo(state) {
     const me = state.me;
     const ids = (state.sel && state.sel.kind === 'unit') ? (state.sel.ids || []) : [];
@@ -666,20 +672,22 @@ const Renderer = (() => {
     if (!selUnits.length) return null;
     const secs = new Set();
     for (const u of selUnits) {
-      const gx = Math.floor(u.x), gy = Math.floor(u.y);
-      const sc = (smap[gy] && smap[gy][gx]) || 0;
+      const s = slotOfUnit(u);
+      const sc = (smap[s[1]] && smap[s[1]][s[0]]) || 0;
       if (sc >= 1 && sc <= 4) secs.add(sc);
     }
     if (!secs.size) return null;
     const occ = new Map();
-    for (const u of units) occ.set(Math.floor(u.x) + ',' + Math.floor(u.y), u);
-    const meSec = me.sec || [0, 0, 0, 0];
+    for (const u of units) { const s = slotOfUnit(u); occ.set(s[0] + ',' + s[1], u); }
     const tiles = [];
-    for (let y = 0; y < MAP.GY; y++) {
+    for (let y = 0; y < MAP.GY; y += 2) {
       const brows = buildable[y], srow = smap[y];
       if (!brows || !srow) continue;
-      for (let x = 0; x < MAP.GX; x++) {
-        if (!brows[x]) continue;
+      const brows1 = buildable[y + 1];
+      if (!brows1) continue;
+      for (let x = 0; x < MAP.GX; x += 2) {
+        // 2×2 슬롯 네 타일이 모두 배치 가능한 섹터 안일 때만
+        if (!brows[x] || !brows[x + 1] || !brows1[x] || !brows1[x + 1]) continue;
         const sec = srow[x] || 0;
         if (!secs.has(sec)) continue;
         const owner = occ.get(x + ',' + y);
@@ -692,73 +700,73 @@ const Renderer = (() => {
         tiles.push({ x, y, sec, kind: 'empty' });
       }
     }
-    return { secs: [...secs], tiles, selIds: ids.slice() };
+    return { secs: [...secs], tiles, selIds: ids.slice(), slot: 2 };
   }
 
-  /** 선택 유닛 이동 칸 하이라이트 — 유닛 아래에 깔리도록 아군/적 그리기 전에 호출 */
+  /** 선택 유닛 이동 슬롯 하이라이트 — 2×2 타일(64px) 크기로 — 아군/적 그리기 전에 호출 */
   function drawMoveHints(state, t) {
     const info = moveHintInfo(state);
     if (!info) return;
     const pulse = 0.72 + 0.28 * Math.sin(t * 4.2);
     ctx.save();
     for (const tl of info.tiles) {
-      const px = tl.x * 32, py = tl.y * 32;
+      const px = tl.x * 32, py = tl.y * 32, S = 64;
       if (tl.kind === 'empty') {
-        ctx.fillStyle = `rgba(110,255,170,${0.16 + 0.12 * pulse})`;
-        ctx.fillRect(px + 2, py + 2, 28, 28);
+        ctx.fillStyle = `rgba(110,255,170,${0.14 + 0.10 * pulse})`;
+        ctx.fillRect(px + 2, py + 2, S - 4, S - 4);
         ctx.strokeStyle = `rgba(150,255,200,${0.72 + 0.25 * pulse})`;
-        ctx.lineWidth = 1.8;
-        ctx.strokeRect(px + 2.5, py + 2.5, 27, 27);
-        // 네 모서리 브래킷 — 터치 목적지가 한눈에 들어오게
-        const c = 6;
-        ctx.strokeStyle = 'rgba(220,255,235,0.95)'; ctx.lineWidth = 2.4; ctx.lineCap = 'square';
+        ctx.lineWidth = 2.4;
+        ctx.strokeRect(px + 3, py + 3, S - 6, S - 6);
+        // 네 모서리 브래킷 — 2×2 슬롯 목적지가 한눈에 들어오게
+        const c = 11;
+        ctx.strokeStyle = 'rgba(220,255,235,0.95)'; ctx.lineWidth = 3.4; ctx.lineCap = 'square';
         for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
-          const cx = px + (dx > 0 ? 4 : 28), cy = py + (dy > 0 ? 4 : 28);
+          const cx = px + (dx > 0 ? 5 : S - 5), cy = py + (dy > 0 ? 5 : S - 5);
           ctx.beginPath(); ctx.moveTo(cx + dx * c, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy + dy * c); ctx.stroke();
         }
         // 가운데 목적지 점
         ctx.fillStyle = 'rgba(210,255,225,0.85)';
-        ctx.beginPath(); ctx.arc(px + 16, py + 16, 2.6, 0, TAU); ctx.fill();
+        ctx.beginPath(); ctx.arc(px + S / 2, py + S / 2, 4.2, 0, TAU); ctx.fill();
       } else if (tl.kind === 'swap') {
         ctx.fillStyle = `rgba(255,200,90,${0.13 + 0.10 * pulse})`;
-        ctx.fillRect(px + 2, py + 2, 28, 28);
+        ctx.fillRect(px + 2, py + 2, S - 4, S - 4);
         ctx.strokeStyle = `rgba(255,214,120,${0.70 + 0.25 * pulse})`;
-        ctx.lineWidth = 1.8; ctx.setLineDash([5, 3]);
-        ctx.strokeRect(px + 2.5, py + 2.5, 27, 27);
+        ctx.lineWidth = 2.4; ctx.setLineDash([7, 4]);
+        ctx.strokeRect(px + 3, py + 3, S - 6, S - 6);
         ctx.setLineDash([]);
         ctx.fillStyle = 'rgba(255,236,180,0.95)';
-        ctx.font = "900 15px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
+        ctx.font = "900 28px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText('⇄', px + 16, py + 17);
+        ctx.fillText('⇄', px + S / 2, py + S / 2 + 1);
       }
     }
     ctx.restore();
   }
 
-  /** 드래그 앤 드롭 중 — 손가락 위치의 목적지 타일·드래그 선·유령 표시 */
+  /** 드래그 앤 드롭 중 — 손가락 위치의 목적지 2×2 슬롯·드래그 선·유령 표시 */
   function drawDragDrop(state, t) {
     const d = state.dragUnit;
     if (!d || d.gx == null || d.gy == null) return;
-    const px = d.gx * 32, py = d.gy * 32;
+    const px = d.gx * 32, py = d.gy * 32, S = 64;
     ctx.save();
     // 시작 유닛 → 손가락 추적선
     ctx.strokeStyle = d.ok ? 'rgba(140,255,190,0.75)' : 'rgba(255,120,110,0.8)';
-    ctx.lineWidth = 2; ctx.setLineDash([7, 6]); ctx.lineDashOffset = -(t * 40) % 13;
+    ctx.lineWidth = 2.4; ctx.setLineDash([8, 7]); ctx.lineDashOffset = -(t * 40) % 15;
     ctx.beginPath();
-    ctx.moveTo((d.sx + 0.5) * 32, (d.sy + 0.5) * 32);
-    ctx.lineTo(d.wx != null ? d.wx : px + 16, d.wy != null ? d.wy : py + 16);
+    ctx.moveTo((d.sx + 1) * 32, (d.sy + 1) * 32);
+    ctx.lineTo(d.wx != null ? d.wx : px + S / 2, d.wy != null ? d.wy : py + S / 2);
     ctx.stroke();
     ctx.setLineDash([]);
-    // 목적지 타일 강조
+    // 목적지 슬롯(2×2) 강조
     ctx.fillStyle = d.ok ? 'rgba(80,255,170,0.30)' : 'rgba(255,70,90,0.28)';
-    ctx.fillRect(px + 1, py + 1, 30, 30);
+    ctx.fillRect(px + 1, py + 1, S - 2, S - 2);
     ctx.strokeStyle = d.ok ? '#9dffd0' : '#ff8578';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(px + 1.5, py + 1.5, 29, 29);
+    ctx.lineWidth = 3.4;
+    ctx.strokeRect(px + 2, py + 2, S - 4, S - 4);
     // 유령 아이콘 (끌고 있는 유닛)
     if (d.key) {
       ctx.globalAlpha = 0.72;
-      ART.drawAlly(ctx, d.key, d.wx != null ? d.wx : px + 16, d.wy != null ? d.wy : py + 16, t, -1.2);
+      ART.drawAlly(ctx, d.key, d.wx != null ? d.wx : px + S / 2, d.wy != null ? d.wy : py + S / 2, t, -1.2);
     }
     ctx.restore();
   }
@@ -777,50 +785,51 @@ const Renderer = (() => {
     if (kind === 'move' && state.me) {
       const ids = new Set(state.buildMode.ids || []);
       for (const u of (state.me.units || [])) {
-        if (ids.has(u.id) && smap) fromSecs.add(smap[Math.floor(u.y)][Math.floor(u.x)]);
+        if (ids.has(u.id) && smap) { const s = slotOfUnit(u); fromSecs.add(smap[s[1]][s[0]]); }
       }
     }
     if (mask) {
-      for (let y = 0; y < MAP.GY; y++) {
-        for (let x = 0; x < MAP.GX; x++) {
-          if (!mask[y] || !mask[y][x]) continue;
+      for (let y = 0; y < MAP.GY; y += 2) {
+        const row0 = mask[y], row1 = mask[y + 1];
+        if (!row0 || !row1) continue;
+        for (let x = 0; x < MAP.GX; x += 2) {
+          if (!row0[x] || !row0[x + 1] || !row1[x] || !row1[x + 1]) continue;
           if (state.myUnitsAt && state.myUnitsAt.has(x + ',' + y)) continue;
-          const px = x * 32, py = y * 32;
+          const px = x * 32, py = y * 32, S = 64;
           const sec = smap ? smap[y][x] : 0;
           const full = sec > 0 && secCnt[sec - 1] >= secCap && !(kind === 'move' && fromSecs.has(sec));
           const sel = sec === selSec;
-          // 코너 섹터 배치 그리드 (올리브그린) — 선택한 섹터는 밝게, 다른 섹터는 은은하게, 가득 찬 섹터는 붉게
+          // 코너 섹터 2×2 슬롯 배치 그리드 (올리브그린) — 선택한 섹터는 밝게, 다른 섹터는 은은하게, 가득 찬 섹터는 붉게
           if (full) {
             ctx.fillStyle = `rgba(255,70,80,${0.10 + 0.05 * pulse})`;
-            ctx.fillRect(px + 1.5, py + 1.5, 29, 29);
+            ctx.fillRect(px + 2, py + 2, S - 4, S - 4);
             ctx.strokeStyle = 'rgba(255,110,110,0.50)';
-            ctx.lineWidth = 1;
-            ctx.strokeRect(px + 2, py + 2, 28, 28);
-            // 가득 참 표시 — 엑스
-            ctx.strokeStyle = 'rgba(255,120,120,0.55)'; ctx.lineWidth = 1.4;
-            ctx.beginPath(); ctx.moveTo(px + 10, py + 10); ctx.lineTo(px + 22, py + 22);
-            ctx.moveTo(px + 22, py + 10); ctx.lineTo(px + 10, py + 22); ctx.stroke();
+            ctx.lineWidth = 1.4;
+            ctx.strokeRect(px + 3, py + 3, S - 6, S - 6);
+            ctx.strokeStyle = 'rgba(255,120,120,0.55)'; ctx.lineWidth = 1.6;
+            ctx.beginPath(); ctx.moveTo(px + 20, py + 20); ctx.lineTo(px + 44, py + 44);
+            ctx.moveTo(px + 44, py + 20); ctx.lineTo(px + 20, py + 44); ctx.stroke();
             continue;
           }
           ctx.fillStyle = sel ? `rgba(198,232,120,${0.20 * pulse + 0.08})` : `rgba(176,214,120,${0.07 * pulse + 0.035})`;
-          ctx.fillRect(px + 1.5, py + 1.5, 29, 29);
+          ctx.fillRect(px + 2, py + 2, S - 4, S - 4);
           ctx.strokeStyle = sel ? `rgba(206,240,140,${0.66 * pulse + 0.24})` : `rgba(190,226,140,${0.30 * pulse + 0.13})`;
-          ctx.lineWidth = sel ? 1.4 : 1;
-          ctx.strokeRect(px + 2, py + 2, 28, 28);
+          ctx.lineWidth = sel ? 1.8 : 1.2;
+          ctx.strokeRect(px + 3, py + 3, S - 6, S - 6);
           ctx.strokeStyle = sel ? 'rgba(230,250,180,0.95)' : 'rgba(214,240,165,0.55)';
-          ctx.lineWidth = sel ? 1.8 : 1.4; ctx.lineCap = 'butt';
-          const c = 5;
+          ctx.lineWidth = sel ? 2.2 : 1.6; ctx.lineCap = 'butt';
+          const c = 9;
           for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
-            const cx = px + (dx > 0 ? 3.5 : 28.5), cy = py + (dy > 0 ? 3.5 : 28.5);
+            const cx = px + (dx > 0 ? 5 : S - 5), cy = py + (dy > 0 ? 5 : S - 5);
             ctx.beginPath(); ctx.moveTo(cx + dx * c, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy + dy * c); ctx.stroke();
           }
-          // 선택 섹터 타일에는 섹터 번호를 옅게 표시
+          // 선택 섹터 슬롯에는 섹터 번호를 옅게 표시
           if (sel && sec > 0) {
             ctx.save();
             ctx.fillStyle = 'rgba(226,246,178,0.55)';
-            ctx.font = "800 15px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
+            ctx.font = "800 22px 'Malgun Gothic','Segoe UI',Arial,sans-serif";
             ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-            ctx.fillText(String(sec), px + 16, py + 16);
+            ctx.fillText(String(sec), px + S / 2, py + S / 2);
             ctx.restore();
           }
         }
@@ -828,22 +837,22 @@ const Renderer = (() => {
     }
     if (hover.x >= 0) {
       const ok = hover.ok;
-      const px = hover.x * 32, py = hover.y * 32;
+      const px = hover.x * 32, py = hover.y * 32, S = 64;
       ctx.fillStyle = ok ? 'rgba(80,255,190,0.34)' : 'rgba(255,70,90,0.34)';
-      ctx.fillRect(px + 1, py + 1, 30, 30);
+      ctx.fillRect(px + 1, py + 1, S - 2, S - 2);
       ctx.strokeStyle = ok ? '#8dffcf' : '#ff8578';
-      ctx.lineWidth = 2.4;
-      ctx.strokeRect(px + 1.5, py + 1.5, 29, 29);
+      ctx.lineWidth = 3;
+      ctx.strokeRect(px + 2, py + 2, S - 4, S - 4);
       if (ok) {
         ctx.fillStyle = 'rgba(220,255,245,0.9)';
-        ctx.beginPath(); ctx.arc(px + 16, py + 16, 2.4, 0, 7); ctx.fill();
+        ctx.beginPath(); ctx.arc(px + S / 2, py + S / 2, 3.4, 0, 7); ctx.fill();
       }
     }
     ctx.restore();
   }
 
   function drawGhost(state, t) {
-    const x = hover.x * 32 + 16, y = hover.y * 32 + 16;
+    const x = hover.x * 32 + 32, y = hover.y * 32 + 32;   // 2×2 슬롯 중심
     ctx.save();
     ctx.globalAlpha = 0.72;
     if (state.buildMode.kind === 'unit' || state.buildMode.kind === 'move') {
@@ -870,8 +879,8 @@ const Renderer = (() => {
     ctx.lineWidth = 1.4;
     const ringR = tw.range || 3.4;
     ctx.beginPath(); ctx.arc(x, y, ringR * 32, 0, 7); ctx.fill(); ctx.stroke();
-    const s = 20, o2 = 5;
-    ctx.strokeStyle = '#7dffc0'; ctx.lineWidth = 2.4;
+    const s = 34, o2 = 9;   // 2×2 슬롯(64px)을 감싸는 선택 브래킷
+    ctx.strokeStyle = '#7dffc0'; ctx.lineWidth = 3.4;
     for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
       ctx.beginPath();
       ctx.moveTo(x + dx * s, y + dy * s - dy * o2);
@@ -1188,7 +1197,7 @@ const Renderer = (() => {
     }
   }
 
-  /** 미니맵 — 3개 구역 패널(⚔️ 방어 전장 80×56 / 💠 유닛 선택 1|2·3|4 / 🏛️ 업그레이드 건물) + 현재 카메라 뷰포트 프레임 */
+  /** 미니맵 — 3개 구역 패널(⚔️ 방어 전장 76×70 / 💠 유닛 선택 1|2·3|4 / 🏛️ 업그레이드 건물) + 현재 카메라 뷰포트 프레임 */
   function drawMinimap(state) {
     const mc = document.getElementById('minimap');
     if (!mc) return;
@@ -1380,7 +1389,9 @@ const Renderer = (() => {
   }
 
   function putHover(wx, wy) {
-    const gx = Math.floor(wx / 32), gy = Math.floor(wy / 32);
+    // 2×2 유닛 슬롯(짝수 정렬 앵커)로 스냅 — 슬롯의 어느 타일을 가리켜도 같은 슬롯
+    let gx = Math.floor(wx / 32), gy = Math.floor(wy / 32);
+    gx -= gx & 1; gy -= gy & 1;
     hover.x = gx; hover.y = gy;
     return { gx, gy };
   }
@@ -1399,7 +1410,8 @@ const Renderer = (() => {
     get camX() { return camX; }, set camX(v) { camX = v; clampCam(); },
     get camY() { return camY; }, set camY(v) { camY = v; clampCam(); },
     get tweening() { return !!camTween; },
-    addShake(v) { shake = Math.max(shake, v); },
+    addShake(v) { /* 화면 흔들림 제거 — 호출은 받아도 카메라에 아무 변화 없음 */ },
+    shake: () => 0,
     flashLeak(v) { leakFlash = Math.max(leakFlash, v); },
     zoom: () => zoomF,
   };
