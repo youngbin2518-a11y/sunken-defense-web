@@ -1,13 +1,17 @@
-"""개인 물량막기 5.0 밸런스 검증 봇 — 「4회 비콘 편성 + 업그레이드」만으로 Round 1 ~ Final 15 완주 확인.
+"""개인 물량막기 5.0 밸런스 검증 봇 — 「대물량(1,800기+) · 고난이도 · 정비 시간 추가 뽑기」 개편판.
 
-5.0 규칙:
-  · 무한 소환(뽑기·상점) 없음 — 1구역→2구역→3구역→4구역 순서로 각 구역의 유닛 세트 1개를 골라
-    총 4회 편성(20기)을 완성한다.
-  · 자원은 전투 보상(킬·라운드 돌파)으로만 얻고, 업그레이드 건물 구역 4동(8종 업글)에서만 쓴다.
-  · 전사한 병력은 라운드 돌파 시 복귀한다.
+두 가지 전략을 검증한다:
+  · smart — ① 1→2→3→4 비콘 편성(20기) ② 각 코너 섹터 앞줄에 탱커를 세우는 길막 배치
+            ③ 전투 보상 업그레이드(공격력→특수→화력→공속→체력→방어→보급)
+            ④ 라운드 돌파 후 정비 시간에 인구수 확장 + 추가 뽑기(최대 45기)
+            → Round 1 ~ Final 15 클리어 가능
+  · lazy  — 20기 자동 배치 그대로 방치(업글·추가 뽑기·재배치 없음)
+            → 중반 이전에 생명 건물이 무너진다
 
-실행: python3 tests/balance.py [seed...]
+실행: python3 tests/balance.py [seed...] [--lazy] [-v]
+  기본: 5개 편성 × seed 0,1,2 = 15판 smart + 5편성 seed 0 lazy
 """
+import math
 import os
 import random
 import sys
@@ -15,7 +19,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import sim
 
-# 검증용 편성(구역별 세트 인덱스) — 서로 다른 색깔의 4가지 조합
+# 검증용 편성(구역별 세트 인덱스) — 서로 다른 색깔의 5가지 조합
 FORMATIONS = {
     "A_질럿기계화스톰": (1, 1, 1, 0),   # 질럿 선봉대 · 기계화 소대 · 시즈 포격대 · 스톰 성소
     "C_벌쳐다크리버영웅": (3, 2, 2, 2),   # 벌쳐 기동대 · 다크 기습조 · 리버 포격대 · 지휘관 결전조
@@ -25,26 +29,98 @@ FORMATIONS = {
 }
 DEFAULT_FORMATION = "A_질럿기계화스톰"
 
-# 업그레이드 우선순위 — 화력(공격·특수·화력·공속)을 먼저, 그 다음 생존(방어·체력·보급), 마지막 인구
-UPG_ORDER = ("weapon", "special", "crit", "adrenal", "vital", "armor", "buff", "supply")
+# 업그레이드 우선순위 — 화력(공격·특수·화력·공속)을 먼저, 그 다음 생존(체력·방어·보급)
+# (인구수 확장·추가 뽑기는 별도로 정비 시간마다 먼저 챙긴다)
+UPG_ORDER = ("weapon", "special", "crit", "adrenal", "vital", "armor", "buff")
 
 
-def _spend(p):
-    """정비 시간: 전투 보상 자원으로 업그레이드 건물의 업글을 산다."""
-    tries = 0
-    while tries < 200:
-        tries += 1
+# ---------------------------------------------------------------------------
+# 길막 배치 — 섹터마다 진행 방향 맨 앞의 '길을 막는' 타일 3칸에 가장 단단한 유닛을 세운다
+# ---------------------------------------------------------------------------
+def _blocking_tiles(sec):
+    out = []
+    for (gx, gy) in sim.SECTOR_TILES[sec]:
+        cx, cy = gx + 0.5, gy + 0.5
+        d = min(math.hypot(cx - sim.CL_PTS[i][0], cy - sim.CL_PTS[i][1]) for i in range(sim.CL_N))
+        if d <= sim.BLOCK_R:
+            out.append((sim.TILE_S[(gx, gy)], gx, gy))
+    return out
+
+
+def _front_wall(sec):
+    bl = sorted(_blocking_tiles(sec))
+    if not bl:
+        return []
+    mn = bl[0][0]
+    return [(gx, gy) for s, gx, gy in bl if s <= mn + 0.75][:3]
+
+
+FRONT_WALL = {sec: _front_wall(sec) for sec in (1, 2, 3, 4)}
+
+
+def _front_score(u):
+    """앞줄 탱커 점수 — 체력·방어력이 높고 사거리가 짧은 유닛을 앞에 세운다."""
+    spec = sim.SHOP[sim.SIDX[u.key]]
+    hp = spec["hp"] * sim.ALLY_HP_MUL
+    return hp * (1 + 0.18 * spec.get("armor", 0)) - spec.get("range", 3) * 14
+
+
+def arrange_wall(p, g):
+    """섹터 앞줄 3칸에 탱커를 세우고, 밀려난 유닛은 섹터 안 빈 타일로 보낸다 (정비 시간 재배치)."""
+    for sec in (1, 2, 3, 4):
+        units = [u for u in p.units.values() if sim.sector_of(int(u.x), int(u.y)) == sec]
+        if not units:
+            continue
+        units.sort(key=_front_score, reverse=True)
+        for i, (tx, ty) in enumerate(FRONT_WALL[sec]):
+            if i >= len(units):
+                break
+            u = units[i]
+            if int(u.x) == tx and int(u.y) == ty:
+                continue
+            other = p.unit_at(tx, ty)
+            if other is not None and other.id != u.id:
+                free = [t for t in sim.SECTOR_TILES[sec] if not p.unit_at(*t)]
+                if not free:
+                    continue
+                g.cmd(p, {"t": "move", "ids": [other.id], "x": free[0][0], "y": free[0][1]})
+            g.cmd(p, {"t": "move", "ids": [u.id], "x": tx, "y": ty})
+
+
+# ---------------------------------------------------------------------------
+# 정비 시간 소비 — 인구수 확장 · 추가 뽑기 · 업그레이드
+# ---------------------------------------------------------------------------
+def unit_cap_for(p):
+    """라운드마다 최대 2기씩 추가 뽑기 — Round 시작 전 최대 20 + 2×(진행 라운드-1), 최대 45기."""
+    return min(sim.SUPPLY_MAX, 20 + 2 * max(0, p.stage - 1))
+
+
+def spend_smart(p, g):
+    """정비 시간: 길막 배치 → (인구수 확장·추가 뽑기) → 업그레이드 우선순위 구매."""
+    arrange_wall(p, g)
+    for _ in range(40):
+        used, cap = p.supply_used(), p.supply_cap()
+        ucap = unit_cap_for(p)
+        # 인구가 가득 찼고 더 뽑을 예정이면 인구수 확장(+5)
+        if used >= cap and used < ucap and p.supply < p.UPG_MAX["supply"]:
+            if p.minerals >= p.up_cost("supply") and p.global_up("supply") is None:
+                arrange_wall(p, g)
+                continue
+        # 추가 뽑기 (정비 시간 · 대상 섹터는 남은 인구 순환)
+        if used < cap and used < ucap and p.minerals >= sim.GACHA_COST:
+            err = g.cmd(p, {"t": "gacha", "sector": (used % 4) + 1})
+            if err is None:
+                continue
         bought = False
         for k in UPG_ORDER:
             if p.up_lv(k) >= p.UPG_MAX[k]:
                 continue
-            c = p.up_cost(k)
-            if p.minerals >= c:
-                if p.global_up(k) is None:
-                    bought = True
-                    break   # 한 단계 사고 우선순위 처음부터 다시
+            if p.minerals >= p.up_cost(k) and p.global_up(k) is None:
+                bought = True
+                break
         if not bought:
             break
+    arrange_wall(p, g)
 
 
 def pick_formation(p, g, form):
@@ -54,20 +130,23 @@ def pick_formation(p, g, form):
             raise RuntimeError("pick 실패: %s" % err)
 
 
-def run_seed(seed, form=DEFAULT_FORMATION, verbose=False):
+def run_seed(seed, form=DEFAULT_FORMATION, verbose=False, strategy="smart"):
+    """한 판 시뮬레이션. strategy='smart' | 'lazy'."""
     random.seed(seed)
-    f = FORMOD = FORMATIONS[form] if isinstance(form, str) else tuple(form)
+    f = FORMATIONS[form] if isinstance(form, str) else tuple(form)
     g = sim.Game(board_path=":memory:")
     p, _ = g.join("봇", "terran", 0, "tk-%d" % seed)
     g.new_run(p, 1)
     pick_formation(p, g, f)
+    smart = strategy == "smart"
     for stage in range(1, sim.WAVE_MAX + 1):
-        _spend(p)
+        if smart:
+            spend_smart(p, g)
         before = len(p.units)
         err = g.cmd(p, {"t": "start"})
         if err:
             raise RuntimeError("start 실패: %s" % err)
-        for _ in range(20000):
+        for _ in range(40000):
             g.tick(0.05)
             if p.over or (p.ready and not p.wave_active):
                 break
@@ -85,21 +164,41 @@ if __name__ == "__main__":
     args = [a for a in sys.argv[1:]]
     verbose = "-v" in args
     args = [a for a in args if a != "-v"]
+    want_lazy = "--lazy" in args
+    args = [a for a in args if a != "--lazy"]
     forms = [a for a in args if not a.isdigit()] or list(FORMATIONS.keys())
-    seeds = [int(a) for a in args if a.isdigit()] or [0, 1, 2, 3, 4]
+    seeds = [int(a) for a in args if a.isdigit()] or [0, 1, 2]
+    ok = True
+
+    # 1) lazy — 20기 방치(업글·추가 뽑기·재배치 없음): 중반 이전 패배
+    lazy_seeds = [seeds[0]]
+    for fm in forms:
+        for sd in lazy_seeds:
+            p = run_seed(sd, fm, verbose=verbose, strategy="lazy")
+            died_round = p.cleared + 1
+            print("LAZY %s seed %d — Round %d/%d 패배 · 생명 %.0f · 유닛 %d · 킬 %d" % (
+                fm, sd, died_round, sim.WAVE_MAX, p.lives, len(p.units), p.kills))
+            if p.victory or p.cleared >= 10:
+                ok = False
+                print("   !! 방치했는데 Round %d 까지 버텼습니다 — 난이도 상향 필요" % p.cleared)
+            elif fm == DEFAULT_FORMATION and p.cleared > sim.WAVE_MAX // 2 - 1:
+                ok = False
+                print("   !! 대표 편성이 중반(Round 8) 이전에 패배해야 합니다 (현재 Round %d 패배)" % died_round)
+
+    # 2) smart — 길막 배치 + 업글 + 정비 시간 추가 뽑기: Final 15 클리어
     total_w = total_n = 0
     for fm in forms:
         wins = 0
         for sd in seeds:
-            p = run_seed(sd, fm, verbose=verbose)
+            p = run_seed(sd, fm, verbose=verbose, strategy="smart")
             if p.victory:
                 wins += 1
-            print("%s seed %d — Round %2d/%d · 생명 %4.0f/%.0f · 유닛 %2d/%d · 공격 %2d/특수 %d/화력 %d/공속 %d/체력 %d/방어 %d/보급 %d/인구 %d · %s" % (
+            print("SMART %s seed %d — Round %2d/%d · 생명 %4.0f/%.0f · 유닛 %2d/%d · 공격 %2d/특수 %d/화력 %d/공속 %d/체력 %d/방어 %d/보급 %d/인구 %d · %s" % (
                 fm, sd, p.cleared, sim.WAVE_MAX, p.lives, sim.BASE_HP, len(p.units), p.supply_cap(),
                 p.weapon, p.special, p.crit, p.adrenal, p.vital, p.armor_lv, p.buff, p.supply,
                 "승리" if p.victory else "패배"))
         print("== %s: 승리 %d / %d" % (fm, wins, len(seeds)))
         total_w += wins
         total_n += len(seeds)
-    print("전체 승리 %d / %d" % (total_w, total_n))
-    sys.exit(0 if total_w == total_n else 1)
+    print("전체 승리 %d / %d (lazy 검증 %s)" % (total_w, total_n, "통과" if ok else "실패"))
+    sys.exit(0 if (ok and total_w == total_n) else 1)

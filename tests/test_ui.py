@@ -10,7 +10,9 @@
   - 💠 유닛 선택 구역: 1|2/3|4 초록 패드 + 파란 비콘 16개(구역별 4세트 × 5기) · 1→2→3→4 순서 강제 · 중복/순서 위반 거부
   - 비콘 클릭(캔버스) / 커맨드 카드 세트 클릭으로 4회 편성 → 20기·섹터 5/5/5/5 배치 · 편성 완료 후 5번째 선택 거부
   - 🏛️ 업그레이드 건물 구역: 건물 4동(테란 아머리·에볼루션 챔버·사이언스 퍼실리티·프로토스 코어·파일런) 클릭 → 커맨드 카드 2종 업글 + 뒤로
-  - 전투 보상 자원으로 업글 구매(비용 차감·레벨 상승) · 무한 소환(뽑기/상점) 없음
+  - 전투 보상 자원으로 업글 구매(비용 차감·레벨 상승) · 상점 소환 없음
+  - 🎲 정비 시간 추가 뽑기: Round 1 돌파 후~다음 라운드 시작 전 · 섹터 선택(비콘/🎯 대상 카드/구역 칩) · 미네랄 120 ·
+       인구 부족 안내 → 인구수 확장(+5) → 추가 뽑기 성공 · 전투 중 거부
   - ⚔️ 방어 전장: PC RTS 드래그 박스 선택 · 우클릭 이동 · 적 우클릭 일점사 · 전체 선택 · 배속 1x/2x/3x
   - Round 1 시작 → 통로 행군·교전·돌파(보상) → 새로고침 후 이어하기(v9 · 편성/유닛/업글 복원)
   - 실시간 기능 4종: ① 실시간 채팅(PC 하단 콘솔 · Enter 전송 · 단축키 가드 · 모바일 💬 드로어) ② TOP 10 랭킹·돌파 공지
@@ -53,7 +55,8 @@ def shot(page, name, rotate=False):
 def state(page):
     return page.evaluate("""() => ({
         phase: G.phase, stage: G.stage, label: G.label, prep: G.prep, wa: G.waveActive, rdy: G.rdy, auto: G.auto,
-        next: G.next, watch: G.watch, zone: G.zone, bld: G.bld, sector: G.sector,
+        next: G.next, watch: G.watch, zone: G.zone, bld: G.bld, sector: G.sector, gachaSec: G.gachaSec,
+        gachaCost: HUD.GACHA_COST,
         sel: G.sel, hoverSel: G.hoverSel, hoverBld: G.hoverBld,
         cards: HUD.cardModel(G).map(c => c.label),
         sets: (G.sets || []).map(a => a.map(s => s.n)),
@@ -204,7 +207,8 @@ def main():
         assert "물량막기 5.0" in page.title(), page.title()
         assert "3구역" in page.inner_text(".logoSub") and "MASS DEFENSE" in page.inner_text(".logoSub")
         lobby = page.inner_text(".lobbyHelp")
-        for kw in ("3구역", "1|2 / 3|4", "1구역 → 2구역 → 3구역 → 4구역", "무한 뽑기·상점 소환 없음",
+        for kw in ("3구역", "1|2 / 3|4", "1구역 → 2구역 → 3구역 → 4구역", "상점 소환 없음",
+                   "🎲 추가 뽑기 · 120미네랄", "인구수 확장", "1,800기+",
                    "업그레이드 건물", "전투 보상", "Round 1 ~ Final 15", "실시간 채팅", "TOP 10", "실시간 관전"):
             assert kw in lobby, ("로비 안내 누락", kw)
 
@@ -338,16 +342,25 @@ def main():
         st = state(page)
         assert st["me"]["pk"] == [1, 1, 1, 0] and st["me"]["pkx"] == 0
         assert st["me"]["sec"] == [5, 5, 5, 5] and st["me"]["sup"] == 20 and st["me"]["supm"] == 20
-        assert st["cards"] == ["질럿 선봉대", "기계화 소대", "시즈 포격대", "스톰 성소"], st["cards"]
+        # 편성 완료(4/4) → 💠 유닛 선택 구역 커맨드 카드가 추가 뽑기(🎲 추가 뽑기 · 120미네랄) + 대상 섹터 카드로 바뀐다
+        assert st["cards"] == ["🎲 추가 뽑기", "🎯 대상: 1구역"], st["cards"]
+        assert page.evaluate("() => HUD.el.cmdCard.querySelectorAll('.cmdBtn')[0].querySelector('.cost').textContent") == "120미네랄"
         fb = form_bar_text(page)
         assert all(c["done"] for c in fb) and fb[3]["i"].startswith("✓ 스톰 성소"), fb
+        assert fb[0]["i"].startswith("🎲") and state(page)["gachaSec"] == 1, fb[0]
         assert page.inner_text("#hudForm") == "4/4"
         assert "편성 완료" in page.inner_text("#banner")
         shot(page, "07_formation_done")
-        # 편성 완료 후 5번째 선택 거부 (세트 카드 비활성 + 비콘 클릭 거부)
+        # 섹터 선택: 2구역 비콘 클릭 → 추가 뽑기 대상 2구역 · 🎯 대상 카드 클릭 → 3구역 순환 · 1구역 비콘 → 1구역
+        click_beacon(page, 2, 0)
+        assert state(page)["gachaSec"] == 2 and state(page)["me"]["un"] == 20
+        assert "추가 뽑기 대상: 2구역" in page.inner_text("#toasts"), page.inner_text("#toasts")
+        shot(page, "07b_gacha_sector_select")
+        card_click(page, 1)
+        assert state(page)["gachaSec"] == 3
+        assert state(page)["cards"] == ["🎲 추가 뽑기", "🎯 대상: 3구역"], state(page)["cards"]
         click_beacon(page, 1, 0)
-        assert state(page)["me"]["un"] == 20
-        assert "완료" in page.inner_text("#toasts"), page.inner_text("#toasts")
+        assert state(page)["gachaSec"] == 1 and state(page)["me"]["un"] == 20
         page.wait_for_timeout(2600)      # 배너·토스트가 사라진 뒤 업그레이드 구역으로
 
         # ---- 🏛️ 업그레이드 건물 구역 ----
@@ -409,7 +422,7 @@ def main():
         print("6) 방어 전장 RTS 조작")
         switch_zone(page, "battle")
         st = state(page)
-        assert st["zone"] == "battle" and st["cards"][0] == "재배치", st["cards"]
+        assert st["zone"] == "battle" and st["cards"] == ["재배치", "강제정리", "자동진행", "🎲 추가 뽑기"], st["cards"]
         assert page.evaluate("() => !document.getElementById('btnStart').classList.contains('hidden')")
         # 전체 선택 (PC 단축키 A — 모바일은 #btnSelectAll 버튼)
         page.keyboard.press("a"); page.wait_for_timeout(300)
@@ -465,7 +478,7 @@ def main():
         st = state(page)
         print("   after R1:", {k: st["me"][k] for k in ("k", "m", "l", "un", "bw", "sp")})
         assert st["phase"] == "play" and st["wa"] == 0 and st["rdy"] == 1 and st["me"]["bw"] >= 1
-        assert st["me"]["k"] >= 60 and st["me"]["un"] == 20, "전사 병력 복귀 포함 20기 유지"
+        assert st["me"]["k"] == 150 and st["me"]["un"] == 20, "R1 저글링 150기 · 전사 병력 복귀 포함 20기 유지"
         assert st["me"]["m"] > 400, "전투 보상 자원 획득"
         assert st["label"] == "Round 2"
         page.wait_for_timeout(800)
@@ -475,6 +488,34 @@ def main():
         assert "ROUND 2" in page.inner_text("#btnStart")
         page.click("#spd1"); page.wait_for_timeout(350)
         assert state(page)["me"]["sp"] == 1
+
+        # ---- 🎲 정비 시간 추가 뽑기 (Round 1 돌파 후 · 다음 라운드 시작 전) ----
+        print("7b) 정비 시간 추가 뽑기")
+        st = state(page)
+        m_before = st["me"]["m"]; u_before = st["me"]["un"]
+        sec1_before = st["me"]["sec"][0]
+        assert u_before == 20 and st["me"]["supm"] == 25, (u_before, st["me"]["supm"])   # 인구수 확장 Lv.1 → 25
+        assert st["cards"] == ["재배치", "강제정리", "자동진행", "🎲 추가 뽑기"], st["cards"]
+        assert page.evaluate("() => !HUD.el.cmdCard.querySelectorAll('.cmdBtn')[3].classList.contains('off')")
+        assert "120미네랄" in page.evaluate("() => HUD.el.cmdCard.querySelectorAll('.cmdBtn')[3].querySelector('.cost').textContent")
+        card_click(page, 3)      # 🎲 추가 뽑기 → 1구역 배치
+        page.wait_for_function("() => G.me.units.length === 21", timeout=5000)
+        st = state(page)
+        assert st["me"]["m"] == m_before - st["gachaCost"], (st["me"]["m"], m_before, st["gachaCost"])
+        assert st["me"]["sup"] == 21 and st["me"]["un"] == 21
+        assert st["me"]["sec"][0] == sec1_before + 1, st["me"]["sec"]
+        assert "추가 뽑기" in page.inner_text("#toasts"), page.inner_text("#toasts")
+        # 섹터 지정(3구역) 추가 뽑기: 💠 유닛 선택 구역에서 대상 섹터를 고른 뒤 🎲 추가 뽑기
+        switch_zone(page, "select")
+        assert state(page)["cards"] == ["🎲 추가 뽑기", "🎯 대상: 1구역"], state(page)["cards"]
+        click_beacon(page, 3, 0)
+        assert state(page)["gachaSec"] == 3
+        card_click(page, 0)      # 🎲 추가 뽑기
+        page.wait_for_function("() => G.me.units.length === 22", timeout=5000)
+        assert state(page)["me"]["sec"][2] >= 6, state(page)["me"]["sec"]
+        shot(page, "14b_gacha_prep")
+        assert state(page)["me"]["m"] == m_before - 2 * st["gachaCost"]
+        switch_zone(page, "battle")
 
         # ---- TOP 10 랭킹 · 돌파 공지 ----
         print("8) TOP 10 랭킹 · 돌파 공지")
@@ -566,24 +607,24 @@ def main():
         shot(page, "18_bgm_toggle")
 
         # ---- 새로고침 후 이어하기 (세이브 v9) ----
-        print("11) 새로고침 → 이어하기 v9")
-        sv = page.evaluate("() => JSON.parse(localStorage.getItem('sd_solo_v9') || 'null')")
-        assert sv and sv["v"] == 9 and sv["picks"] == [1, 1, 1, 0], sv and sv.get("picks")
+        print("11) 새로고침 → 이어하기 v10")
+        sv = page.evaluate("() => JSON.parse(localStorage.getItem('sd_solo_v10') || 'null')")
+        assert sv and sv["v"] == 10 and sv["picks"] == [1, 1, 1, 0], sv and sv.get("picks")
         assert sv["weapon"] == 1 and sv["special"] == 1 and sv["vital"] == 1 and sv["supply"] == 1 and sv["buff"] == 1 and sv["crit"] == 1
-        assert len(sv["units"]) == 20
-        assert page.evaluate("() => localStorage.getItem('sd_solo_v8')") is None
+        assert len(sv["units"]) == 22, len(sv["units"])
+        assert page.evaluate("() => localStorage.getItem('sd_solo_v9')") is None
         page.reload(wait_until="load")
         page.wait_for_timeout(1100)
         assert page.evaluate("() => !document.getElementById('continueBox').classList.contains('hidden')")
         assert "이어하기 (Round 2)" in page.inner_text("#continueBtn")
         shot(page, "19_lobby_continue")
         page.click("#continueBtn")
-        page.wait_for_function("() => G.phase === 'play' && G.me && G.me.units.length === 20", timeout=15000)
+        page.wait_for_function("() => G.phase === 'play' && G.me && G.me.units.length === 22", timeout=15000)
         page.wait_for_timeout(700)
         st = state(page)
         print("   restored:", {k: st["me"][k] for k in ("pk", "pkx", "un", "wp", "spx", "vit", "supl", "bf", "cr", "m")})
         assert st["me"]["pk"] == [1, 1, 1, 0] and st["me"]["pkx"] == 0
-        assert st["me"]["un"] == 20 and st["me"]["sec"] == [5, 5, 5, 5]
+        assert st["me"]["un"] == 22 and st["me"]["sec"][1] == 5 and st["me"]["sec"][3] == 5 and sum(st["me"]["sec"]) == 22
         assert st["me"]["wp"] == 1 and st["me"]["cr"] == 1 and st["me"]["spx"] == 1 and st["me"]["vit"] == 1
         assert st["me"]["supl"] == 1 and st["me"]["bf"] == 1 and st["me"]["supm"] == 25
         assert st["stage"] == 2 and st["label"] == "Round 2" and st["rdy"] == 1
@@ -593,6 +634,11 @@ def main():
         page.wait_for_function("() => G.waveActive === 1 && G.me.monsters.length > 0", timeout=8000)
         assert state(page)["label"] == "Round 2"
         shot(page, "20_round2_wave")
+        # 전투 중 추가 뽑기 거부
+        m_wave = state(page)["me"]["m"]; u_wave = state(page)["me"]["un"]
+        page.evaluate("() => G.doCommand({ k: 'gacha', sec: G.gachaSec })")
+        page.wait_for_function("() => document.getElementById('toasts').innerText.includes('전투 중에는 추가 뽑기를 할 수 없습니다')", timeout=4000)
+        assert state(page)["me"]["un"] == u_wave and state(page)["me"]["m"] == m_wave
 
         # ---- 도움말 ----
         page.click("#btnHelp"); page.wait_for_timeout(350)
@@ -671,6 +717,33 @@ def main():
         m.touchscreen.tap(r[0], r[1])
         m.wait_for_function("() => G.me.wp === 1", timeout=4000)
         shot(m, "26_mobile_upgrade_bought")
+        # 🎲 모바일 정비 시간 추가 뽑기 — 인구 20/20 가득 → 인구 부족 안내 → 인구수 확장(25) → 대상 섹터(2구역) → 추가 뽑기
+        r = m.evaluate("() => { const b = document.querySelector('#cmdTabs .ctab[data-zone=select]').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }")
+        m.touchscreen.tap(r[0], r[1]); m.wait_for_timeout(650)
+        assert state(m)["zone"] == "select" and state(m)["cards"] == ["🎲 추가 뽑기", "🎯 대상: 1구역"], state(m)["cards"]
+        r = m.evaluate("() => { const b = HUD.el.cmdCard.querySelectorAll('.cmdBtn')[0].getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }")
+        m.touchscreen.tap(r[0], r[1]); m.wait_for_timeout(500)
+        assert "인구 부족" in m.inner_text("#toasts") and "업그레이드" in m.inner_text("#toasts"), m.inner_text("#toasts")
+        assert state(m)["me"]["un"] == 20, "인구 부족으로 추가 뽑기 거부"
+        # 🏛️ 업그레이드 → 프로토스 코어·파일런 → 인구수 확장 (20 → 25)
+        r = m.evaluate("() => { const b = document.querySelector('#cmdTabs .ctab[data-zone=upgrade]').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }")
+        m.touchscreen.tap(r[0], r[1]); m.wait_for_timeout(600)
+        click_bld(m, 3, mobile=True)
+        assert state(m)["bld"] == 3 and state(m)["cards"] == ["인구수 확장", "보급 버프", "← 건물 목록"], state(m)["cards"]
+        r = m.evaluate("() => { const b = HUD.el.cmdCard.querySelectorAll('.cmdBtn')[0].getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }")
+        m.touchscreen.tap(r[0], r[1])
+        m.wait_for_function("() => G.me.supl === 1 && G.me.supm === 25", timeout=4000)
+        # 💠 유닛 선택 → 🎯 대상 카드 탭(2구역) → 🎲 추가 뽑기
+        r = m.evaluate("() => { const b = document.querySelector('#cmdTabs .ctab[data-zone=select]').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }")
+        m.touchscreen.tap(r[0], r[1]); m.wait_for_timeout(600)
+        r = m.evaluate("() => { const b = HUD.el.cmdCard.querySelectorAll('.cmdBtn')[1].getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }")
+        m.touchscreen.tap(r[0], r[1]); m.wait_for_timeout(450)
+        assert state(m)["gachaSec"] == 2 and state(m)["cards"] == ["🎲 추가 뽑기", "🎯 대상: 2구역"], (state(m)["gachaSec"], state(m)["cards"])
+        r = m.evaluate("() => { const b = HUD.el.cmdCard.querySelectorAll('.cmdBtn')[0].getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }")
+        m.touchscreen.tap(r[0], r[1])
+        m.wait_for_function("() => G.me.units.length === 21", timeout=5000)
+        assert state(m)["me"]["sup"] == 21 and state(m)["me"]["sec"][1] == 6, state(m)["me"]["sec"]
+        shot(m, "26b_mobile_gacha")
         # 💬 채팅 드로어: 닫힘 → 열기 → 전송 → 닫기
         assert m.evaluate("() => !document.getElementById('chatPanel').classList.contains('open')")
         tap_el(m, "#btnChat"); m.wait_for_timeout(450)
@@ -686,7 +759,7 @@ def main():
         r = m.evaluate("() => { const b = document.querySelector('#cmdTabs .ctab[data-zone=battle]').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }")
         m.touchscreen.tap(r[0], r[1]); m.wait_for_timeout(500)
         tap_el(m, "#btnSelectAll"); m.wait_for_timeout(350)
-        assert len(state(m)["sel"]["ids"]) == 20
+        assert len(state(m)["sel"]["ids"]) == 21
         shot(m, "28_mobile_select_all")
         print("   mobile errors:", [e for e in errors if e.startswith("[mobile]")])
         assert not [e for e in errors if e.startswith("[mobile]")], [e for e in errors if e.startswith("[mobile]")][:5]
