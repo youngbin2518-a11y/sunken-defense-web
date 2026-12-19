@@ -73,13 +73,13 @@ const G = {
       if (!alive) { HUD.toast('게임 중에만 뽑을 수 있습니다', 'warn'); return; }
       if (G.waveActive) { HUD.toast('전투 중에는 추가 뽑기를 할 수 없습니다 — 스테이지 돌파 후 정비 시간에 뽑으세요', 'warn'); SFX.play('err'); return; }
       if ((me.pkx || 0) > 0) { HUD.toast('1~4구역 비콘 편성을 마친 뒤 정비 시간에 추가 뽑기를 할 수 있습니다', 'warn'); SFX.play('err'); return; }
-      if ((me.sup || 0) >= (me.supm || 0)) { HUD.toast(`인구 부족 — 프로토스 코어·파일런의 인구수 확장 업그레이드 필요 (인구 ${me.sup}/${me.supm})`, 'warn'); SFX.play('err'); return; }
-      if ((me.m || 0) < HUD.GACHA_COST) { HUD.toast(`미네랄이 부족합니다 (추가 뽑기 ${HUD.GACHA_COST})`, 'warn'); SFX.play('err'); return; }
+      if ((me.sup || 0) >= (me.supm || 0)) { HUD.toast(`인구 부족 (인구 ${me.sup}/${me.supm}) — 라운드를 돌파하면 최대 인구수가 +2 늘어납니다`, 'warn'); SFX.play('err'); return; }
+      if (!(me.tk > 0) && (me.m || 0) < HUD.GACHA_COST) { HUD.toast(`선택권이 없고 미네랄이 부족합니다 (추가 뽑기 ${HUD.GACHA_COST})`, 'warn'); SFX.play('err'); return; }
       const secs = me.sec || [0, 0, 0, 0], scap = me.seccap || 5;
       const target = c.sec || G.gachaSec || 1;
       if (secFull(target)) {
         const alt = freeSectorAfter(target);
-        if (!alt) { HUD.toast(`모든 섹터가 가득 찼습니다 (${scap}/${scap}×4) — 판매·인구수 확장으로 자리를 확보하세요`, 'warn'); SFX.play('err'); return; }
+        if (!alt) { HUD.toast(`모든 섹터가 가득 찼습니다 (${scap}/${scap}×4) — 판매로 자리를 확보하세요`, 'warn'); SFX.play('err'); return; }
         G.gachaSec = alt;
         HUD.toast(`섹터 ${target}: 가득 찼습니다 (${secCounts()[target - 1]}/${scap}) → 섹터 ${alt} 자동 선택`, 'warn');
       }
@@ -185,7 +185,7 @@ function setSector(n) {
   if (secFull(n)) {
     const alt = freeSectorAfter(n);
     if (!alt) {
-      HUD.toast(`모든 섹터가 가득 찼습니다 (${secCap()}/${secCap()}×4) — 판매·인구수 확장으로 자리를 확보하세요`, 'warn');
+      HUD.toast(`모든 섹터가 가득 찼습니다 (${secCap()}/${secCap()}×4) — 판매로 자리를 확보하세요`, 'warn');
       SFX.play('err'); return;
     }
     G.sector = alt;
@@ -292,12 +292,11 @@ function buildZone(np, old) {
   }
   return {
     i: np.i, n: np.n, r: np.r, c: np.c, l: np.l, lm: np.lm || 1000, k: np.k, m: np.m, civ: np.civ, tk: np.tk || 0,
-    wv: np.wv, bw: np.bw, al: np.al, st: np.st, wp: np.wp, ar: np.ar || 0, ad: np.ad,
-    cr: np.cr || 0, lk: np.lk || 0, supl: np.supl || 0,
-    sup: np.sup == null ? units.length : np.sup, supm: np.supm || 17,
+    wv: np.wv, bw: np.bw, al: np.al, st: np.st,
+    up: Object.fromEntries(Object.keys(HUD.UPG_INFO).map(k => [k, np[k] || 0])),
+    sup: np.sup == null ? units.length : np.sup, supm: np.supm || 20,
     sec: np.sec || [0, 0, 0, 0], seccap: np.seccap || 5,
-    pk: np.pk || [-1, -1, -1, -1], pkx: np.pkx || 0,
-    vit: np.vit || 0, spx: np.spx || 0, bf: np.bf || 0, fl: np.fl || 0,
+    pk: np.pk || [-1, -1, -1, -1], pkx: np.pkx || 0, fl: np.fl || 0,
     sp: np.sp || 1, blk: np.blk || 0, pc: np.pc || 0,
     tv: np.tv, rem: np.rem, ov: np.ov, vic: np.vic,
     au: np.au || 0, rdy: np.rdy || 0,
@@ -517,7 +516,7 @@ function handleEvent(ev) {
       break;
     }
     case 'clear':
-      HUD.toast(`${ev.final ? 'FINAL ' + ev.n : 'ROUND ' + ev.n} 돌파! +${ev.m} 미네랄${ev.tk ? ' · 선택권 🎫' + ev.tk : ''}`, 'good');
+      HUD.toast(`${ev.final ? 'FINAL ' + ev.n : 'ROUND ' + ev.n} 돌파! +${ev.m} 미네랄${ev.tk ? ' · 선택권 🎫' + ev.tk : ''}${ev.cap ? ' · 최대 인구 ' + ev.cap : ''}`, 'good');
       HUD.banner(`${ev.final ? 'FINAL ' + ev.n : 'ROUND ' + ev.n} 돌파!`, '정비 후 [▶ 라운드 시작]을 누르세요', false, 2400);
       SFX.play('clear'); SFX.play('coin');
       Save.write(G, true);
@@ -681,9 +680,9 @@ const Input = (() => {
         const d = Math.hypot(a.x - b.x, a.y - b.y);
         const mp = canvasPos(e);
         // 두 손가락 — 벌리면 확대 / 오므리면 축소(자연 방향 유지) + 두 손가락 중심 이동 = 카메라 팬
-        // 확대/축소 속도는 Renderer.zoomAt 에서 50% 감속(0.94/1.06)된다.
+        // 핀치 변화량은 0.25배 완만 — Renderer.zoomAt 이 휠(1.025/0.975)의 1/4 감도로 적용한다.
         if (pinchMid && (Math.abs(mp.x - pinchMid.x) > 0.5 || Math.abs(mp.y - pinchMid.y) > 0.5)) Renderer.pan(mp.x - pinchMid.x, mp.y - pinchMid.y);
-        if (pinchDist && Math.abs(d - pinchDist) > 1) Renderer.zoomAt(mp.x, mp.y, d > pinchDist ? 1 : -1);
+        if (pinchDist && Math.abs(d - pinchDist) > 1) Renderer.zoomAt(mp.x, mp.y, d > pinchDist ? 1 : -1, 0.25);
         pinchDist = d; pinchMid = mp;
         return;
       }
@@ -781,7 +780,7 @@ const Input = (() => {
       // 회전(land-rot) 모드에서도 캔버스 좌표로 변환해 줌 기준점 유지
       const cp = canvasPos(e);
       // 휠 확대/축소 방향 반전(사용자 요청): 위로 스크롤(deltaY<0) = 축소 · 아래로 스크롤(deltaY>0) = 확대
-      // Renderer.zoomAt 은 delta>0 = 확대(×1.06) · delta<0 = 축소(×0.94) — 기존 대비 50% 완만한 속도.
+      // Renderer.zoomAt 은 delta>0 = 확대(×1.025) · delta<0 = 축소(×0.975) — 미세하고 부드러운 감도.
       Renderer.zoomAt(cp.x, cp.y, e.deltaY);
       if (G.buildMode) updateHover(e);
     }, { passive: false });
@@ -804,14 +803,16 @@ const Input = (() => {
       // 5.0 구역 전환 단축키: 1 = ⚔️ 방어 전장 · 2 = 💠 유닛 선택 · 3 = 🏛️ 업그레이드
       const zk = { '1': 'battle', '2': 'select', '3': 'upgrade' };
       if (k in zk) { setZone(zk[k]); e.preventDefault(); return; }
-      const single = { z: 'weapon', x: 'armor', c: 'adrenal', v: 'crit', b: 'special', g: 'supply', h: 'vital', n: 'buff', m: 'move' };
-      if (k in single) {
-        const v = single[k];
-        if (v === 'move') G.doCommand({ k: 'move' });
-        else G.doCommand({ k: 'up', kind: v });
+      // 건물을 고른 업그레이드 구역에서 Z = 첫 번째 업그레이드(공격력) · X = 두 번째(방어력)
+      if (G.zone === 'upgrade' && G.bld >= 0 && (k === 'z' || k === 'x')) {
+        const blds = G.blds || HUD.BLD_FALLBACK;
+        const b = blds[G.bld] || HUD.BLD_FALLBACK[G.bld];
+        const kind = b && b.ups ? b.ups[k === 'z' ? 0 : 1] : null;
+        if (kind) G.doCommand({ k: 'up', kind });
         e.preventDefault();
         return;
       }
+      if (k === 'm') { G.doCommand({ k: 'move' }); e.preventDefault(); return; }
       if (k === 'f' && G.phase === 'play') { selectAllToggle(); e.preventDefault(); return; }
       if (k === 'a' && G.phase === 'play' && G.zone !== 'battle') { selectAllToggle(); e.preventDefault(); return; }
       if (k === 'p' && G.phase === 'play') { G.doCommand({ k: 'push' }); e.preventDefault(); return; }
@@ -939,7 +940,7 @@ const Input = (() => {
       const incoming = movingFromOtherSecs(ids, ts);
       const cnt = secCounts()[ts - 1] || 0;
       if (incoming > 0 && cnt + incoming > secCap()) {
-        HUD.toast(`섹터 ${ts}: 자리가 부족합니다 (${cnt}/${secCap()}, 이동 ${incoming}기) — 다른 섹터로 이동하거나 판매·인구수 확장으로 자리를 확보하세요`, 'warn');
+        HUD.toast(`섹터 ${ts}: 자리가 부족합니다 (${cnt}/${secCap()}, 이동 ${incoming}기) — 다른 섹터로 이동하거나 판매로 자리를 확보하세요`, 'warn');
         SFX.play('err'); return;
       }
       if (ts !== G.sector) G.sector = ts;
@@ -991,7 +992,7 @@ const Input = (() => {
     if (d.gx === d.sx && d.gy === d.sy) return;          // 제자리 = 취소
     if (!d.ok) {
       if (d.kind === 'occupied') { HUD.toast('이미 유닛이 있습니다 — 빈 슬롯으로 끌어다 놓으세요', 'warn'); SFX.play('err'); }
-      else if (d.kind === 'full') { HUD.toast(`섹터 ${tileSector(d.gx, d.gy)}: 자리가 부족합니다 — 다른 섹터로 이동하거나 판매·인구수 확장으로 자리를 확보하세요`, 'warn'); SFX.play('err'); }
+      else if (d.kind === 'full') { HUD.toast(`섹터 ${tileSector(d.gx, d.gy)}: 자리가 부족합니다 — 다른 섹터로 이동하거나 판매로 자리를 확보하세요`, 'warn'); SFX.play('err'); }
       else if (d.kind === '' && (d.gx !== d.sx || d.gy !== d.sy)) { HUD.toast('유닛은 1~4번 코너 섹터(초록 슬롯)로만 이동할 수 있습니다', 'warn'); SFX.play('err'); }
       return;
     }

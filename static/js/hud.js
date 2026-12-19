@@ -11,49 +11,51 @@ const HUD = (() => {
   const STYLE_NAME = { single: '단일', splash: '광역', line: '직선 관통', storm: '사이오닉 스톰', scarab: '스캐럽 폭발' };
   // 서버 sim.SHOP 과 같은 순서 · 같은 비용
   const SHOP_INFO = [
-    { key: 'zergling', name: '저글링', cost: 35, dmg: 10, cd: 0.65, range: 2.6, air: false, style: 'single', hp: 70, armor: 0, tier: 1, desc: '값싼 근접 요원 · 빠른 연타' },
-    { key: 'marine', name: '마린', cost: 45, dmg: 11, cd: 0.55, range: 10.0, air: true, style: 'single', hp: 80, armor: 1, tier: 1, desc: '지상/공중 사격 · 가성비 기본병' },
-    { key: 'zealot', name: '질럿', cost: 70, dmg: 22, cd: 0.85, range: 2.8, air: false, style: 'single', hp: 180, armor: 2, tier: 1, desc: '근접 쌍수 사이오닉 블레이드' },
-    { key: 'firebat', name: '파이어뱃', cost: 105, dmg: 20, cd: 0.85, range: 5.5, air: false, style: 'splash', hp: 120, armor: 1, tier: 1, desc: '근접 화염 스플래시' },
-    { key: 'vulture', name: '벌쳐', cost: 110, dmg: 18, cd: 0.50, range: 9.0, air: false, style: 'single', hp: 90, armor: 1, tier: 2, desc: '초고속 연사 레이서' },
-    { key: 'hydralisk', name: '히드라리스크', cost: 140, dmg: 20, cd: 0.90, range: 9.5, air: true, style: 'single', hp: 110, armor: 1, tier: 2, desc: '지상/공중 모두 사격' },
-    { key: 'dragoon', name: '드라군', cost: 170, dmg: 34, cd: 1.10, range: 11.0, air: true, style: 'single', hp: 200, armor: 2, tier: 2, desc: '사거리 긴 플라즈마 포' },
-    { key: 'goliath', name: '골리앗', cost: 180, dmg: 24, cd: 0.60, range: 11.5, air: true, style: 'single', hp: 260, armor: 3, tier: 2, desc: '공중 대응 기계 병기' },
-    { key: 'ghost', name: '고스트', cost: 205, dmg: 48, cd: 1.25, range: 13.0, air: true, style: 'single', hp: 90, armor: 1, tier: 2, desc: '초장거리 저격' },
-    { key: 'mutalisk', name: '뮤탈리스크', cost: 220, dmg: 18, cd: 0.70, range: 8.5, air: true, style: 'splash', hp: 140, armor: 1, tier: 2, desc: '공중 연쇄 스플래시' },
-    { key: 'darktemplar', name: '다크 템플러', cost: 230, dmg: 60, cd: 0.80, range: 3.0, air: false, style: 'splash', hp: 130, armor: 2, tier: 2, desc: '근접 베기 · 소형 스플래시' },
-    { key: 'hightemplar', name: '하이 템플러', cost: 270, dmg: 42, cd: 1.80, range: 11.0, air: true, style: 'storm', hp: 100, armor: 1, tier: 2, desc: '사이오닉 스톰 — 넓은 범위 마법' },
-    { key: 'tank', name: '시즈 탱크', cost: 290, dmg: 68, cd: 2.00, range: 18.0, air: false, style: 'splash', hp: 320, armor: 4, tier: 3, desc: '초장거리 광역 포격' },
-    { key: 'lurker', name: '러커', cost: 255, dmg: 40, cd: 1.30, range: 9.0, air: false, style: 'line', hp: 160, armor: 2, tier: 3, desc: '직선 관통 가시' },
-    { key: 'reaver', name: '리버', cost: 340, dmg: 90, cd: 2.10, range: 13.0, air: false, style: 'scarab', hp: 260, armor: 3, tier: 3, desc: '스캐럽 강력 스플래시' },
-    { key: 'archon', name: '아콘', cost: 350, dmg: 52, cd: 0.90, range: 8.0, air: true, style: 'splash', hp: 260, armor: 2, tier: 3, desc: '플라즈마 광역' },
-    { key: 'guardian', name: '가디언', cost: 400, dmg: 75, cd: 2.00, range: 16.0, air: true, style: 'splash', hp: 240, armor: 3, tier: 3, desc: '초장거리 폭격' },
-    { key: 'torrasque', name: '토라스크', cost: 420, dmg: 85, cd: 1.20, range: 3.8, air: false, style: 'splash', hp: 600, armor: 5, tier: 3, desc: '거대 울트라 — 근접 학살' },
-    { key: 'rayner', name: '짐 레이너', cost: 560, dmg: 70, cd: 0.45, range: 13.0, air: true, style: 'single', hp: 500, armor: 4, tier: 4, desc: '테란 영웅 — 초고속 저격' },
-    { key: 'kerrigan', name: '케리건', cost: 660, dmg: 110, cd: 0.70, range: 10.5, air: true, style: 'splash', hp: 550, armor: 4, tier: 4, desc: '저그 여왕 — 광역 사이오닉' },
-    { key: 'battlecruiser', name: '배틀크루저', cost: 790, dmg: 120, cd: 1.40, range: 16.0, air: true, style: 'splash', hp: 800, armor: 5, tier: 4, desc: '테란 제독함 — 대함 폭격' },
+    { key: 'zergling', cls: 'zerg', name: '저글링', cost: 35, dmg: 10, cd: 0.65, range: 2.6, air: false, style: 'single', hp: 70, armor: 0, tier: 1, desc: '값싼 근접 요원 · 빠른 연타' },
+    { key: 'marine', cls: 'terran_bio', name: '마린', cost: 45, dmg: 11, cd: 0.55, range: 10.0, air: true, style: 'single', hp: 80, armor: 1, tier: 1, desc: '지상/공중 사격 · 가성비 기본병' },
+    { key: 'zealot', cls: 'protoss', name: '질럿', cost: 70, dmg: 22, cd: 0.85, range: 2.8, air: false, style: 'single', hp: 180, armor: 2, tier: 1, desc: '근접 쌍수 사이오닉 블레이드' },
+    { key: 'firebat', cls: 'terran_bio', name: '파이어뱃', cost: 105, dmg: 22, cd: 0.30, range: 5.5, air: false, style: 'splash', hp: 120, armor: 1, tier: 1, desc: '근접 화염 스플래시' },
+    { key: 'vulture', cls: 'terran_mech', name: '벌쳐', cost: 110, dmg: 18, cd: 0.50, range: 9.0, air: false, style: 'single', hp: 90, armor: 1, tier: 2, desc: '초고속 연사 레이서' },
+    { key: 'hydralisk', cls: 'zerg', name: '히드라리스크', cost: 140, dmg: 20, cd: 0.90, range: 9.5, air: true, style: 'single', hp: 110, armor: 1, tier: 2, desc: '지상/공중 모두 사격' },
+    { key: 'dragoon', cls: 'protoss', name: '드라군', cost: 170, dmg: 34, cd: 1.10, range: 11.0, air: true, style: 'single', hp: 200, armor: 2, tier: 2, desc: '사거리 긴 플라즈마 포' },
+    { key: 'goliath', cls: 'terran_mech', name: '골리앗', cost: 180, dmg: 24, cd: 0.60, range: 11.5, air: true, style: 'single', hp: 260, armor: 3, tier: 2, desc: '공중 대응 기계 병기' },
+    { key: 'ghost', cls: 'terran_bio', name: '고스트', cost: 205, dmg: 48, cd: 1.25, range: 13.0, air: true, style: 'single', hp: 90, armor: 1, tier: 2, desc: '초장거리 저격' },
+    { key: 'mutalisk', cls: 'zerg', name: '뮤탈리스크', cost: 220, dmg: 18, cd: 0.70, range: 8.5, air: true, style: 'splash', hp: 140, armor: 1, tier: 2, desc: '공중 연쇄 스플래시' },
+    { key: 'darktemplar', cls: 'protoss', name: '다크 템플러', cost: 230, dmg: 60, cd: 0.80, range: 3.0, air: false, style: 'splash', hp: 130, armor: 2, tier: 2, desc: '근접 베기 · 소형 스플래시' },
+    { key: 'hightemplar', cls: 'protoss', name: '하이 템플러', cost: 270, dmg: 42, cd: 1.80, range: 11.0, air: true, style: 'storm', hp: 100, armor: 1, tier: 2, desc: '사이오닉 스톰 — 넓은 범위 마법' },
+    { key: 'tank', cls: 'terran_mech', name: '시즈 탱크', cost: 290, dmg: 68, cd: 2.00, range: 18.0, air: false, style: 'splash', hp: 320, armor: 4, tier: 3, desc: '초장거리 광역 포격' },
+    { key: 'lurker', cls: 'zerg', name: '러커', cost: 255, dmg: 40, cd: 1.30, range: 9.0, air: false, style: 'line', hp: 160, armor: 2, tier: 3, desc: '직선 관통 가시' },
+    { key: 'reaver', cls: 'protoss', name: '리버', cost: 340, dmg: 90, cd: 2.10, range: 13.0, air: false, style: 'scarab', hp: 260, armor: 3, tier: 3, desc: '스캐럽 강력 스플래시' },
+    { key: 'archon', cls: 'protoss', name: '아콘', cost: 350, dmg: 52, cd: 0.90, range: 8.0, air: true, style: 'splash', hp: 260, armor: 2, tier: 3, desc: '플라즈마 광역' },
+    { key: 'guardian', cls: 'zerg', name: '가디언', cost: 400, dmg: 75, cd: 2.00, range: 16.0, air: true, style: 'splash', hp: 240, armor: 3, tier: 3, desc: '초장거리 폭격' },
+    { key: 'torrasque', cls: 'zerg', name: '토라스크', cost: 420, dmg: 85, cd: 1.20, range: 3.8, air: false, style: 'splash', hp: 600, armor: 5, tier: 3, desc: '거대 울트라 — 근접 학살' },
+    { key: 'rayner', cls: 'terran_mech', name: '짐 레이너', cost: 560, dmg: 70, cd: 0.45, range: 13.0, air: true, style: 'single', hp: 500, armor: 4, tier: 4, desc: '테란 영웅 — 초고속 저격' },
+    { key: 'kerrigan', cls: 'zerg', name: '케리건', cost: 660, dmg: 110, cd: 0.70, range: 10.5, air: true, style: 'splash', hp: 550, armor: 4, tier: 4, desc: '저그 여왕 — 광역 사이오닉' },
+    { key: 'battlecruiser', cls: 'terran_mech', name: '배틀크루저', cost: 790, dmg: 120, cd: 1.40, range: 16.0, air: true, style: 'splash', hp: 800, armor: 5, tier: 4, desc: '테란 제독함 — 대함 폭격' },
   ];
-  // 5.0 — 업그레이드 건물 4동 · 8종 업글 (서버 sim.py UPG_COST / UPG_MAX 와 동일)
+  // 4종족/분류 × 공격력·방어력 = 8종 업그레이드 (서버 sim.py UPG_COST / UPG_MAX 와 동일)
+  //   저그 = 에볼루션 챔버 · 프로토스 = 코어·파일런 · 테란 보병(인간) = 사이언스 퍼실리티 · 테란 기계 = 아머리
   const UPG_INFO = {
-    weapon:  { name: '공격력', max: 15, base: 120, step: 80,  icon: 6,  b: 0, desc: '모든 아군 피해 +22% / Lv' },
-    crit:    { name: '화력',   max: 10, base: 140, step: 95,  icon: 10, b: 0, desc: '치명타 확률 +6% · 치명타 피해 +0.08× / Lv' },
-    armor:   { name: '방어력', max: 10, base: 110, step: 75,  icon: 7,  b: 1, desc: '받는 피해 -2.4/Lv · 생명 건물 피해 -5.5% / Lv' },
-    vital:   { name: '체력',   max: 10, base: 120, step: 80,  icon: 9,  b: 1, desc: '전군 최대 체력 +8% / Lv' },
-    adrenal: { name: '공속',   max: 10, base: 120, step: 80,  icon: 9,  b: 2, desc: '전군 공격 속도 +6% / Lv' },
-    special: { name: '특수',   max: 10, base: 150, step: 100, icon: 7,  b: 2, desc: '스톰·광역·관통 피해/반경 +7% · 적 방어력 관통 1.5 / Lv' },
-    supply:  { name: '인구수 확장', max: 5, base: 150, step: 130, icon: 11, b: 3, desc: '최대 인구수 +5 (20→45) · 전군 최대 체력 +4% / Lv' },
-    buff:    { name: '보급 버프', max: 8, base: 130, step: 90,  icon: 8,  b: 3, desc: '전군 자동 재생 +0.2%/s · 받는 피해 -1.5 / Lv' },
+    zerg_atk:        { name: '저그 공격력',        max: 15, base: 85, step: 50, icon: 6, b: 1, desc: '저그 유닛(저글링·히드라·뮤탈·러커·가디언·토라스크·케리건) 피해 +80% / Lv' },
+    zerg_def:        { name: '저그 방어력',        max: 10, base: 75, step: 45, icon: 7, b: 1, desc: '저그 유닛 받는 피해 -8% / Lv(상한 85%) · 최대 체력 +12% / Lv · 자동 재생' },
+    protoss_atk:     { name: '프로토스 공격력',    max: 15, base: 85, step: 50, icon: 6, b: 3, desc: '프로토스 유닛(질럿·드라군·다크·하이·리버·아콘) 피해 +80% / Lv' },
+    protoss_def:     { name: '프로토스 방어력',    max: 10, base: 75, step: 45, icon: 7, b: 3, desc: '프로토스 유닛 받는 피해 -8% / Lv(상한 85%) · 최대 체력 +12% / Lv · 자동 재생' },
+    terran_bio_atk:  { name: '테란 보병 공격력',   max: 15, base: 85, step: 50, icon: 6, b: 2, desc: '테란 보병(인간 — 마린·파이어뱃·고스트) 피해 +80% / Lv' },
+    terran_bio_def:  { name: '테란 보병 방어력',   max: 10, base: 75, step: 45, icon: 7, b: 2, desc: '테란 보병(인간) 받는 피해 -8% / Lv(상한 85%) · 최대 체력 +12% / Lv · 자동 재생' },
+    terran_mech_atk: { name: '테란 기계 공격력',   max: 15, base: 85, step: 50, icon: 6, b: 0, desc: '테란 기계(벌쳐·골리앗·탱크·레이너·배틀크루저) 피해 +80% / Lv' },
+    terran_mech_def: { name: '테란 기계 방어력',   max: 10, base: 75, step: 45, icon: 7, b: 0, desc: '테란 기계 받는 피해 -8% / Lv(상한 85%) · 최대 체력 +12% / Lv · 자동 재생' },
   };
-  const UPG_ORDER = ['weapon', 'crit', 'armor', 'vital', 'adrenal', 'special', 'supply', 'buff'];
+  const UPG_ORDER = ['zerg_atk', 'zerg_def', 'protoss_atk', 'protoss_def', 'terran_bio_atk', 'terran_bio_def', 'terran_mech_atk', 'terran_mech_def'];
+  const CLASS_NAME_KO = { zerg: '저그', protoss: '프로토스', terran_bio: '테란 보병', terran_mech: '테란 기계' };
   // 정비 시간 추가 뽑기 — 서버 sim.GACHA_COST 와 동일 (1회 1기 · 섹터 지정 배치)
   const GACHA_COST = 120;
   const GACHA_SHOW = ['marine', 'firebat', 'zealot', 'hydralisk', 'vulture', 'dragoon', 'goliath', 'mutalisk',
     'darktemplar', 'hightemplar', 'tank', 'reaver', 'archon', 'torrasque', 'rayner', 'kerrigan', 'battlecruiser'];
   const BLD_FALLBACK = [
-    { i: 0, id: 'armory', n: '테란 아머리', s: '테란 아머리', e: 'Armory', r: 'terran', ups: ['weapon', 'crit'], d: '공격력 · 화력' },
-    { i: 1, id: 'evo', n: '에볼루션 챔버', s: '에볼루션 챔버', e: 'Evolution Chamber', r: 'zerg', ups: ['armor', 'vital'], d: '방어력 · 체력' },
-    { i: 2, id: 'cyber', n: '사이언스 퍼실리티', s: '사이언스 퍼실리티', e: 'Science Facility', r: 'protoss', ups: ['adrenal', 'special'], d: '공속 · 특수' },
-    { i: 3, id: 'pylon', n: '프로토스 코어·파일런', s: '프로토스 코어·파일런', e: 'Protoss Core / Pylon', r: 'protoss', ups: ['supply', 'buff'], d: '인구수 확장 · 보급 버프' },
+    { i: 0, id: 'armory', n: '테란 아머리', s: '테란 아머리', e: 'Armory', r: 'terran', ups: ['terran_mech_atk', 'terran_mech_def'], d: '테란 기계 공격력 · 테란 기계 방어력' },
+    { i: 1, id: 'evo', n: '에볼루션 챔버', s: '에볼루션 챔버', e: 'Evolution Chamber', r: 'zerg', ups: ['zerg_atk', 'zerg_def'], d: '저그 공격력 · 저그 방어력' },
+    { i: 2, id: 'cyber', n: '사이언스 퍼실리티', s: '사이언스 퍼실리티', e: 'Science Facility', r: 'terran', ups: ['terran_bio_atk', 'terran_bio_def'], d: '테란 보병 공격력 · 테란 보병 방어력' },
+    { i: 3, id: 'pylon', n: '프로토스 코어·파일런', s: '프로토스 코어·파일런', e: 'Protoss Core / Pylon', r: 'protoss', ups: ['protoss_atk', 'protoss_def'], d: '프로토스 공격력 · 프로토스 방어력' },
   ];
   const ZONE_LABEL = { battle: '⚔️ 방어 전장', select: '💠 유닛 선택', upgrade: '🏛️ 업그레이드' };
   let cardSig = '', cardCmds = [];
@@ -68,7 +70,8 @@ const HUD = (() => {
   function init(callbacks) {
     cb = callbacks || {};
     [
-      'hudMin', 'hudLife', 'hudKills', 'hudCiv', 'hudTimer', 'hudWp', 'hudAr', 'hudAd', 'hudSupLv',
+      'hudMin', 'hudLife', 'hudKills', 'hudCiv', 'hudTimer',
+      'hudZA', 'hudZD', 'hudPA', 'hudPD', 'hudBA', 'hudBD', 'hudMA', 'hudMD',
       'hudRem', 'hudTimerTxt', 'hudSup', 'topMin', 'topSup', 'topLife', 'resSup',
       'stageNum', 'stageName', 'stageMax', 'banner', 'toasts', 'buildHint',
       'cmdCard', 'cmdTabs', 'wire',
@@ -83,7 +86,7 @@ const HUD = (() => {
       'nextWave', 'btnLand', 'speedBar', 'spd1', 'spd2', 'spd3', 'hudSpeed', 'hudBlk',
       'statusPanel', 'spOnlineCount', 'spOnlineList', 'spTopList', 'spRound', 'spRoundMax',
       'minimap', 'miniWrap', 'miniZone', 'specBar', 'specText', 'specBack', 'btnSelectAll',
-      'formBar', 'fm1', 'fm2', 'fm3', 'fm4', 'hudForm', 'hudSpc', 'hudVit', 'hudCrit', 'hudBuf', 'hudAr', 'hudAd',
+      'formBar', 'fm1', 'fm2', 'fm3', 'fm4', 'hudForm',
       'zoneNow', 'zoneBadge', 'zoneTabs',
       'chatPanel', 'chatList', 'chatInput', 'chatSend', 'chatClose', 'chatOnline',
       'btnBgm', 'btnChat', 'chatBadge',
@@ -181,7 +184,7 @@ const HUD = (() => {
       out.push({ k: 'push', label: '강제정리', hot: 'P', icon: 9, sub: '한 지점에 뭉쳐 낀 적을 통로 위로 다시 펼친다' });
       out.push({ k: 'auto', label: '자동진행', hot: '', icon: 10, sub: '켜면 정비 후 자동으로 다음 라운드 시작' });
       if (donePick) out.push({ k: 'gacha', kind: 'unit', sec: gsec, label: '🎲 추가 뽑기', hot: 'Q', icon: null,
-        sub: `정비 시간 전용 — 선택권(적립) 1장 또는 미네랄 ${GACHA_COST}로 ${gsec}구역에 랜덤 유닛 1기 배치 (섹터는 💠 유닛 선택 구역에서 변경 · 인구 한도 초과 시 인구수 확장 필요)` });
+        sub: `정비 시간 전용 — 선택권(적립) 1장 또는 미네랄 ${GACHA_COST}로 ${gsec}구역에 랜덤 유닛 1기 배치 (섹터는 💠 유닛 선택 구역에서 변경 · 인구는 라운드 돌파마다 +2 자동 확장)` });
     } else if (zone === 'select') {
       const nx = (me && me.pkx) || 0;
       const sets = (G && G.sets) || [];
@@ -494,14 +497,16 @@ const HUD = (() => {
     el.hudMin.textContent = me ? me.m : 0;
     el.hudLife.textContent = me ? Math.ceil(me.l) : 0;
     el.hudKills.textContent = me ? me.k : 0;
-    if (el.hudWp) el.hudWp.textContent = me ? `Lv.${me.wp || 0}` : 'Lv.0';
-    if (el.hudAr) el.hudAr.textContent = me ? `Lv.${me.ar || 0}` : 'Lv.0';
-    if (el.hudSpc) el.hudSpc.textContent = me ? `Lv.${me.spx || 0}` : 'Lv.0';
-    if (el.hudVit) el.hudVit.textContent = me ? `Lv.${me.vit || 0}` : 'Lv.0';
-    if (el.hudAd) el.hudAd.textContent = me ? `Lv.${me.ad || 0}` : 'Lv.0';
-    if (el.hudCrit) el.hudCrit.textContent = me ? `Lv.${me.cr || 0}` : 'Lv.0';
-    if (el.hudBuf) el.hudBuf.textContent = me ? `Lv.${me.bf || 0}` : 'Lv.0';
-    if (el.hudSupLv) el.hudSupLv.textContent = me ? `Lv.${me.supl || 0}` : 'Lv.0';
+    const up = (me && me.up) || {};
+    const upTxt = (k) => `Lv.${up[k] || 0}`;
+    if (el.hudZA) el.hudZA.textContent = upTxt('zerg_atk');
+    if (el.hudZD) el.hudZD.textContent = upTxt('zerg_def');
+    if (el.hudPA) el.hudPA.textContent = upTxt('protoss_atk');
+    if (el.hudPD) el.hudPD.textContent = upTxt('protoss_def');
+    if (el.hudBA) el.hudBA.textContent = upTxt('terran_bio_atk');
+    if (el.hudBD) el.hudBD.textContent = upTxt('terran_bio_def');
+    if (el.hudMA) el.hudMA.textContent = upTxt('terran_mech_atk');
+    if (el.hudMD) el.hudMD.textContent = upTxt('terran_mech_def');
     // 상단 HUD: 라운드 · 남은 적 · 킬 · 미네랄 · 인구수 · 생명 · 배속
     const isFinal = (G.stage || 1) >= (G.roundMax || 23);
     if (el.stageNum) el.stageNum.textContent = isFinal ? `FINAL ${G.roundMax || 23}` : `Round ${Math.max(1, G.stage || 1)}`;
@@ -742,9 +747,9 @@ const HUD = (() => {
         enabled = alive && !G.waveActive && (nx === 0) && used < cap && (tkN > 0 || me.m >= GACHA_COST) && hasFreeSec;
         b.title = (nx > 0 ? '1~4구역 비콘 편성을 마친 뒤 정비 시간에 추가 뽑기 가능 · '
           : G.waveActive ? '전투 중에는 추가 뽑기 불가 — 스테이지 돌파 후 정비 시간에 뽑으세요 · '
-          : used >= cap ? `인구 부족 — 프로토스 코어·파일런의 인구수 확장 업그레이드 필요 (${used}/${cap}) · `
+          : used >= cap ? `인구 부족 (${used}/${cap}) — 라운드 돌파 시 최대 인구 +2 자동 확장 · `
           : (tkN <= 0 && me.m < GACHA_COST) ? `선택권 없음 · 미네랄 부족 (${GACHA_COST} 필요) · `
-          : !hasFreeSec ? '모든 섹터 가득 참 — 판매·인구수 확장으로 자리를 확보하세요 · ' : '')
+          : !hasFreeSec ? '모든 섹터 가득 참 — 판매로 자리를 확보하세요 · ' : '')
           + `정비 시간 추가 뽑기(도박) — ${tkN > 0 ? `선택권 ${tkN}장 중 1장` : `미네랄 ${GACHA_COST}`}으로 ${secNow}구역(${secs[secNow - 1] || 0}/${scap})에 랜덤 유닛 1기 배치 · 인구 ${used}/${cap} · 빈 섹터가 있으면 자동 이동`;
       } else if (c.k === 'gsec') {
         costTxt = '변경 ▸';
@@ -796,14 +801,17 @@ const HUD = (() => {
       setLbl(el.lbl1, '공격력', '공격'); setLbl(el.lbl2, '사거리', '사거리');
       setLbl(el.lbl3, '킬 수', '킬'); setLbl(el.lbl4, '공격 유형', '유형');
       el.selName.textContent = s.name + (s.tier === 4 ? ' ★영웅' : '');
-      const mult = 1 + 0.12 * (me ? me.wp : 0);
-      el.selDmg.textContent = Math.round(s.dmg * mult);
+      const cls = s.cls || 'terran_bio';
+      const atkLv = me && me.up ? (me.up[cls + '_atk'] || 0) : 0;
+      const defLv = me && me.up ? (me.up[cls + '_def'] || 0) : 0;
+      const mult = 1 + 0.80 * atkLv;
+      el.selDmg.textContent = Math.round(s.dmg * 1.05 * mult);
       el.selRng.textContent = (s.range || 1).toFixed(1);
       el.selKills.textContent = un.kills;
       el.selUp.textContent = STYLE_NAME[s.style] || '단일';
       const hpR = un.hp == null ? 1 : Math.max(0, Math.min(1, un.hp));
       const hpMax = s.hp || 80;
-      el.selHint.textContent = `${Math.round(hpMax * hpR)} / ${hpMax} HP · 방어력 ${(s.armor || 0)} + 방업 ${(me ? (me.ar || 0) : 0)}`
+      el.selHint.textContent = `${Math.round(hpMax * hpR)} / ${hpMax} HP · 방어력 ${(s.armor || 0)} + ${CLASS_NAME_KO[cls] || cls} 방업 Lv.${defLv} · ${CLASS_NAME_KO[cls] || cls} 공업 Lv.${atkLv}`
         + (s.air ? ' · 공중 공격' : ' · 지상만') + ' · 우클릭/탭으로 이동·일점사 · 판매 S · 재배치 M';
       el.selHp.style.width = Math.round(hpR * 100) + '%';
       el.selHp.style.background = hpR > 0.55 ? 'linear-gradient(#6ff58f,#1f9b3f)'
@@ -819,15 +827,16 @@ const HUD = (() => {
       return;
     }
     if (me) {
-      setLbl(el.lbl1, '공격 업글', '공격'); setLbl(el.lbl2, '방어 업글', '방어');
-      setLbl(el.lbl3, '특수 업글', '특수'); setLbl(el.lbl4, '클리어', '클리어');
+      const up2 = me.up || {};
+      setLbl(el.lbl1, '저그 공격/방어', '저그'); setLbl(el.lbl2, '프로토스 공격/방어', '토스');
+      setLbl(el.lbl3, '테란 보병 공격/방어', '보병'); setLbl(el.lbl4, '테란 기계 공격/방어', '기계');
       el.selName.textContent = `${me.n} · 생명 건물 방어`;
-      el.selDmg.textContent = `Lv.${me.wp || 0}`;
-      el.selRng.textContent = `Lv.${me.ar || 0}`;
-      el.selKills.textContent = `Lv.${me.spx || 0}`;
-      el.selUp.textContent = `${me.bw || 0}/15`;
+      el.selDmg.textContent = `Lv.${up2.zerg_atk || 0}/${up2.zerg_def || 0}`;
+      el.selRng.textContent = `Lv.${up2.protoss_atk || 0}/${up2.protoss_def || 0}`;
+      el.selKills.textContent = `Lv.${up2.terran_bio_atk || 0}/${up2.terran_bio_def || 0}`;
+      el.selUp.textContent = `Lv.${up2.terran_mech_atk || 0}/${up2.terran_mech_def || 0}`;
       const pct = Math.max(0, Math.min(1, (me.l || 0) / (me.lm || 1)));
-      el.selHint.textContent = `생명 건물 ${Math.ceil(me.l)} / ${me.lm} · 편성 ${(me.pk || []).filter(p => p >= 0).length}/4 (💠 비콘) · 업그레이드 (🏛️ 건물) · 유닛 탭 선택 → 이동·일점사`;
+      el.selHint.textContent = `생명 건물 ${Math.ceil(me.l)} / ${me.lm} · 클리어 ${me.bw || 0}/23 · 편성 ${(me.pk || []).filter(p => p >= 0).length}/4 (💠 비콘) · 업그레이드 (🏛️ 건물, 분류별 공/방) · 유닛 탭 선택 → 이동·일점사`;
       el.selHp.style.width = Math.round(pct * 100) + '%';
       el.selHp.style.background = pct > 0.55 ? 'linear-gradient(#6ff58f,#1f9b3f)' : pct > 0.28 ? 'linear-gradient(#ffe27a,#d69a1e)' : 'linear-gradient(#ff8a7a,#d63a2e)';
     } else {

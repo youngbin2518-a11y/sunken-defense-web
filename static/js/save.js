@@ -5,7 +5,7 @@
 'use strict';
 
 const Save = (() => {
-  const KEY = 'sd_solo_v12';  // v12: 76×70 대확장 + 10×10 섹터(2×2 유닛 = 4칸에 1기) — 구 v11 세이브는 새 판으로 안전 리셋(최고 기록 유지)
+  const KEY = 'sd_solo_v13';  // v13: 4종족/분류(저그·프로토스·테란 보병·테란 기계) × 공격력·방어력 8종 업그레이드 — 구 v12 세이브는 새 판으로 안전 리셋(최고 기록 유지)
   const BEST = 'sd_best_v5';  // 최고 기록 키는 유지 — 개편 후에도 역대 최고 기록을 보존한다
   let lastWrite = 0;
   let pending = null;
@@ -44,13 +44,16 @@ const Save = (() => {
     const stage = Math.max(1, Math.min(23, G.stage || 1));
     // 유닛 1기 = 2×2 슬롯 — 저장은 슬롯 앵커(짝수 정렬 좌표, ax = round(x)-1)
     const units = (me.units || []).map(u => [u.key, Math.round(u.x) - 1, Math.round(u.y) - 1, Math.round((u.hp == null ? 1 : u.hp) * 100) / 100]);
+    const u = me.up || {};
     return {
-      v: 12, stage: Math.min(23, stage),
+      v: 13, stage: Math.min(23, stage),
       best: Math.max(me.bw || 0, G.stage || 0),
       lives: Math.max(1, Math.round(me.l || 1)), minerals: me.m, civ: 0,
-      weapon: me.wp || 0, armor: me.ar || 0, adrenal: me.ad || 0,
-      crit: me.cr || 0, vital: me.vit || 0, special: me.spx || 0, buff: me.bf || 0, luck: 0,
-      supply: me.supl || 0, speed: me.sp || 1, kills: me.k, tickets: me.tk || 0,
+      zerg_atk: u.zerg_atk || 0, zerg_def: u.zerg_def || 0,
+      protoss_atk: u.protoss_atk || 0, protoss_def: u.protoss_def || 0,
+      terran_bio_atk: u.terran_bio_atk || 0, terran_bio_def: u.terran_bio_def || 0,
+      terran_mech_atk: u.terran_mech_atk || 0, terran_mech_def: u.terran_mech_def || 0,
+      speed: me.sp || 1, kills: me.k, tickets: me.tk || 0,
       picks: (me.pk || [-1, -1, -1, -1]).slice(),
       nick: me.n, color: me.c,
       units, ts: Date.now(),

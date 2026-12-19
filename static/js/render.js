@@ -10,12 +10,15 @@ const TAU = Math.PI * 2;
 const SPAWN_PT = [MAP.SPAWN[0] + 0.5, MAP.SPAWN[1] + 0.5];
 const EXIT_PT = [MAP.EXIT[0] + 0.5, MAP.EXIT[1] + 0.5];
 /* 5.0 3구역 — 업그레이드 라벨/레벨 조회 · 미니맵 3패널 좌표 */
-const UPG_LABEL_KO = { weapon: '공격력', crit: '화력', armor: '방어력', vital: '체력', adrenal: '공속', special: '특수', supply: '인구', buff: '보급' };
+const UPG_LABEL_KO = {
+  zerg_atk: '저그 공', zerg_def: '저그 방',
+  protoss_atk: '프로토스 공', protoss_def: '프로토스 방',
+  terran_bio_atk: '테란 보병 공', terran_bio_def: '테란 보병 방',
+  terran_mech_atk: '테란 기계 공', terran_mech_def: '테란 기계 방',
+};
 function upLvOf(me, k) {
-  if (!me) return 0;
-  return k === 'weapon' ? (me.wp || 0) : k === 'crit' ? (me.cr || 0) : k === 'armor' ? (me.ar || 0)
-    : k === 'vital' ? (me.vit || 0) : k === 'adrenal' ? (me.ad || 0) : k === 'special' ? (me.spx || 0)
-      : k === 'supply' ? (me.supl || 0) : k === 'buff' ? (me.bf || 0) : 0;
+  if (!me || !me.up) return 0;
+  return me.up[k] || 0;
 }
 /* 미니맵 3패널 (380×250 캔버스) — ⚔️ 방어 전장(76×70 비율) · 💠 유닛 선택(1|2·3|4) · 🏛️ 업그레이드 건물 */
 const MINI_PANELS = {
@@ -269,7 +272,7 @@ const Renderer = (() => {
     camX += tx; camY += ty; clampCam();
   }
 
-  function zoomAt(mx, my, delta) {
+  function zoomAt(mx, my, delta, amt) {
     userZoomed = true;
     camTween = null;
     const before = zoomF;
@@ -282,9 +285,12 @@ const Renderer = (() => {
     } else {
       lo = fitZoom() * 0.9; hi = Math.max(lo * 3.2, 3.4);
     }
-    // 확대/축소 속도 50% 감속 — 기존 대비 절반(×1.06 / ×0.94, delta>0 = 확대 · delta<0 = 축소)
+    // 확대/축소 미세 감도 — 휠 1칸 ×1.025 / ×0.975 (delta>0 = 확대 · delta<0 = 축소)
+    // amt 를 주면 그 비율만큼 완만하게 적용한다 (모바일 핀치 = 0.25배).
     // 마우스 휠 방향 반전은 main.js wheel 핸들러에서 delta 부호를 뒤집어 전달한다.
-    zoomF = Math.max(lo, Math.min(hi, zoomF * (delta > 0 ? 1.06 : 0.94)));
+    const step = delta > 0 ? 1.025 : 0.975;
+    const kz = (amt != null) ? 1 + (step - 1) * amt : step;
+    zoomF = Math.max(lo, Math.min(hi, zoomF * kz));
     if (zoomF !== before) {
       const k = 1 / before, k2 = 1 / zoomF;
       const wx = camX + (mx - cw / 2) * k, wy = camY + (my - ch / 2) * k;
