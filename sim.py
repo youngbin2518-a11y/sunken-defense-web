@@ -647,13 +647,13 @@ MONSTERS = {
     # 이 맵 스케일(5칸 통로 · 5×5 섹터)에 맞춰 키웠다. 적 원거리는 아군보다 짧게 두어 아군이 먼저 쏜다.
     # 킬 보상(min)은 물량 2.3배 증가에 맞춰 절반 수준으로 낮췄다(미네랄 인플레 방지).
     # 초반
-    "zergling":   dict(name="저글링", race="zerg", hp=38, speed=1.55, armor=1, air=False, leak=1, min=1, dps=11),
+    "zergling":   dict(name="저글링", race="zerg", hp=30, speed=1.55, armor=1, air=False, leak=1, min=1, dps=14),
     "marine":     dict(name="마린", race="terran", hp=40, speed=1.45, armor=1, air=False, leak=1, min=1, dps=9, rng=7.0),
     "zealot":     dict(name="질럿", race="protoss", hp=47, speed=1.15, armor=2, shield=3, air=False, leak=1, min=2, dps=18),
     "firebat":    dict(name="파이어뱃", race="terran", hp=70, speed=1.30, armor=1, air=False, leak=1, min=1, dps=14, rng=4.5),
     "reaver":     dict(name="리버", race="protoss", hp=150, speed=0.95, armor=3, shield=40, air=False, leak=2, min=3, dps=20, rng=9.0),
     # 초중반
-    "hydralisk":  dict(name="히드라리스크", race="zerg", hp=43, speed=1.25, armor=1, air=False, leak=1, min=2, dps=13, rng=6.5),
+    "hydralisk":  dict(name="히드라리스크", race="zerg", hp=43, speed=1.25, armor=2, air=False, leak=1, min=2, dps=13, rng=6.5),
     "dragoon":    dict(name="드라군", race="protoss", hp=41, speed=1.10, armor=1, shield=3, air=False, leak=1, min=2, dps=22, rng=7.0),
     "vulture":    dict(name="벌쳐", race="terran", hp=55, speed=2.20, armor=1, air=False, leak=1, min=1, dps=9, rng=5.0),
     "scourge":    dict(name="스커지", race="zerg", hp=45, speed=2.30, armor=0, air=True, leak=1, min=2, dps=7),
@@ -683,7 +683,7 @@ MONSTERS = {
     "infested_kerrigan": dict(name="감염된 케리건", race="zerg", hp=445, shield=0, armor=10, air=False, leak=2, min=10, dps=83, speed=1.10, rng=10.5, hero=True),
     "infested_duran": dict(name="감염된 듀란", race="zerg",    hp=445, shield=0,  armor=10, air=False, leak=2, min=10, dps=80, speed=1.25, rng=13.0, hero=True),
     "jim_vulture":  dict(name="짐 레이너",     race="terran",  hp=515, shield=9,  armor=10, air=False, leak=2, min=11, dps=85,  speed=2.20, rng=10.0, hero=True),
-    "broodling":    dict(name="공생충",       race="zerg",    hp=30,  shield=0,  armor=1,  air=False, leak=1, min=1,  dps=11,  speed=1.90, rng=4.5),
+    "broodling":    dict(name="공생충",       race="zerg",    hp=24,  shield=0,  armor=1,  air=False, leak=1, min=1,  dps=8,  speed=1.90, rng=4.5),
 }
 # 23라운드 유닛 스탯은 원작 scenario.chk UNIx 커스텀 값(HP×256·shield·armor·weaponDamage)을
 # 옵기한 것이다: hp=round((hp+shield)^0.55×0.50) · shield=round(sh^0.55×0.30) ·
@@ -734,28 +734,31 @@ MIDX = {k: i for i, k in enumerate(MTYPES)}
 #   마린 10 · 벌쳐 9 · 히드라 9.5 · 드라군 11 · 골리앗 11.5 · 고스트 13 · 시즈탱크 18(장거리 포격)
 #   리버 13 · 하이템플러 11 · 아콘 8 · 가디언 16 · 배틀크루저 16 · 파이어뱃 5.5(근/중거리 화염)
 SHOP = [
-    dict(key="zergling",    name="저글링",       cost=35,   dmg=10,   cd=0.65, range=2.6,  air=False, splash=0.0, style="single", tier=1, hp=70,  armor=0, desc="값싼 근접 요원 · 빠른 연타"),
-    dict(key="marine",      name="마린",         cost=45,   dmg=11,  cd=0.55, range=10.0, air=True,  splash=0.0, style="single", tier=1, hp=80,  armor=1, desc="지상/공중 사격 · 가성비 기본병"),
-    dict(key="zealot",      name="질럿",         cost=70,   dmg=22,  cd=0.85, range=2.8,  air=False, splash=0.0, style="single", tier=1, hp=180, armor=2, desc="근접 쌍수 블레이드 · 튼튼한 앞줄"),
-    dict(key="firebat",     name="파이어뱃",     cost=105,  dmg=20,  cd=0.85, range=5.5,  air=False, splash=1.1, style="splash", tier=1, hp=120, armor=1, desc="근거리 화염 스플래시"),
-    dict(key="vulture",     name="벌쳐",         cost=110,  dmg=18,  cd=0.50, range=9.0,  air=False, splash=0.0, style="single", tier=2, hp=90,  armor=1, desc="초고속 연사 레이서"),
-    dict(key="hydralisk",   name="히드라리스크", cost=140,  dmg=20,  cd=0.90, range=9.5,  air=True,  splash=0.0, style="single", tier=2, hp=110, armor=1, desc="지상/공중 모두 사격"),
-    dict(key="dragoon",     name="드라군",       cost=170,  dmg=34,  cd=1.10, range=11.0, air=True,  splash=0.0, style="single", tier=2, hp=200, armor=2, desc="사거리 긴 플라즈마 포"),
-    dict(key="goliath",     name="골리앗",       cost=180,  dmg=24,  cd=0.60, range=11.5, air=True,  splash=0.0, style="single", tier=2, hp=260, armor=3, desc="공중 대응 기계 병기"),
-    dict(key="ghost",       name="고스트",       cost=205,  dmg=48,  cd=1.25, range=13.0, air=True,  splash=0.0, style="single", tier=2, hp=90,  armor=1, desc="초장거리 저격"),
-    dict(key="mutalisk",    name="뮤탈리스크",   cost=220,  dmg=18,  cd=0.70, range=8.5,  air=True,  splash=0.8, style="splash", tier=2, hp=140, armor=1, desc="공중 연쇄 스플래시"),
-    dict(key="darktemplar", name="다크 템플러",  cost=230,  dmg=60,  cd=0.80, range=3.0,  air=False, splash=1.0, style="splash", tier=2, hp=130, armor=2, desc="근접 베기 · 소형 스플래시"),
-    dict(key="hightemplar", name="하이 템플러",  cost=270,  dmg=42,  cd=1.80, range=11.0, air=True,  splash=2.3, style="storm", tier=2, hp=100, armor=1, desc="사이오닉 스톰 — 넓은 범위 마법"),
-    dict(key="tank",        name="시즈 탱크",    cost=290,  dmg=68,  cd=2.00, range=18.0, air=False, splash=1.5, style="splash", tier=3, hp=320, armor=4, desc="초장거리 광역 포격 · 물량 학살"),
-    dict(key="lurker",      name="러커",         cost=255,  dmg=40,  cd=1.30, range=9.0,  air=False, splash=0.0, style="line", tier=3, hp=160, armor=2, desc="직선 관통 가시"),
-    dict(key="reaver",      name="리버",         cost=340,  dmg=90,  cd=2.10, range=13.0, air=False, splash=2.0, style="scarab", tier=3, hp=260, armor=3, desc="스캐럽 강력 스플래시"),
-    dict(key="archon",      name="아콘",         cost=350,  dmg=52,  cd=0.90, range=8.0,  air=True,  splash=1.1, style="splash", tier=3, hp=260, armor=2, desc="플라즈마 광역"),
-    dict(key="guardian",    name="가디언",       cost=400,  dmg=75,  cd=2.00, range=16.0, air=True,  splash=1.6, style="splash", tier=3, hp=240, armor=3, desc="초장거리 폭격"),
-    dict(key="torrasque",   name="토라스크",     cost=420,  dmg=85,  cd=1.20, range=3.8,  air=False, splash=1.4, style="splash", tier=3, hp=600, armor=5, desc="거대 울트라 — 근접 학살"),
-    dict(key="rayner",      name="짐 레이너",    cost=560,  dmg=70,  cd=0.45, range=13.0, air=True,  splash=0.0, style="single", tier=4, hp=500, armor=4, desc="테란 영웅 — 초고속 저격"),
-    dict(key="kerrigan",    name="케리건",       cost=660,  dmg=110, cd=0.70, range=10.5, air=True, splash=1.0, style="splash", tier=4, hp=550, armor=4, desc="저그 여왕 — 광역 사이오닉"),
-    dict(key="battlecruiser", name="배틀크루저", cost=790,  dmg=120, cd=1.40, range=16.0, air=True, splash=1.8, style="splash", tier=4, hp=800, armor=5, desc="테란 제독함 — 대함 폭격"),
+    dict(key="zergling",    cls="zerg",      name="저글링",       cost=35,   dmg=10,   cd=0.65, range=2.6,  air=False, splash=0.0, style="single", tier=1, hp=70,  armor=0, desc="값싼 근접 요원 · 빠른 연타"),
+    dict(key="marine",      cls="terran_bio",name="마린",         cost=45,   dmg=11,  cd=0.55, range=10.0, air=True,  splash=0.0, style="single", tier=1, hp=80,  armor=1, desc="지상/공중 사격 · 가성비 기본병"),
+    dict(key="zealot",      cls="protoss",   name="질럿",         cost=70,   dmg=22,  cd=0.85, range=2.8,  air=False, splash=0.0, style="single", tier=1, hp=180, armor=2, desc="근접 쌍수 블레이드 · 튼튼한 앞줄"),
+    dict(key="firebat",     cls="terran_bio",name="파이어뱃",     cost=105,  dmg=22,  cd=0.30, range=5.5,  air=False, splash=2.4, style="splash", tier=1, hp=120, armor=1, desc="근거리 화염 스플래시"),
+    dict(key="vulture",     cls="terran_mech",name="벌쳐",        cost=110,  dmg=18,  cd=0.50, range=9.0,  air=False, splash=0.0, style="single", tier=2, hp=90,  armor=1, desc="초고속 연사 레이서"),
+    dict(key="hydralisk",   cls="zerg",      name="히드라리스크", cost=140,  dmg=20,  cd=0.90, range=9.5,  air=True,  splash=0.0, style="single", tier=2, hp=110, armor=1, desc="지상/공중 모두 사격"),
+    dict(key="dragoon",     cls="protoss",   name="드라군",       cost=170,  dmg=34,  cd=1.10, range=11.0, air=True,  splash=0.0, style="single", tier=2, hp=200, armor=2, desc="사거리 긴 플라즈마 포"),
+    dict(key="goliath",     cls="terran_mech",name="골리앗",      cost=180,  dmg=24,  cd=0.60, range=11.5, air=True,  splash=0.0, style="single", tier=2, hp=260, armor=3, desc="공중 대응 기계 병기"),
+    dict(key="ghost",       cls="terran_bio",name="고스트",       cost=205,  dmg=48,  cd=1.25, range=13.0, air=True,  splash=0.0, style="single", tier=2, hp=90,  armor=1, desc="초장거리 저격"),
+    dict(key="mutalisk",    cls="zerg",      name="뮤탈리스크",   cost=220,  dmg=18,  cd=0.70, range=8.5,  air=True,  splash=0.8, style="splash", tier=2, hp=140, armor=1, desc="공중 연쇄 스플래시"),
+    dict(key="darktemplar", cls="protoss",   name="다크 템플러",  cost=230,  dmg=60,  cd=0.80, range=3.0,  air=False, splash=1.0, style="splash", tier=2, hp=130, armor=2, desc="근접 베기 · 소형 스플래시"),
+    dict(key="hightemplar", cls="protoss",   name="하이 템플러",  cost=270,  dmg=42,  cd=1.80, range=11.0, air=True,  splash=2.3, style="storm", tier=2, hp=100, armor=1, desc="사이오닉 스톰 — 넓은 범위 마법"),
+    dict(key="tank",        cls="terran_mech",name="시즈 탱크",   cost=290,  dmg=68,  cd=2.00, range=18.0, air=False, splash=1.5, style="splash", tier=3, hp=320, armor=4, desc="초장거리 광역 포격 · 물량 학살"),
+    dict(key="lurker",      cls="zerg",      name="러커",         cost=255,  dmg=40,  cd=1.30, range=9.0,  air=False, splash=0.0, style="line", tier=3, hp=160, armor=2, desc="직선 관통 가시"),
+    dict(key="reaver",      cls="protoss",   name="리버",         cost=340,  dmg=90,  cd=2.10, range=13.0, air=False, splash=2.0, style="scarab", tier=3, hp=260, armor=3, desc="스캐럽 강력 스플래시"),
+    dict(key="archon",      cls="protoss",   name="아콘",         cost=350,  dmg=52,  cd=0.90, range=8.0,  air=True,  splash=1.1, style="splash", tier=3, hp=260, armor=2, desc="플라즈마 광역"),
+    dict(key="guardian",    cls="zerg",      name="가디언",       cost=400,  dmg=75,  cd=2.00, range=16.0, air=True,  splash=1.6, style="splash", tier=3, hp=240, armor=3, desc="초장거리 폭격"),
+    dict(key="torrasque",   cls="zerg",      name="토라스크",     cost=420,  dmg=85,  cd=1.20, range=3.8,  air=False, splash=1.4, style="splash", tier=3, hp=600, armor=5, desc="거대 울트라 — 근접 학살"),
+    dict(key="rayner",      cls="terran_mech",name="짐 레이너",   cost=560,  dmg=70,  cd=0.45, range=13.0, air=True,  splash=0.0, style="single", tier=4, hp=500, armor=4, desc="테란 영웅 — 초고속 저격"),
+    dict(key="kerrigan",    cls="zerg",      name="케리건",       cost=660,  dmg=110, cd=0.70, range=10.5, air=True, splash=1.0, style="splash", tier=4, hp=550, armor=4, desc="저그 여왕 — 광역 사이오닉"),
+    dict(key="battlecruiser", cls="terran_mech",name="배틀크루저", cost=790, dmg=120, cd=1.40, range=16.0, air=True, splash=1.8, style="splash", tier=4, hp=800, armor=5, desc="테란 제독함 — 대함 폭격"),
 ]
+ALLY_SPECS = SHOP
+ALLY_CLASSES = ("zerg", "protoss", "terran_bio", "terran_mech")
+ALLY_CLASS_NAME = {"zerg": "저그", "protoss": "프로토스", "terran_bio": "테란 보병", "terran_mech": "테란 기계"}
 SIDX = {s["key"]: i for i, s in enumerate(SHOP)}
 SHOP_TIERS = {t: [i for i, s in enumerate(SHOP) if s["tier"] == t] for t in (1, 2, 3, 4)}
 
@@ -818,21 +821,52 @@ SELECT_SETS_NET = [
     for opts in SELECT_SETS
 ]
 
-UPG_KINDS = ("weapon", "crit", "armor", "vital", "adrenal", "special", "supply", "buff")
-UPG_NAME = {"weapon": "공격력", "crit": "화력", "armor": "방어력", "vital": "체력",
-            "adrenal": "공속", "special": "특수", "supply": "인구수 확장", "buff": "보급 버프"}
+# 4종족·분류(저그 / 프로토스 / 테란 보병(인간) / 테란 기계) × 공격력·방어력 = 8종 업그레이드
+#   · 각 아군 유닛은 SHOP(ALLY_SPECS)의 cls 태그로 소속 분류를 가진다
+#   · 공격력: 그 분류 유닛이 적을 때릴 때 피해 +ATK_STEP/Lv
+#   · 방어력: 그 분류 유닛이 적에게 맞을 때 받는 피해 감소(방어력) · 최대 체력 증가(+DEF_HP_STEP/Lv) · 자동 재생
+UPG_KINDS = (
+    "zerg_atk", "zerg_def",
+    "protoss_atk", "protoss_def",
+    "terran_bio_atk", "terran_bio_def",
+    "terran_mech_atk", "terran_mech_def",
+)
+UPG_NAME = {
+    "zerg_atk": "저그 공격력", "zerg_def": "저그 방어력",
+    "protoss_atk": "프로토스 공격력", "protoss_def": "프로토스 방어력",
+    "terran_bio_atk": "테란 보병 공격력", "terran_bio_def": "테란 보병 방어력",
+    "terran_mech_atk": "테란 기계 공격력", "terran_mech_def": "테란 기계 방어력",
+}
+UPG_CLASS = {k: k.rsplit("_", 1)[0] for k in UPG_KINDS}
+UPG_STAT = {k: k.rsplit("_", 1)[1] for k in UPG_KINDS}       # atk | def
+UPG_ATK_KINDS = tuple(k for k in UPG_KINDS if UPG_STAT[k] == "atk")
+UPG_DEF_KINDS = tuple(k for k in UPG_KINDS if UPG_STAT[k] == "def")
 
-# 업그레이드 건물 4동 — 건물을 클릭하면 그 건물의 업그레이드 버튼이 커맨드 카드에 뜨고,
-# 전투 보상으로 얻은 자원(미네랄)만으로 공/방/특수 스탯을 올린다.
+
+def up_kind(cls, stat):
+    """분류(zerg/protoss/terran_bio/terran_mech) + stat(atk/def) → 업그레이드 키."""
+    return "%s_%s" % (cls, stat)
+
+
+# 업그레이드별 최대 레벨·비용(기본, 레벨당 증가) — 공격력/방어력 모두 분류별로 같은 값
+UPG_MAX_LV = {k: (15 if UPG_STAT[k] == "atk" else 10) for k in UPG_KINDS}
+UPG_COST_TBL = {k: ((85, 50) if UPG_STAT[k] == "atk" else (75, 45)) for k in UPG_KINDS}
+
+
+# 업그레이드 건물 4동 — 건물마다 그 종족/분류의 공격력·방어력 2종씩 (전투 보상 자원만 사용)
 BUILDINGS = [
-    dict(id="armory", name="테란 아머리", short="테란 아머리", eng="Armory", race="terran", ups=["weapon", "crit"],
-         desc="공격력(+12%/Lv) · 화력(치명타 확률/피해)"),
-    dict(id="evo", name="에볼루션 챔버", short="에볼루션 챔버", eng="Evolution Chamber", race="zerg", ups=["armor", "vital"],
-         desc="방어력(받는 피해·생명 건물 피해 감소) · 체력(+8%/Lv)"),
-    dict(id="cyber", name="사이언스 퍼실리티", short="사이언스 퍼실리티", eng="Science Facility", race="protoss", ups=["adrenal", "special"],
-         desc="공속(공격 속도 +6%/Lv) · 특수(스톰·광역·관통 피해/반경)"),
-    dict(id="pylon", name="프로토스 코어·파일런", short="프로토스 코어·파일런", eng="Protoss Core / Pylon", race="protoss", ups=["supply", "buff"],
-         desc="인구수 확장(+5 · 전군 체력 +4%) · 보급 버프(재생·받는 피해 감소)"),
+    dict(id="armory", name="테란 아머리", short="테란 아머리", eng="Armory", race="terran",
+         ups=["terran_mech_atk", "terran_mech_def"],
+         desc="테란 기계(벌쳐·골리앗·탱크·레이너·배틀크루저) 공격력 · 방어력"),
+    dict(id="evo", name="에볼루션 챔버", short="에볼루션 챔버", eng="Evolution Chamber", race="zerg",
+         ups=["zerg_atk", "zerg_def"],
+         desc="저그(저글링·히드라·뮤탈·러커·가디언·토라스크·케리건) 공격력 · 방어력"),
+    dict(id="cyber", name="사이언스 퍼실리티", short="사이언스 퍼실리티", eng="Science Facility", race="terran",
+         ups=["terran_bio_atk", "terran_bio_def"],
+         desc="테란 보병(인간 — 마린·파이어뱃·고스트) 공격력 · 방어력"),
+    dict(id="pylon", name="프로토스 코어·파일런", short="프로토스 코어·파일런", eng="Protoss Core / Pylon", race="protoss",
+         ups=["protoss_atk", "protoss_def"],
+         desc="프로토스(질럿·드라군·다크·하이·리버·아콘) 공격력 · 방어력"),
 ]
 BUILDINGS_NET = [dict(i=i, id=b["id"], n=b["name"], s=b["short"], e=b["eng"], r=b["race"], ups=b["ups"], d=b["desc"])
                  for i, b in enumerate(BUILDINGS)]
@@ -863,7 +897,7 @@ def kill_minerals(spec, m=None):
 
 WAVE_MAX = 23            # Round 1 ~ Final 23 — 원작 《개인 물량 막기 1 A2.3 hell》 23웨이브
 TICK = 0.05
-SAVE_VERSION = 12        # v12: 76×70 확장 전장 · 10칸 통로 · 10×10 섹터(2×2 유닛 슬롯) — 옛 세이브(v11)는 새 판으로 안전 리셋(최고 기록 유지)
+SAVE_VERSION = 13        # v13: 4종족(저그/프로토스/테란 보병/테란 기계) × 공격력·방어력 업그레이드 · 인구 자동 확장
 SPEED_SCALE = 2.85       # 확장 통로 길이(≈2.3배)에 맞춘 적 이동속도 배율 — 교전 구역에서의 체감·밸런스를 기존과 동일하게 유지
 SPAWN_INT_EARLY = 0.060  # (호환용) 초반 스폰 간격(초)
 SPAWN_INT_LATE = 0.012   # (호환용) 후반 스폰 간격(초)
@@ -871,33 +905,24 @@ SPAWN_CAP = 150          # 동시 생존 적 상한 — 10칸 통로를 가로�
 SPAWN_BURST = 30         # 1배치 30기 — 입구에서부터 횡대로 빽빽하게 쏟아진다
 SPAWN_BURST_INT = 0.10   # 배치 사이 간격(초) — 상한 밑으로 내려가면 30기씩 끊임없이 보충된다
 CIV_PER_KILLS = 14
-ARMOR_STEP = 0.055       # 방어력 업글 1레벨당 생명 건물 피해 -5.5%
-MAX_ARMOR_LV = 10
-MAX_WEAPON_LV = 15
-MAX_ADRENAL_LV = 10
-MAX_CRIT_LV = 10         # 화력(치명타) 업글 최대
-MAX_LUCK_LV = 0          # (삭제된 뽑기 확률 업글 — 호환용 0)
-MAX_VITAL_LV = 10        # 체력 업글 최대 (에볼루션 챔버)
-MAX_SPECIAL_LV = 10      # 특수 업글 최대 (사이언스 퍼실리티 — 스톰·광역·관통)
-MAX_BUFF_LV = 8          # 보급 버프 업글 최대 (프로토스 코어·파일런 — 재생·피해 감소)
-MAX_SUPPLY_LV = 5        # 인구수 확장 업글 최대 (20 → 45)
+MAX_ATK_LV = 15          # 분류별 공격력 업그레이드 최대 레벨
+MAX_DEF_LV = 10          # 분류별 방어력 업그레이드 최대 레벨
+ATK_STEP = 0.80          # 공격력 업글 1레벨당 해당 분류 피해 +80% (가산)
+DEF_HP_STEP = 0.12       # 방어력 업글 1레벨당 해당 분류 최대 체력 +12% (곱연산)
+ARMOR_BASE_DR = 0.02     # 유닛 자체 방어력 1포인트당 받는 피해 -2% (원작 UNIx 방어력 비율 반영)
+DEF_ARMOR_STEP = 0.08    # 방어력 업글 1레벨당 해당 분류가 받는 피해 -8%
+MAX_DMG_REDUCTION = 0.85 # 방어력(유닛 자체 + 업그레이드) 피해 감소 상한 -85%
+DEF_REGEN_STEP = 0.0008  # 방어력 업글 1레벨당 해당 분류 자동 재생 +0.08%/s
 SUPPLY_START = 20        # 시작 인구수 상한 (4세트 × 5기 = 20기)
-SUPPLY_STEP = 5          # 인구수 확장 1레벨당 +5
+SUPPLY_STEP = 2          # 라운드 돌파 1회당 최대 인구수 +2 자동 확장
 SUPPLY_MAX = 45          # 인구수 최대 상한 (추가 뽑기 최대 25기)
 GACHA_COST = 120         # 정비 시간 추가 뽑기 1회 비용 (미네랄)
 GACHA_TH = ((1, 0.50), (2, 0.82), (3, 0.98), (4, 1.01))   # 추가 뽑기 등급 확률 누적 임계값
 SELL_RATE = 0.6          # 판매·중복정리 환급률 (상점 가격 기준)
 KILL_MIN_MUL = 0.65      # 킬 보상 배율 — 물량 6.5배(1,801→11,680기)에 맞춰 킬 미네랄을 낮춰 인플레 방지
 SURGE_DMG = 0.014        # 웨이브 n마다 적의 생명 건물 공격력 +1.4%
-# 5.0 밸런스 — 4회 편성(총 20기) + 업그레이드만으로 15라운드를 막을 수 있게 보정
 ALLY_HP_MUL = 1.10       # 아군 유닛 최대 체력 배율
 ALLY_DMG_MUL = 1.05      # 아군 유닛 공격력 배율
-VITAL_STEP = 0.08        # 체력 업글 1레벨당 최대 체력 +8%
-SPECIAL_STEP = 0.07      # 특수 업글 1레벨당 스톰·광역·관통 피해/반경 +7%
-SPECIAL_PIERCE = 1.5     # 특수 업글 1레벨당 모든 공격의 적 방어력 관통 -1.5
-BUFF_DR = 1.5            # 보급 버프 1레벨당 아군이 받는 피해 -1.5
-BUFF_REGEN = 0.0012      # 보급 버프 1레벨당 자동 재생 +0.12%/s
-SUPPLY_HP_STEP = 0.04    # 인구수 확장 1레벨당 전군 최대 체력 +4%
 ALLY_DMG_GROWTH = 0.05    # 웨이브 n마다 적이 아군 유닛에게 주는 피해 +5%
 BLOCK_R = 2.80           # 적을 멈춰 세우는 아군 유닛 저지 반경(타일) — 2×2 유닛(2칸 폭) 기준. 10칸 통로(레인 ±4.2)에서 1기는 중앙(±2.1)만 막고, 2~3기를 가로로 세우면 통로 폭 전체가 꽉 막힌다
 BLOCK_BACK = 1.30        # 진행 방향으로 이미 이만큼 지나친 적도 뒤에서 끌어당겨 교전(헛되이 새지 않게)
@@ -905,7 +930,7 @@ MAX_ATTACKERS = 4        # 한 아군 유닛을 동시에 때릴 수 있는 적 
 MELEE_R = 4.0            # 이 사거리 이하는 근접(칼·발톱·이빨) 공격 — 투사체 없이 붙어서 때린다
 ENEMY_SHOT_MAX = 2       # 한 틱에 내보내는 적 원거리 사격 이펙트 상한(수백 기가 쏠 때 폭주 방지)
 ENEMY_RNG_MUL = 0.28     # 적 원거리 사거리 보정 — 10칸 통로·2×2 유닛에 맞춰 적이 아군 앞줄 바로 앞(1~4칸)까지만 다가와 쏟는다
-ENEMY_ALLY_DMG_MUL = 0.25  # 적→아군 피해 보정 — 동시 150기 상한으로 물량이 끊임없이 닿아 있는 10칸 통로 환경에서 기존 밸런스 유지
+ENEMY_ALLY_DMG_MUL = 0.50  # 적→아군 피해 보정 — 원작 scenario.chk TTK 비율(저글링 4기≈4초·공생충≈8초에 화염방사병 1기)을 반영
 ALLY_HEAL_ON_CLEAR = 0.15  # 웨이브 클리어 시 생존 유닛 최대 체력 15% 회복
 MAX_UNITS = SUPPLY_MAX   # 하드 상한(인구수 최대 40기 — 실제 제한은 supply_cap())
 
@@ -988,9 +1013,14 @@ def horde_mul(n):
 
 
 def wave_scale(n):
-    """라운드별 적 개체 체력 배율 — 원작 UNIx 스탯(위 MONSTERS)에 23라운드 난이도 경사를 얹는다.
-    1라운드 ×1.0 → Final 23 ×8.7 (스마트 봇 기준 5편성 × 3시드 전遮 클리어, 방치 패배)."""
-    return 1.0 + 0.35 * max(0, n - 1)
+    """라운드별 적 개체 체력 배율 — 원작 UNIx 스탯(위 MONSTERS) 위에 얹는 난이도 경사.
+
+    초반(1~5라운드)은 완만하게 올려 스플래시 딜러가 저글링·공생충을 2~3방에 쓸어담게 하고,
+    중후반에는 가파르게 올려 업그레이드·배치 없이는 버티지 못하게 한다.
+    1R ×1.00 → 2R ×1.06 → 3R ×1.15 → … → Final 23 ×7.9 (스마트 15/15 승리 · 방치 5/5 패배).
+    """
+    x = max(0, n - 1)
+    return 1.0 + 0.05 * x + 0.012 * x * x
 
 
 def stage_hp(n):
@@ -1029,14 +1059,16 @@ def normalize_save(save):
     # 판 구조/밸런스가 바뀐 옛 세이브는 진행을 이어가지 않고 '새 판'으로 안전하게 시작한다.
     # (TOP10 최고 기록은 저장된 best 로 유지)
     if ver != SAVE_VERSION:
-        return {
+        fresh = {
             "v": SAVE_VERSION, "stage": 1,
             "best": _num(save.get("best"), 0, 999, max(0, stage - 1)),
             "lives": int(BASE_HP), "minerals": START_MIN,
-            "weapon": 0, "armor": 0, "adrenal": 0, "crit": 0, "vital": 0, "special": 0,
-            "luck": 0, "supply": 0, "buff": 0, "speed": 1,
-            "civ": START_CIV, "kills": 0, "tickets": 0, "picks": [-1, -1, -1, -1], "units": [],
+            "speed": 1, "civ": START_CIV, "kills": 0, "tickets": 0,
+            "picks": [-1, -1, -1, -1], "units": [],
         }
+        for k in UPG_KINDS:
+            fresh[k] = 0
+        return fresh
     units, useen = [], set()
     for row in (save.get("units") or [])[:MAX_UNITS]:
         if not isinstance(row, (list, tuple)) or len(row) < 3:
@@ -1071,21 +1103,12 @@ def normalize_save(save):
             hole = True
         elif hole:
             picks[i] = -1
-    return {
+    out = {
         "v": SAVE_VERSION,
         "stage": stage,
         "best": _num(save.get("best"), 0, 999, max(0, stage - 1)),
         "lives": _num(save.get("lives"), 1, int(BASE_HP), int(BASE_HP)),
         "minerals": _num(save.get("minerals"), 0, 99999, START_MIN),
-        "weapon": _num(save.get("weapon"), 0, MAX_WEAPON_LV, 0),
-        "armor": _num(save.get("armor"), 0, MAX_ARMOR_LV, 0),
-        "adrenal": _num(save.get("adrenal"), 0, MAX_ADRENAL_LV, 0),
-        "crit": _num(save.get("crit"), 0, MAX_CRIT_LV, 0),
-        "vital": _num(save.get("vital"), 0, MAX_VITAL_LV, 0),
-        "special": _num(save.get("special"), 0, MAX_SPECIAL_LV, 0),
-        "luck": 0,
-        "supply": _num(save.get("supply"), 0, MAX_SUPPLY_LV, 0),
-        "buff": _num(save.get("buff"), 0, MAX_BUFF_LV, 0),
         "speed": _num(save.get("speed"), 1, 3, 1),
         "civ": 0,
         "kills": _num(save.get("kills"), 0, 10 ** 7, 0),
@@ -1093,6 +1116,11 @@ def normalize_save(save):
         "picks": picks,
         "units": units,
     }
+    up_in = save.get("up") if isinstance(save.get("up"), dict) else {}
+    for k in UPG_KINDS:
+        raw = save.get(k, up_in.get(k, 0))
+        out[k] = _num(raw, 0, UPG_MAX_LV[k], 0)
+    return out
 
 
 # ----------------------------------------------------------------------------
@@ -1278,15 +1306,9 @@ class Session:
         self.units = {}
         self.fallen = []                  # 전사한 병력 (key, gx, gy) — 라운드 돌파 시 복귀
         self.picks = [-1, -1, -1, -1]     # 1~4구역 비콘 선택: 세트 인덱스 (-1 = 미선택)
-        self.weapon = 0
-        self.armor_lv = 0
-        self.adrenal = 0
-        self.crit = 0                     # 화력(치명타) 업글
-        self.vital = 0                    # 체력 업글
-        self.special = 0                  # 특수 업글 (스톰·광역·관통)
-        self.buff = 0                     # 보급 버프 업글 (재생·피해 감소)
-        self.luck = 0                     # (삭제된 뽑기 확률 호환 필드)
-        self.supply = 0                   # 인구수 확장 업글 레벨 (20 → 40)
+        # 4종족/분류 × 공격력·방어력 (zerg_atk/def · protoss_atk/def · terran_bio_atk/def · terran_mech_atk/def)
+        for _k in UPG_KINDS:
+            setattr(self, _k, 0)
         self.speed = 1                    # 1x / 2x / 3x 배속
         self.push_cd = 0.0                # [강제 이동/정리] 쿨다운
         self.queue = []
@@ -1378,7 +1400,7 @@ class Session:
                 best = (score, ax, ay)
         ax, ay = best[1], best[2]
         cx, cy = slot_center(ax, ay)
-        u = Ally(self.next_unit_id(), key, cx, cy, 1.0, self.unit_hp_mult())
+        u = Ally(self.next_unit_id(), key, cx, cy, 1.0, self.unit_hp_mult(key))
         self.units[u.id] = u
         return u
 
@@ -1452,7 +1474,7 @@ class Session:
                 cands.sort(key=lambda q: (abs(q[1] - gx) + abs(q[2] - gy), -q[0]))
                 pos = (cands[0][1], cands[0][2])
             cx, cy = slot_center(*pos)
-            u = Ally(self.next_unit_id(), key, cx, cy, 1.0, self.unit_hp_mult())
+            u = Ally(self.next_unit_id(), key, cx, cy, 1.0, self.unit_hp_mult(key))
             self.units[u.id] = u
             self.emit({"k": "summon", "x": round(u.x, 2), "y": round(u.y, 2), "uk": SIDX[u.key]})
             n += 1
@@ -1528,31 +1550,58 @@ class Session:
         return None
 
     def supply_cap(self):
-        """현재 최대 인구수 — 시작 20, 인구수 확장 업글 1레벨당 +5 (최대 40)."""
-        return min(SUPPLY_MAX, SUPPLY_START + SUPPLY_STEP * self.supply)
+        """현재 최대 인구수 — 기본 20, 라운드를 돌파할 때마다 +2 자동 확장 (최대 45)."""
+        return min(SUPPLY_MAX, SUPPLY_START + SUPPLY_STEP * max(0, int(self.cleared)))
 
     def supply_used(self):
         """현재 사용 인구수 (유닛 1기당 1)."""
         return len(self.units)
 
-    def unit_hp_mult(self):
-        """체력 업글(×1.08/Lv) · 인구수 확장(+4%/Lv)을 반영한 아군 최대 체력 배율."""
-        return (1.0 + VITAL_STEP) ** self.vital * (1.0 + SUPPLY_HP_STEP * self.supply)
+    # -- 4종족/분류 × 공/방 업그레이드 헬퍼 --------------------------------
+    def cls_of(self, key):
+        """유닛 키 → 분류 태그(zerg / protoss / terran_bio / terran_mech)."""
+        si = SIDX.get(key)
+        return SHOP[si].get("cls", "terran_bio") if si is not None else "terran_bio"
 
-    def scale_ally_hp(self, factor):
-        """업그레이드로 전 아군 최대 체력을 같은 비율로 올린다 (현재 HP 비율 유지)."""
+    def up_lv_cls(self, cls, stat):
+        """분류(cls)의 공격력/방어력 업그레이드 레벨."""
+        return int(getattr(self, up_kind(cls, stat), 0))
+
+    def atk_lv_of(self, key):
+        return self.up_lv_cls(self.cls_of(key), "atk")
+
+    def def_lv_of(self, key):
+        return self.up_lv_cls(self.cls_of(key), "def")
+
+    def atk_mult_cls(self, cls):
+        """공격력 업그레이드: 그 분류 유닛의 피해 배율 (1 + ATK_STEP×Lv)."""
+        return 1.0 + ATK_STEP * self.up_lv_cls(cls, "atk")
+
+    def unit_hp_mult(self, key=None):
+        """방어력 업그레이드를 반영한 해당 분류 아군 최대 체력 배율 (곱연산 ×1.08/Lv)."""
+        if key is None:
+            return 1.0
+        return (1.0 + DEF_HP_STEP) ** self.up_lv_cls(self.cls_of(key), "def")
+
+    def scale_ally_hp_cls(self, cls, factor):
+        """방어력 업그레이드로 그 분류 아군 전체의 최대 체력을 같은 비율로 올린다 (현재 HP 비율 유지)."""
         for u in self.units.values():
+            if self.cls_of(u.key) != cls:
+                continue
             u.maxhp *= factor
             u.hp = min(u.maxhp, u.hp * factor)
 
     def _supply_err(self):
-        if len(self.units) >= self.supply_cap():
-            return "인구 부족 — 프로토스 코어·파일런의 인구수 확장 업그레이드 필요 (인구 %d/%d)" % (len(self.units), self.supply_cap())
+        cap = self.supply_cap()
+        if len(self.units) >= cap:
+            if cap >= SUPPLY_MAX:
+                return "인구 최대입니다 (%d/%d) — 판매로 자리를 확보하세요" % (len(self.units), cap)
+            return "인구 부족 (인구 %d/%d) — 라운드를 돌파하면 최대 인구수가 +%d 늘어납니다" % (len(self.units), cap, SUPPLY_STEP)
         return None
 
     # -- 섹터 1/2/3/4 배치 한도 --------------------------------------------
     def sector_cap(self):
-        """섹터별 최대 배치 유닛 수 — max(5, ceil(최대 인구수 / 4)). 기본 17 → 5기, 최대 40 → 10기."""
+        """섹터별 최대 배치 유닛 수 — max(5, ceil(최대 인구수 / 4)). 기본 20 → 5기, 최대 45 → 12기."""
         return sector_cap_for(self.supply_cap())
 
     def sector_counts(self):
@@ -1584,7 +1633,7 @@ class Session:
         c = self.sector_count(sec) if sec else 0
         cap = self.sector_cap()
         if sec in (1, 2, 3, 4) and c >= cap:
-            return "섹터 %d: 가득 찼습니다 (%d/%d) — 다른 섹터를 선택하거나 판매·인구수 확장으로 자리를 확보하세요" % (sec, c, cap)
+            return "섹터 %d: 가득 찼습니다 (%d/%d) — 다른 섹터를 선택하거나 판매로 자리를 확보하세요" % (sec, c, cap)
         return None
 
     def summon(self, key, gx, gy):
@@ -1637,7 +1686,7 @@ class Session:
         cap = self.sector_cap()
         cnt_ts = self.sector_count(ts)
         if incoming > 0 and cnt_ts + incoming > cap:
-            return "섹터 %d: 자리가 부족합니다 (%d/%d, 이동 %d기) — 다른 섹터로 이동하거나 판매·인구수 확장으로 자리를 확보하세요" % (ts, cnt_ts, cap, incoming)
+            return "섹터 %d: 자리가 부족합니다 (%d/%d, 이동 %d기) — 다른 섹터로 이동하거나 판매로 자리를 확보하세요" % (ts, cnt_ts, cap, incoming)
         cands = []
         for (ax, ay) in SECTOR_SLOTS[ts]:
             if (ax, ay) in used:
@@ -1724,24 +1773,15 @@ class Session:
                 best = (score, ax, ay)
         ax, ay = best[1], best[2]
         cx, cy = slot_center(ax, ay)
-        u = Ally(self.next_unit_id(), key, cx, cy, 1.0, self.unit_hp_mult())
+        u = Ally(self.next_unit_id(), key, cx, cy, 1.0, self.unit_hp_mult(key))
         self.units[u.id] = u
         self.tower_ver += 1
         return u
 
-    def ally_regen(self):
-        """아군 자동 수리(메딕) 초당 최대 체력 회복 비율 — 방어력 업글·보급 버프와 시너지."""
-        return 0.0015 + 0.0006 * self.armor_lv + BUFF_REGEN * self.buff
-
-    def crit_chance(self):
-        # 화력 업글: 치명타 확률 +6%/Lv (최대 78%)
-        return min(0.78, 0.05 + 0.06 * self.crit)
-
-    def crit_mult(self):
-        return 2.2 + 0.08 * self.crit
-
-    def special_mult(self):
-        return 1.0 + SPECIAL_STEP * self.special
+    def ally_regen(self, key=None):
+        """아군 자동 수리(메딕) 초당 최대 체력 회복 비율 — 해당 분류의 방어력 업그레이드와 시너지."""
+        lv = self.up_lv_cls(self.cls_of(key), "def") if key is not None else 0
+        return 0.0015 + DEF_REGEN_STEP * lv
 
     def gacha_tier(self, r):
         """rand(0~1) → 등급(1~4). 등급이 높을수록 비싼 유닛(영웅은 티어4)."""
@@ -1755,7 +1795,7 @@ class Session:
 
         전투 보상 미네랄(GACHA_COST)로 유닛 1기를 무작위 등급으로 뽑아 지정 섹터(1~4)에 배치한다.
         지정 섹터가 가득 찼으면 자리가 남은 다른 섹터를 자동 선택한다.
-        인구 상한(supply_cap)이 가득이면 프로토스 코어·파일런의 인구수 확장 업그레이드를 안내한다.
+        인구 상한(supply_cap)이 가득이면 라운드 돌파(+2)로 확장된다고 안내한다.
         """
         if not self.started or self.over or not self.alive:
             return "게임이 진행 중이 아닙니다"
@@ -1780,13 +1820,13 @@ class Session:
         if sec and not self.sector_free(sec):
             alt = self._pick_free_sector()
             if alt is None:
-                return "모든 섹터가 가득 찼습니다 (%d/%d×4) — 판매·인구수 확장으로 자리를 확보하세요" % (self.sector_cap(), self.sector_cap())
+                return "모든 섹터가 가득 찼습니다 (%d/%d×4) — 판매로 자리를 확보하세요" % (self.sector_cap(), self.sector_cap())
             sec, auto_sec = alt, True
         elif not sec:
             sec = self._pick_free_sector()
             auto_sec = True
             if sec is None:
-                return "모든 섹터가 가득 찼습니다 (%d/%d×4) — 판매·인구수 확장으로 자리를 확보하세요" % (self.sector_cap(), self.sector_cap())
+                return "모든 섹터가 가득 찼습니다 (%d/%d×4) — 판매로 자리를 확보하세요" % (self.sector_cap(), self.sector_cap())
         if use_ticket:
             self.tickets -= 1
         else:
@@ -1884,17 +1924,13 @@ class Session:
         self.emit({"k": "push", "n": len(ms)})
         return None
 
-    # -- 업그레이드 (업그레이드 건물 구역 4동 — 건물별 2종, 총 8종) ----------
-    UPG_MAX = {"weapon": MAX_WEAPON_LV, "crit": MAX_CRIT_LV, "armor": MAX_ARMOR_LV,
-               "vital": MAX_VITAL_LV, "adrenal": MAX_ADRENAL_LV, "special": MAX_SPECIAL_LV,
-               "supply": MAX_SUPPLY_LV, "buff": MAX_BUFF_LV}
-    UPG_FIELD = {"weapon": "weapon", "crit": "crit", "armor": "armor_lv", "vital": "vital",
-                 "adrenal": "adrenal", "special": "special", "supply": "supply", "buff": "buff"}
-    UPG_COST = {"weapon": (120, 80), "crit": (140, 95), "armor": (110, 75), "vital": (120, 80),
-                "adrenal": (120, 80), "special": (150, 100), "supply": (150, 130), "buff": (130, 90)}
+    # -- 업그레이드 (4종족/분류 × 공격력·방어력 = 8종 · 건물 4동 × 2종) ------
+    UPG_MAX = dict(UPG_MAX_LV)
+    UPG_FIELD = {k: k for k in UPG_KINDS}
+    UPG_COST = dict(UPG_COST_TBL)
 
     def up_lv(self, kind):
-        return getattr(self, self.UPG_FIELD.get(kind, "weapon"), 0)
+        return int(getattr(self, self.UPG_FIELD.get(kind, ""), 0)) if kind in self.UPG_FIELD else 0
 
     def up_cost(self, kind):
         lv = self.up_lv(kind)
@@ -1916,25 +1952,13 @@ class Session:
             return "전투 보상 자원이 부족합니다 (%s Lv.%d → %d 필요)" % (label, lv, m)
         self.minerals -= m
         setattr(self, self.UPG_FIELD[kind], lv + 1)
-        if kind == "vital":
-            self.scale_ally_hp(1.0 + VITAL_STEP)
-        elif kind == "supply":
-            self.scale_ally_hp(1.0 + SUPPLY_HP_STEP)
+        if UPG_STAT[kind] == "def":
+            # 방어력 업글: 그 분류 아군 전체의 최대 체력을 +8% (현재 HP 비율 유지)
+            self.scale_ally_hp_cls(UPG_CLASS[kind], 1.0 + DEF_HP_STEP)
         self.tower_ver += 1
         b = building_of_up(kind)
         self.emit({"k": "upg", "kind": kind, "b": b, "lv": lv + 1})
         return None
-
-    def weapon_mult(self):
-        # 대확장 전장(교전 구역 분산)에서도 업그레이드 성장이 23라운드를 받쳐 주도록 +22%/Lv
-        return 1.0 + 0.22 * self.weapon
-
-    def cd_mult(self):
-        return max(0.40, 1.0 - 0.06 * self.adrenal)
-
-    def base_damage_mult(self):
-        """방어력 업글: 생명 건물이 받는 피해 감소."""
-        return max(0.35, 1.0 - ARMOR_STEP * self.armor_lv)
 
     # -- 세이브 ---------------------------------------------------------
     def save_state(self):
@@ -1945,15 +1969,7 @@ class Session:
             "best": int(max(self.best_stage, self.cleared)),
             "lives": int(max(1, round(self.lives))),
             "minerals": int(self.minerals),
-            "weapon": int(self.weapon),
-            "armor": int(self.armor_lv),
-            "adrenal": int(self.adrenal),
-            "crit": int(self.crit),
-            "vital": int(self.vital),
-            "special": int(self.special),
-            "buff": int(self.buff),
-            "luck": 0,
-            "supply": int(self.supply),
+            **{k: int(getattr(self, k)) for k in UPG_KINDS},
             "speed": int(self.speed),
             "civ": 0,
             "kills": int(self.kills),
@@ -1971,15 +1987,8 @@ class Session:
         self.lives = float(norm["lives"])
         self.max_lives = BASE_HP
         self.minerals = float(norm["minerals"])
-        self.weapon = norm["weapon"]
-        self.armor_lv = norm.get("armor", 0)
-        self.adrenal = norm["adrenal"]
-        self.crit = norm.get("crit", 0)
-        self.vital = norm.get("vital", 0)
-        self.special = norm.get("special", 0)
-        self.buff = norm.get("buff", 0)
-        self.luck = 0
-        self.supply = norm.get("supply", 0)
+        for k in UPG_KINDS:
+            setattr(self, k, int(norm.get(k, 0)))
         self.speed = max(1, min(3, int(norm.get("speed", 1))))
         self.civ = 0
         self.kills = norm["kills"]
@@ -1988,7 +1997,8 @@ class Session:
         while len(self.picks) < 4:
             self.picks.append(-1)
         self.best_stage = max(self.best_stage, norm["best"])
-        self.cleared = max(self.cleared, norm["best"])
+        # 이어서 시작하는 라운드(stage)의 직전까지가 이번 판의 돌파 수 — 인구 자동 확장의 기준
+        self.cleared = max(0, int(norm.get("stage", 1)) - 1)
         self.units = {}
         self.fallen = []
         self.last_unit_id = 0
@@ -1999,7 +2009,7 @@ class Session:
             if not is_slot_anchor(gx, gy) or self.unit_at(gx, gy):
                 continue
             cx, cy = slot_center(gx, gy)
-            u = Ally(self.next_unit_id(), key, cx, cy, hp_ratio, self.unit_hp_mult())
+            u = Ally(self.next_unit_id(), key, cx, cy, hp_ratio, self.unit_hp_mult(key))
             self.units[u.id] = u
         self.tower_ver += 1
         self.path = list(PATH_POINTS)
@@ -2013,11 +2023,10 @@ class Session:
             "m": int(self.minerals),
             "civ": 0, "wv": self.stage, "bw": max(self.best_stage, self.cleared),
             "al": 1 if self.alive else 0, "st": 1 if self.started else 0,
-            "wp": self.weapon, "ar": self.armor_lv, "ad": self.adrenal,
-            "cr": self.crit, "vit": self.vital, "spx": self.special, "bf": self.buff,
-            "lk": 0, "sp": self.speed,
+            **{k: int(getattr(self, k)) for k in UPG_KINDS},
+            "sp": self.speed,
             "tk": self.tickets,
-            "sup": self.supply_used(), "supm": self.supply_cap(), "supl": self.supply,
+            "sup": self.supply_used(), "supm": self.supply_cap(),
             "pk": [int(p) for p in self.picks], "pkx": self.next_pick_sector(),
             "sec": [self.sector_count(1), self.sector_count(2), self.sector_count(3), self.sector_count(4)],
             "seccap": self.sector_cap(),
@@ -2199,7 +2208,6 @@ class Session:
                     self.spawn_t = SPAWN_BURST_INT
             else:
                 self.spawn_t = 0.0
-        base_mul = self.base_damage_mult()
         agrid, acell = self._ally_grid(1.0)
         # ---- 적 이동: 통로 중앙선(centerline)을 따라 폭 전체를 채우며 행군 ----
         #  · 진행거리 s 를 중심선 위로 전진(좌우 오프셋 lane 은 중심선의 수직 방향)
@@ -2225,7 +2233,7 @@ class Session:
                 px, py, tx, ty = centerline_sample(m.s, m.lane * 0.82)
                 m.x, m.y = px, py
                 m.dirx, m.diry = tx, ty
-                inc = m.dmg * base_mul * dt
+                inc = m.dmg * dt
                 self.lives = max(0.0, self.lives - inc)
                 self.hit_acc += inc
                 continue
@@ -2244,8 +2252,10 @@ class Session:
                 cnt = atk_n.get(blocker.id, 0)
                 if cnt < MAX_ATTACKERS:
                     atk_n[blocker.id] = cnt + 1
-                    # 방어력 업그레이드(아군 전체) + 유닛 자체 방어력이 적 피해를 확실히 깎는다
-                    eff = max(m.adps * 0.20, m.adps - (blocker.armor * 2.0 + self.armor_lv * 2.4 + self.buff * BUFF_DR))
+                    # 해당 분류의 방어력 업그레이드 + 유닛 자체 방어력이 적 피해를 비율로 깎는다 (상한 75%)
+                    bcls = self.cls_of(blocker.key)
+                    mit = min(MAX_DMG_REDUCTION, blocker.armor * ARMOR_BASE_DR + self.up_lv_cls(bcls, "def") * DEF_ARMOR_STEP)
+                    eff = m.adps * (1.0 - mit)
                     blocker.hp -= eff * dt
                     blocker.hit = 0.16
                     if m.rng > 0.0 and m.shot_cd <= 0 and self._shot_budget > 0:
@@ -2317,15 +2327,11 @@ class Session:
             return
         # ---- 아군 유닛 공격 (그리드로 사거리 안의 적만 조회) ----
         mgrid, mcell = self._monster_grid(2.0)
-        crit = self.crit_chance()
-        crit_mult = self.crit_mult()
-        sp_mult = self.special_mult()
-        heal = self.ally_regen() * dt
         for u in self.units.values():
             if u.hit > 0:
                 u.hit = max(0.0, u.hit - dt)
             if u.hp < u.maxhp:
-                u.hp = min(u.maxhp, u.hp + u.maxhp * heal)
+                u.hp = min(u.maxhp, u.hp + u.maxhp * self.ally_regen(u.key) * dt)
             u.cd -= dt
             if u.cd > 0:
                 continue
@@ -2335,25 +2341,23 @@ class Session:
             tgt = self.pick_target(u.x, u.y, spec["range"], spec["air"], mgrid, mcell, u.focus)
             if not tgt:
                 continue
-            u.cd = spec["cd"] * self.cd_mult()
+            u.cd = spec["cd"]
             u.aim = math.atan2(tgt.y - u.y, tgt.x - u.x)
-            is_crit = random.random() < crit
-            dmg = spec["dmg"] * ALLY_DMG_MUL * self.weapon_mult() * (crit_mult if is_crit else 1.0)
-            if spec.get("style") != "single":
-                dmg *= sp_mult            # 특수 업글: 스톰·광역·관통 피해/반경 보너스
+            # 해당 분류(저그/프로토스/테란 보병/테란 기계)의 공격력 업그레이드만 적용된다
+            cls = spec.get("cls") or self.cls_of(u.key)
+            dmg = spec["dmg"] * ALLY_DMG_MUL * self.atk_mult_cls(cls)
             self.emit({"k": "sh", "t": -u.id, "ty": -1, "x": round(u.x, 2), "y": round(u.y, 2),
                        "tx": round(tgt.x, 2), "ty2": round(tgt.y, 2), "a": round(u.aim, 3), "w": "unit",
                        "uk": SIDX[u.key], "st": spec.get("style", "single"),
                        "ml": 1 if spec["range"] <= MELEE_R else 0})
             if spec.get("style") == "line":
-                self.line_attack(u, tgt, dmg, spec["range"], spec["air"], mgrid, mcell, is_crit,
-                                 width=0.9 * sp_mult)
+                self.line_attack(u, tgt, dmg, spec["range"], spec["air"], mgrid, mcell, width=0.9)
             elif spec["splash"] > 0:
                 # 하이 템플러의 사이오닉 스톰은 방어력을 무시하는 고정 피해 — 고방어 보스 카운터
-                self.splash_attack(u, tgt, dmg, spec["splash"] * sp_mult, spec["air"], u, spec.get("style"),
-                                   mgrid, mcell, is_crit, spec.get("style") == "storm")
+                self.splash_attack(u, tgt, dmg, spec["splash"], spec["air"], u, spec.get("style"),
+                                   mgrid, mcell, ignore_armor=(spec.get("style") == "storm"))
             else:
-                self.damage(u, tgt, dmg, is_crit)
+                self.damage(u, tgt, dmg)
         if self.monsters:
             self.monsters = [m for m in self.monsters if m.hp > 0]
         if self.wave_active and not self.queue and not self.monsters and self.alive:
@@ -2372,7 +2376,8 @@ class Session:
             self.tickets += 1               # 원작 "유닛과 선택권은 적립이 됩니다" — 라운드 돌파 시 선택권 +1
             self.tower_ver += 1
             self.emit({"k": "clear", "n": self.stage, "max": WAVE_MAX, "m": bonus_m,
-                       "heal": healed, "rev": revived, "tk": self.tickets, "label": stage_info(self.stage)["label"]})
+                       "heal": healed, "rev": revived, "tk": self.tickets, "cap": self.supply_cap(),
+                       "label": stage_info(self.stage)["label"]})
             self.add_res(bonus_m)
             if game:
                 game.on_clear(self, self.stage)
@@ -2421,9 +2426,6 @@ class Session:
 
     def damage(self, src, m, dmg, crit=False, ignore_armor=False):
         armor = MONSTERS[MTYPES[m.ti]]["armor"] + getattr(m, "arm_bonus", 0)
-        # 특수 업글 = 방어력 관통: 모든 공격의 적 방어력을 특수 Lv×1.5 만큼 깎는다
-        if not ignore_armor:
-            armor = max(0.0, armor - self.special * SPECIAL_PIERCE)
         # 방어 무시(사이오닉 스톰 등)는 고정 피해 — 고방어 보스의 카운터
         real = dmg if ignore_armor else max(1.0, dmg - armor)
         absorb = 0.0
