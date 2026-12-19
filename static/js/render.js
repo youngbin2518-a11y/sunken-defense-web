@@ -248,12 +248,47 @@ const Renderer = (() => {
     if (e.k === 'sh') {
       const x0 = e.x * 32, y0 = e.y * 32, x1 = e.tx * 32, y1 = e.ty2 * 32;
       const w = e.w;
-      if (e.st === 'line' || w === 'lurker') fx.push({ k: 'line', x0, y0, x1, y1, t: 0, dur: 0.22, col: '#f0c8ff' });
-      else if (e.st === 'storm') fx.push({ k: 'bolt', x0, y0: y0 - 12, x1, y1: y1 - 10, t: 0, dur: 0.14, col: '#9fe4ff' });
-      else if (e.st === 'scarab') fx.push({ k: 'shell', x0, y0: y0 - 8, x1, y1, t: 0, dur: 0.34, big: 1 });
-      else if (w === 'tank' || w === 'shell') fx.push({ k: 'shell', x0, y0: y0 - 8, x1, y1, t: 0, dur: 0.32 });
-      else if (w === 'unit' || w === 'cannon') fx.push({ k: 'bolt', x0, y0: y0 - 10, x1, y1: y1 - 8, t: 0, dur: 0.1 });
-      else fx.push({ k: 'spark', x: x1, y: y1, t: 0, dur: 0.24, col: '#ffb347' });
+      // 적 원거리 사격 — 붉은 주황 탄/포탄이 아군 쪽으로 날아간다
+      if (w === 'monster') {
+        const dist = Math.hypot(x1 - x0, y1 - y0);
+        fx.push({ k: 'proj', x0, y0: y0 - 16, x1, y1: y1 - 12, t: 0, dur: Math.max(0.14, Math.min(0.5, dist / 620)),
+          col: '#ff7a45', core: '#ffe2b0', size: 2.6, trail: 0.2, arc: 0, enemy: 1 });
+        capPush(fx, FX_MAX);
+        return;
+      }
+      const key = SHOP_KEYS[e.uk] || '';
+      const dist = Math.hypot(x1 - x0, y1 - y0);
+      // 근접(칼·발톱·이빨) — 투사체 없이 붙어서 베는 섬광만
+      if (e.ml) {
+        fx.push({ k: 'slash', x: x1, y: y1 - 10, t: 0, dur: 0.16, a: Math.atan2(y1 - y0, x1 - x0), col: '#e8fbff' });
+        return;
+      }
+      const dur = Math.max(0.08, Math.min(0.42, dist / 1150));
+      if (e.st === 'line' || key === 'lurker') {
+        fx.push({ k: 'line', x0, y0: y0 - 12, x1, y1: y1 - 10, t: 0, dur: 0.22, col: '#f0c8ff' });
+      } else if (e.st === 'storm' || key === 'hightemplar') {
+        // 사이오닉 스톰 — 먼 거리에서도 보이도록 밝은 번개 줄기 + 폭발
+        fx.push({ k: 'beam', x0, y0: y0 - 16, x1, y1: y1 - 12, t: 0, dur: Math.max(0.16, dur + 0.05), col: '#9fe4ff', w: 2.6 });
+      } else if (e.st === 'scarab' || key === 'reaver') {
+        fx.push({ k: 'proj', x0, y0: y0 - 12, x1, y1, t: 0, dur: Math.max(0.24, dur), col: '#ffd27a', core: '#fff6d8', size: 4.4, trail: 0.35, arc: 30, big: 1 });
+      } else if (key === 'tank' || key === 'rayner' || key === 'kerrigan' || key === 'battlecruiser') {
+        // 장거리 포격/중화기 — 포탄이 포물선을 그리며 멀리 날아간다
+        fx.push({ k: 'proj', x0, y0: y0 - 14, x1, y1, t: 0, dur: Math.max(0.16, dur), col: key === 'tank' ? '#ffb45c' : '#ffd79a', core: '#fff6d8',
+          size: key === 'tank' ? 4.0 : 3.4, trail: 0.3, arc: key === 'tank' ? 26 : 0, big: key === 'tank' ? 1 : 0 });
+      } else if (key === 'ghost') {
+        fx.push({ k: 'beam', x0, y0: y0 - 16, x1, y1: y1 - 10, t: 0, dur: Math.max(0.1, dur), col: '#b8ffd8', w: 1.8 });
+      } else if (key === 'firebat') {
+        fx.push({ k: 'flame', x0, y0: y0 - 12, x1, y1: y1 - 8, t: 0, dur: 0.28 });
+      } else if (key === 'dragoon' || key === 'archon' || key === 'hydralisk' || key === 'guardian' || key === 'mutalisk' || key === 'goliath' || key === 'vulture') {
+        // 원거리 에너지탄/발사체 — 거리에 비례해 날아가는 시간이 길어진다
+        const col = key === 'archon' ? '#8fe6ff' : key === 'hydralisk' ? '#9be05a' : key === 'guardian' ? '#c08cff' : key === 'mutalisk' ? '#c58cff' : key === 'goliath' ? '#ffe08a' : '#ffd27a';
+        fx.push({ k: 'proj', x0, y0: y0 - 14, x1, y1: y1 - 10, t: 0, dur: Math.max(0.1, dur), col, core: '#f4fff8', size: 2.8, trail: 0.28, arc: 0 });
+      } else if (w === 'unit' || w === 'cannon' || key === 'marine') {
+        fx.push({ k: 'proj', x0, y0: y0 - 14, x1, y1: y1 - 10, t: 0, dur: Math.max(0.07, Math.min(0.3, dur * 0.75)), col: '#cfefff', core: '#ffffff', size: 2.0, trail: 0.16, arc: 0 });
+      } else {
+        fx.push({ k: 'spark', x: x1, y: y1, t: 0, dur: 0.24, col: '#ffb347' });
+      }
+      capPush(fx, FX_MAX);
     } else if (e.k === 'hit') {
       // 피해 숫자는 화면이 복잡해지므로 일부만 (수백 기 전투에서도 60fps)
       if (texts.length < TEXT_MAX && (e.c || e.ia || Math.random() < 0.45)) {
@@ -375,8 +410,10 @@ const Renderer = (() => {
     const nowMs = performance.now();
     // 타일이 작은 화면(모바일 가로)에서 대형 유닛이 이웃 타일·아군을 가리지 않도록 상한을 둔다
     const tilePx = 32 * z;
-    const capMon = (big) => (big ? 2.35 : 1.55) * Math.max(18, tilePx);
-    const capAlly = (big) => (big ? 1.95 : 1.35) * Math.max(18, tilePx);
+    const tileCap = Math.max(18, tilePx);
+    // 23라운드 대물량 개편: 유닛을 1.4배 크게 보이게 하되 (타일 기준 상한) 서로 완전히 뭉개지지 않게 조절
+    const capMon = (big) => (big ? 3.40 : 2.45) * tileCap;
+    const capAlly = (big) => (big ? 3.00 : 2.20) * tileCap;
     // 아군 유닛 (단일 전장 어디에든 배치·길막)
     const allies = me ? (me.units || []) : [];
     allies.sort((a, b) => a.y - b.y);
@@ -392,10 +429,11 @@ const Renderer = (() => {
       ctx.restore();
       const abox = ART.allySize(u.key);
       const acap = capAlly(abox > 70);
+      const aboxDrawn = abox > acap ? acap : abox;
       ART.drawAlly(ctx, u.key, ux, uy, t, u.aim, rc, abox > acap ? acap / abox : 1);
-      // 아군 체력바 — 길막 유닛이 얼마나 버티는지 한눈에
+      // 아군 체력바 — 길막 유닛이 얼마나 버티는지 한눈에 (커진 스프라이트 위에 붙게)
       if (u.hp != null && u.hp < 0.999) {
-        const bw = 20, by = uy - 24;
+        const bw = 22, by = uy - Math.max(26, aboxDrawn * 0.62);
         ctx.fillStyle = 'rgba(0,0,0,0.72)'; ctx.fillRect(ux - bw / 2 - 0.5, by - 0.5, bw + 1, 4);
         ctx.fillStyle = u.hp > 0.5 ? '#6ff58f' : u.hp > 0.25 ? '#ffd76a' : '#ff7a6a';
         ctx.fillRect(ux - bw / 2, by, bw * Math.max(0, Math.min(1, u.hp)), 3);
@@ -417,7 +455,7 @@ const Renderer = (() => {
       const barHp = (many && !(m.sc > 1.05)) ? 1 : m.hp;
       const msc = m.sc || 1;
       const mbox = (typeof ART.monsterBox === 'function' ? ART.monsterBox(m.ti) : 60) * msc;
-      const mcap = capMon(msc > 1.05);
+      const mcap = capMon(mbox > 70);
       ART.drawMonster(ctx, m.ti, mwx, mwy, t, phase, barHp, msc * (mbox > mcap ? mcap / mbox : 1),
                       dirX, m.att === 1 || m.att === 2);
       // 일점사(집중 공격) 대상 표시 — 붉은 조준 링
@@ -627,6 +665,48 @@ const Renderer = (() => {
         ctx.lineWidth = 2.4; ctx.lineCap = 'round';
         ctx.beginPath(); ctx.moveTo(px - (e.x1 - e.x0) * 0.12, py - (e.y1 - e.y0) * 0.12); ctx.lineTo(px, py); ctx.stroke();
         ctx.fillStyle = '#eafcff'; ctx.beginPath(); ctx.arc(px, py, 2.4, 0, 7); ctx.fill();
+      } else if (e.k === 'proj') {
+        // 원거리 투사체 — 잔상 꼬리 + 밝은 탄두. arc>0 이면 포물선(탱크 포격)
+        const px = e.x0 + (e.x1 - e.x0) * k;
+        const py = e.y0 + (e.y1 - e.y0) * k - Math.sin(k * Math.PI) * (e.arc || 0);
+        const dx = e.x1 - e.x0, dy = e.y1 - e.y0, d = Math.hypot(dx, dy) || 1;
+        const tl = Math.min(18, d * (e.trail || 0.2));
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = e.col; ctx.globalAlpha = 0.75;
+        ctx.lineWidth = e.size * 0.9;
+        ctx.beginPath(); ctx.moveTo(px - dx / d * tl, py - dy / d * tl - (Math.cos(k * Math.PI) * (e.arc || 0))); ctx.lineTo(px, py); ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = e.core || '#fff6d8'; ctx.beginPath(); ctx.arc(px, py, e.size, 0, 7); ctx.fill();
+        ctx.fillStyle = e.col; ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.arc(px, py, e.size + 1.8, 0, 7); ctx.fill();
+        ctx.restore();
+      } else if (e.k === 'beam') {
+        // 즉시 명중 빔(고스트 저격 · 하이템플러 스톰 · 근거리 스플래시) — 점점 얇아지며 사라짐
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 1 - k * 0.85;
+        ctx.strokeStyle = e.col || '#9fe4ff'; ctx.lineWidth = (e.w || 2.4) * (1 - k * 0.5); ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(e.x0, e.y0); ctx.lineTo(e.x1, e.y1); ctx.stroke();
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(e.x1, e.y1, 3 + k * 5, 0, 7); ctx.fill();
+        ctx.restore();
+      } else if (e.k === 'slash') {
+        // 근접 타격 섬광 — 칼이 지나간 호(弧)
+        ctx.save();
+        ctx.globalAlpha = 1 - k;
+        ctx.strokeStyle = e.col || '#e8fbff'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.arc(e.x, e.y, 10 + k * 8, (e.a || 0) - 0.7 + k * 0.4, (e.a || 0) + 0.7 + k * 0.4); ctx.stroke();
+        ctx.restore();
+      } else if (e.k === 'flame') {
+        // 화염방사 — 부채꼴 주황 불길
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = (1 - k) * 0.85;
+        const ex = e.x0 + (e.x1 - e.x0) * Math.min(1, k * 2.2), ey = e.y0 + (e.y1 - e.y0) * Math.min(1, k * 2.2);
+        const g = ctx.createRadialGradient(ex, ey, 1, ex, ey, 16 + k * 10);
+        g.addColorStop(0, '#fff2c0'); g.addColorStop(0.45, '#ff9a3c'); g.addColorStop(1, 'rgba(200,60,10,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ex, ey, 16 + k * 10, 0, 7); ctx.fill();
+        ctx.restore();
       } else if (e.k === 'shell') {
         const px = e.x0 + (e.x1 - e.x0) * k, py = e.y0 + (e.y1 - e.y0) * k - Math.sin(k * Math.PI) * 30;
         const sz = e.big ? 4.2 : 2.8;
@@ -775,10 +855,10 @@ const Renderer = (() => {
         const n = Math.max(1, uArr.length);
         for (let k = 0; k < uArr.length; k++) {
           const ang = -Math.PI / 2 + (k / n) * Math.PI * 2;
-          const ux = bp.x + Math.cos(ang) * 54, uy = bp.y + Math.sin(ang) * 42 + 14;
+          const ux = bp.x + Math.cos(ang) * 62, uy = bp.y + Math.sin(ang) * 50 + 16;
           const key = uArr[k];
           const box = ART.allySize ? ART.allySize(key) : 44;
-          const sc = Math.min(0.80, 40 / Math.max(18, box));
+          const sc = Math.min(0.95, 48 / Math.max(18, box));
           ctx.save();
           ctx.globalAlpha = picked >= 0 && picked !== j ? 0.34 : 1;
           ART.drawAlly(ctx, key, ux, uy, t + k * 0.35, ang + Math.PI / 2, 0, sc);

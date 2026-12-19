@@ -5,7 +5,7 @@
 'use strict';
 
 const Save = (() => {
-  const KEY = 'sd_solo_v10';  // v10: 5.0 대물량·고난도·정비 시간 추가 뽑기 개편(옛 세이브는 새 판으로)
+  const KEY = 'sd_solo_v10';  // v10: 5.0 3구역·정비 시간 추가 뽑기 개편 (원작 23라운드 개편도 같은 키 — 진행 유지 + 선택권 필드 추가)
   const BEST = 'sd_best_v5';  // 최고 기록 키는 유지 — 개편 후에도 역대 최고 기록을 보존한다
   let lastWrite = 0;
   let pending = null;
@@ -22,7 +22,7 @@ const Save = (() => {
 
   function stage() {
     const s = read();
-    return s ? Math.max(1, Math.min(15, s.stage)) : 0;
+    return s ? Math.max(1, Math.min(23, s.stage)) : 0;
   }
 
   function best() {
@@ -41,15 +41,15 @@ const Save = (() => {
   function snapshot(G) {
     const me = G && G.me;
     if (!me || !me.st) return null;
-    const stage = Math.max(1, Math.min(15, G.stage || 1));
+    const stage = Math.max(1, Math.min(23, G.stage || 1));
     const units = (me.units || []).map(u => [u.key, Math.floor(u.x), Math.floor(u.y), Math.round((u.hp == null ? 1 : u.hp) * 100) / 100]);
     return {
-      v: 10, stage: Math.min(15, stage),
+      v: 10, stage: Math.min(23, stage),
       best: Math.max(me.bw || 0, G.stage || 0),
       lives: Math.max(1, Math.round(me.l || 1)), minerals: me.m, civ: 0,
       weapon: me.wp || 0, armor: me.ar || 0, adrenal: me.ad || 0,
       crit: me.cr || 0, vital: me.vit || 0, special: me.spx || 0, buff: me.bf || 0, luck: 0,
-      supply: me.supl || 0, speed: me.sp || 1, kills: me.k,
+      supply: me.supl || 0, speed: me.sp || 1, kills: me.k, tickets: me.tk || 0,
       picks: (me.pk || [-1, -1, -1, -1]).slice(),
       nick: me.n, color: me.c,
       units, ts: Date.now(),

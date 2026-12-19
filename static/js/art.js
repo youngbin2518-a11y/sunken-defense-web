@@ -137,7 +137,11 @@ const WORLD_LAYOUT = buildWorldLayout(MAP_LAYOUT);
    w/h = 그리기 좌표계, pw/ph = 화면 스프라이트 크기(기존 스타1 비율 유지) */
 const MTYPES = ['zergling', 'marine', 'zealot', 'firebat', 'reaver', 'hydralisk', 'dragoon', 'vulture',
   'scourge', 'mutalisk', 'ghost', 'darktemplar', 'goliath', 'siegetank', 'hightemplar', 'ultralisk',
-  'torrasque', 'archon', 'guardian', 'battlecruiser', 'hero_archon'];
+  'torrasque', 'archon', 'guardian', 'battlecruiser', 'hero_archon',
+  // 원작 《개인 물량 막기 1 A2.3 hell》 23라운드 영웅/보스 유닛 (sim.py MONSTERS 뒤에 이어지는 순서 그대로)
+  'devouring_one', 'hunter_killer', 'fenix_zealot', 'fenix_dragoon', 'alan_goliath', 'edmund_tank',
+  'kerrigan_ghost', 'twilight_archon', 'tassadar', 'infested_kerrigan', 'infested_duran', 'jim_vulture',
+  'broodling'];
 
 const MSPR = {
   zergling:      { w: 26, h: 21, pw: 16, ph: 13, bar: 18, fly: 0, name: '저글링',       race: 'zerg' },
@@ -161,6 +165,20 @@ const MSPR = {
   guardian:      { w: 48, h: 40, pw: 43, ph: 34, bar: 34, fly: 1, name: '가디언',       race: 'zerg' },
   battlecruiser: { w: 80, h: 36, pw: 74, ph: 33, bar: 48, fly: 1, name: '배틀크루저',   race: 'terran' },
   hero_archon:   { w: 34, h: 36, pw: 31, ph: 31, bar: 54, fly: 0, name: '영웅 아콘',    race: 'protoss', sc: 1.7 },
+  // --- 원작 23라운드 유닛: 기존 리마스터 스프라이트를 spr 키로 빌려 쓰고, 영웅은 살짝 크게 ---
+  devouring_one:     { w: 26, h: 21, pw: 16, ph: 13, bar: 22, fly: 0, name: '포식자',       race: 'zerg',    spr: 'zergling',   sc: 1.22 },
+  hunter_killer:     { w: 32, h: 36, pw: 20, ph: 22, bar: 26, fly: 0, name: '추적 도살자',  race: 'zerg',    spr: 'hydralisk',  sc: 1.22 },
+  fenix_zealot:      { w: 25, h: 32, pw: 18, ph: 24, bar: 28, fly: 0, name: '아이어 광전사', race: 'protoss', spr: 'zealot',     sc: 1.24 },
+  fenix_dragoon:     { w: 36, h: 28, pw: 31, ph: 23, bar: 32, fly: 0, name: '불멸자',       race: 'protoss', spr: 'dragoon',    sc: 1.22 },
+  alan_goliath:      { w: 34, h: 38, pw: 31, ph: 32, bar: 34, fly: 0, name: '스파르타 중대', race: 'terran',  spr: 'goliath',    sc: 1.20 },
+  edmund_tank:       { w: 34, h: 38, pw: 31, ph: 28, bar: 34, fly: 0, name: '공성 파괴단',  race: 'terran',  spr: 'siegetank',  sc: 1.22 },
+  kerrigan_ghost:    { w: 24, h: 32, pw: 15, ph: 20, bar: 34, fly: 0, name: '사라 케리건',  race: 'terran',  spr: 'kerrigan',   sc: 1.26 },
+  twilight_archon:   { w: 34, h: 36, pw: 31, ph: 31, bar: 40, fly: 0, name: '황혼 집정관',  race: 'protoss', spr: 'archon',     sc: 1.26 },
+  tassadar:          { w: 24, h: 34, pw: 17, ph: 23, bar: 32, fly: 0, name: '심판관',       race: 'protoss', spr: 'hightemplar', sc: 1.28 },
+  infested_kerrigan: { w: 24, h: 32, pw: 15, ph: 20, bar: 44, fly: 0, name: '감염된 케리건', race: 'zerg',   spr: 'kerrigan',   sc: 1.34 },
+  infested_duran:    { w: 24, h: 32, pw: 15, ph: 20, bar: 40, fly: 0, name: '감염된 듀란',  race: 'zerg',    spr: 'ghost',      sc: 1.30 },
+  jim_vulture:       { w: 36, h: 28, pw: 26, ph: 20, bar: 44, fly: 0, name: '짐 레이너',    race: 'terran',  spr: 'rayner',     sc: 1.28 },
+  broodling:         { w: 26, h: 21, pw: 16, ph: 13, bar: 16, fly: 0, name: '공생충',       race: 'zerg',    spr: 'zergling',   sc: 0.78 },
 };
 
 const MCOLOR = {
@@ -169,11 +187,17 @@ const MCOLOR = {
   ghost: '#8ef0b8', darktemplar: '#7affd0', goliath: '#a8c0d0', siegetank: '#c0a878', hightemplar: '#ffe08a',
   ultralisk: '#e0a860', torrasque: '#d0703a', archon: '#7fe6ff', guardian: '#b887e8',
   battlecruiser: '#b8c8d8', hero_archon: '#ffe9b0',
+  devouring_one: '#ffcf6a', hunter_killer: '#a6e05a', fenix_zealot: '#79b8ff', fenix_dragoon: '#ffb45c',
+  alan_goliath: '#b6ccdc', edmund_tank: '#d6b880', kerrigan_ghost: '#ff8fe0', twilight_archon: '#9fe6ff',
+  tassadar: '#ffe9a0', infested_kerrigan: '#d98cff', infested_duran: '#9ef0c0', jim_vulture: '#9ff0ff',
+  broodling: '#ffc98a',
 };
 
 const ART = (() => {
   const SS = 4;                    // 스프라이트 슈퍼샘플 배율 → 고해상도 3D 렌더(픽셀화 없음)
-  const PIX = 1.85;                // 화면 표시 배율
+  const PIX = 2.6;                 // 화면 표시 배율 — 5×5 섹터·5칸 통로에서 유닛이 묵직하게 보이도록 확대(1.85→2.6)
+  /** MTYPES 키 → 실제로 그릴 리마스터 스프라이트 키(영웅 변형은 기존 스프라이트를 빌려 쓴다) */
+  function sprKey(T) { const M = MSPR[T]; return (M && M.spr) || T; }
   const NF = 8;                    // 애니메이션 프레임 수(보행/날갯짓 위상)
   const cache = new Map();
   const TAU = Math.PI * 2;
@@ -1252,11 +1276,13 @@ const ART = (() => {
   };
 
   function typeSprite(type, fr) {
-    if (hasSprite(type)) return animFrame(type, fr);   // 원작 스프라이트(멀티프레임 시트) 우선
+    const sk = sprKey(type);
+    if (hasSprite(sk)) return animFrame(sk, fr);        // 원작 스프라이트(멀티프레임 시트) 우선
+    if (sk !== type && hasSprite(sk)) return animFrame(sk, fr);
     const D = dimsOf(type);
     const key = 'u_' + type + '_' + fr;
     let cv = cache.get(key);
-    if (!cv) cv = sprite(key, D.w, D.h, (g, w, h) => drawUnitBody(g, type, w, h, fr), D.pw, D.ph);
+    if (!cv) cv = sprite(key, D.w, D.h, (g, w, h) => drawUnitBody(g, sk, w, h, fr), D.pw, D.ph);
     return cv;
   }
   function allySprite(key, fr) {
@@ -2238,19 +2264,20 @@ const ART = (() => {
   // ------------------------------------------------------------ 몬스터 렌더
   function drawMonster(ctx, ti, x, y, time, phase, hpRatio, scale = 1, dirX = 1, atk = false) {
     const T = MTYPES[ti], M = MSPR[T];
-    const hover = M.fly || T === 'archon' || T === 'hero_archon' || T === 'kerrigan';
+    const sk = sprKey(T);
+    const hover = M.fly || T === 'archon' || T === 'hero_archon' || T === 'kerrigan' || T === 'twilight_archon' || T === 'infested_kerrigan';
     // 공격 자세(생명 건물 앞): 제자리 런지 + 빠른 위상
     const lunge = atk ? Math.sin(time * 10 + x * 0.3) * 1.6 : 0;
     if (atk) { x += (14.5 * 32 - x) * 0.012 * (0.5 + Math.sin(time * 10 + x * 0.3)); y += (12.5 * 32 - y) * 0.012 * (0.5 + Math.sin(time * 10 + x * 0.3)); }
     const fr = hover
       ? (((Math.floor(time * 10 + phase * 1.7) % NF) + NF) % NF)
       : (((Math.floor(phase * 2.4 + (atk ? time * 12 : 0)) % NF) + NF) % NF);
-    const useSpr = hasSprite(T);
+    const useSpr = hasSprite(sk);
     // 걷기·날갯짓 프레임 — 이동 중에는 걸음 위상이 시간에 따라 흘러가고, 공격 중엔 빨라진다
-    const aFr = useSpr ? animIdx(T, time, phase * 1.7 + (atk ? time * 5.0 : 0)) : fr;
-    const spr = useSpr ? animFrame(T, aFr) : unitSprite(ti, fr);
+    const aFr = useSpr ? animIdx(sk, time, phase * 1.7 + (atk ? time * 5.0 : 0)) : fr;
+    const spr = useSpr ? animFrame(sk, aFr) : unitSprite(ti, fr);
     const faceRight = dirX >= 0;
-    const flip = useSpr ? flipFor(T, faceRight) : !faceRight;   // 벡터 폴백은 오른쪽이 기본
+    const flip = useSpr ? flipFor(sk, faceRight) : !faceRight;   // 벡터 폴백은 오른쪽이 기본
     const sm = (M.sc || 1) * scale;
     const box = Math.max(M.pw, M.ph) * PIX * sm;
     const w = useSpr ? box : M.pw * PIX * sm, h = useSpr ? box : M.ph * PIX * sm;
@@ -2262,11 +2289,11 @@ const ART = (() => {
     // 부드러운 바닥 그림자
     groundShadow(ctx, x + 1.2, y + 1 + shOff, (useSpr ? w * 0.36 : w * 0.46), (useSpr ? h * 0.11 : h * 0.17), hover ? 0.26 : 0.44);
     // 몬스터 종족 발광 오라(은은한 적대감)
-    if (T === 'archon' || T === 'hero_archon') {
+    if (T === 'archon' || T === 'hero_archon' || T === 'twilight_archon') {
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
       const p = 0.86 + Math.sin(time * 4.4 + phase) * 0.14;
       ctx.fillStyle = rgrad(ctx, x, y - h * 0.52 + bob, 1, w * 0.62 * p,
-        [[0, T === 'hero_archon' ? 'rgba(255,220,150,0.4)' : 'rgba(110,200,255,0.4)'], [1, 'rgba(40,90,200,0)']]);
+        [[0, T === 'hero_archon' ? 'rgba(255,220,150,0.4)' : T === 'twilight_archon' ? 'rgba(190,170,255,0.42)' : 'rgba(110,200,255,0.4)'], [1, 'rgba(40,90,200,0)']]);
       ctx.beginPath(); ctx.arc(x, y - h * 0.52 + bob, w * 0.62 * p, 0, TAU); ctx.fill();
       ctx.restore();
     }

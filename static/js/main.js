@@ -280,7 +280,7 @@ function buildZone(np, old) {
     list.push(m);
   }
   return {
-    i: np.i, n: np.n, r: np.r, c: np.c, l: np.l, lm: np.lm || 1000, k: np.k, m: np.m, civ: np.civ,
+    i: np.i, n: np.n, r: np.r, c: np.c, l: np.l, lm: np.lm || 1000, k: np.k, m: np.m, civ: np.civ, tk: np.tk || 0,
     wv: np.wv, bw: np.bw, al: np.al, st: np.st, wp: np.wp, ar: np.ar || 0, ad: np.ad,
     cr: np.cr || 0, lk: np.lk || 0, supl: np.supl || 0,
     sup: np.sup == null ? units.length : np.sup, supm: np.supm || 17,
@@ -506,7 +506,7 @@ function handleEvent(ev) {
       break;
     }
     case 'clear':
-      HUD.toast(`${ev.final ? 'FINAL ' + ev.n : 'ROUND ' + ev.n} 돌파! +${ev.m} 미네랄 · 일꾼 +${ev.civ || 2}`, 'good');
+      HUD.toast(`${ev.final ? 'FINAL ' + ev.n : 'ROUND ' + ev.n} 돌파! +${ev.m} 미네랄${ev.tk ? ' · 선택권 🎫' + ev.tk : ''}`, 'good');
       HUD.banner(`${ev.final ? 'FINAL ' + ev.n : 'ROUND ' + ev.n} 돌파!`, '정비 후 [▶ 라운드 시작]을 누르세요', false, 2400);
       SFX.play('clear'); SFX.play('coin');
       Save.write(G, true);
@@ -548,11 +548,11 @@ function handleEvent(ev) {
       Save.write(G, true);
       break;
     case 'over':
-      HUD.banner(ev.victory ? 'VICTORY' : 'GAME OVER', ev.victory ? 'Final 15 최종 클리어!' : null, !ev.victory, 3200);
+      HUD.banner(ev.victory ? 'VICTORY' : 'GAME OVER', ev.victory ? 'Final 23 최종 클리어!' : null, !ev.victory, 3200);
       Save.write(G, true);
       break;
     case 'restore':
-      HUD.toast(`${ev.stage >= 15 ? 'Final 15' : 'Round ' + ev.stage} 이어하기 — 유닛 ${ev.units || 0}`, 'good');
+      HUD.toast(`${ev.stage >= 23 ? 'Final 23' : 'Round ' + ev.stage} 이어하기 — 유닛 ${ev.units || 0}`, 'good');
       HUD.banner(`${ev.stage >= 15 ? 'FINAL 15' : 'ROUND ' + ev.stage}`, '이어서 플레이합니다', false, 2000);
       break;
     case 'start':
